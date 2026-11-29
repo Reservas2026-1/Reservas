@@ -1,5 +1,6 @@
 import { useState, useEffect, useMemo, useCallback, Suspense, lazy } from 'react'
-import { Capacitor } from '@capacitor/core'
+import { Capacitor, type PluginListenerHandle } from '@capacitor/core'
+import { App as CapacitorApp } from '@capacitor/app'
 import {
   Bike,
   LayoutDashboard,
@@ -219,33 +220,59 @@ function MainApp() {
     return activeTab
   }, [activeTab, verticalConfig, isSingleTenant, currentUser])
 
-  // Suscripción a cambios de autenticación de Supabase Auth
-  useEffect(() => {
-    let isMounted = true
-
-    const checkInitialSession = async () => {
-      try {
-        const sessionRes = await authService.getSession()
-        if (sessionRes.data && sessionRes.data.user) {
-          const profileRes = await authService.getCurrentProfile()
-          if (isMounted && profileRes.data) {
-            setCurrentUser(profileRes.data)
-            setIsLoggedIn(true)
-            setActiveTab(
-              isAdminUser(profileRes.data)
-                ? 'admin-dashboard'
-                : isSingleTenant
-                  ? 'cliente-dashboard'
-                  : 'saas-directorio'
-            )
-          }
+  // Verificación y carga de sesión de usuario y perfil
+  const checkUserSession = useCallback(async () => {
+    try {
+      const sessionRes = await authService.getSession()
+      if (sessionRes.data && sessionRes.data.user) {
+        const profileRes = await authService.getCurrentProfile()
+        if (profileRes.data) {
+          setCurrentUser(profileRes.data)
+          setIsLoggedIn(true)
+          setActiveTab(
+            isAdminUser(profileRes.data)
+              ? 'admin-dashboard'
+              : isSingleTenant
+                ? 'cliente-dashboard'
+                : 'saas-directorio'
+          )
         }
-      } catch (e) {
-        console.warn('Verificación de sesión Supabase inicial:', e)
+      }
+    } catch (e) {
+      console.warn('Verificación de sesión Supabase:', e)
+    }
+  }, [isSingleTenant])
+
+  // Listener de Deep Link para retorno de autenticación OAuth en apps nativas (Capacitor)
+  useEffect(() => {
+    let listener: PluginListenerHandle | undefined
+    const setupDeepLinks = async () => {
+      try {
+        listener = await CapacitorApp.addListener('appUrlOpen', async ({ url }) => {
+          if (url && url.includes('login-callback')) {
+            const result = await authService.handleDeepLinkOAuth(url)
+            if (result.success) {
+              await checkUserSession()
+            }
+          }
+        })
+      } catch (err) {
+        console.warn('Deep link listener registration:', err)
       }
     }
 
-    checkInitialSession()
+    setupDeepLinks()
+
+    return () => {
+      if (listener && typeof listener.remove === 'function') {
+        listener.remove()
+      }
+    }
+  }, [checkUserSession])
+
+  // Suscripción a cambios de autenticación de Supabase Auth
+  useEffect(() => {
+    void checkUserSession()
 
     const { data: authListener } = authService.onAuthStateChange(async (event, session) => {
       if (event === 'SIGNED_IN' && session?.user) {
@@ -268,10 +295,9 @@ function MainApp() {
     })
 
     return () => {
-      isMounted = false
       authListener?.subscription?.unsubscribe?.()
     }
-  }, [isSingleTenant])
+  }, [checkUserSession, isSingleTenant])
 
   const userIsAdmin = isAdminUser(currentUser)
   const isInClientPreview =
@@ -317,7 +343,7 @@ function MainApp() {
             : `Reservas y ${verticalConfig.sesionPlural}`,
         icon: CalendarCheck,
       },
-      { id: 'admin-clientes', label: verticalConfig.clientePlural, icon: Users },
+      { id: 'admin-clientes', label: 'Usuarios', icon: Users },
       ...(verticalConfig.enablePlanificaciones
         ? [
           {

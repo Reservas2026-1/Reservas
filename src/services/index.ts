@@ -3,6 +3,8 @@ export {
   authService,
   generateSlug,
   signInWithGoogle,
+  handleDeepLinkOAuth,
+  obtenerPerfilUsuario,
   registrarAlumno,
   registrarCliente,
   vincularEstudio,
@@ -87,7 +89,12 @@ export type {
   SubirComprobanteResponse,
 } from './pagosService'
 
-export { adminService, obtenerMetricasDashboardEjecutivo } from './adminService'
+export {
+  adminService,
+  obtenerMetricasDashboardEjecutivo,
+  actualizarRolUsuario,
+  getInstructoresEstudio,
+} from './adminService'
 export type {
   DashboardMetricas,
   AlumnoInscrito,

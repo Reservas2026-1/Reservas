@@ -164,11 +164,13 @@ export const CalendarView: React.FC = () => {
   const [modalClaseOpen, setModalClaseOpen] = useState<boolean>(false)
   const [editingClase, setEditingClase] = useState<ClaseAdminDetalle | null>(null)
   const [guardandoClase, setGuardandoClase] = useState<boolean>(false)
+  const [instructoresEstudio, setInstructoresEstudio] = useState<Tables<'perfiles'>[]>([])
   const [formDataClase, setFormDataClase] = useState({
     nombre: '',
     fecha: fechaSeleccionada,
     horaInicio: '07:00',
     horaFin: '07:45',
+    instructorId: '',
     descripcion: 'Sesión de alta intensidad y ritmo musical.',
     capacidad: 15,
     estado: 'programada' as EstadoClase,
@@ -228,9 +230,22 @@ export const CalendarView: React.FC = () => {
     }
   }, [empresaId])
 
+  const cargarInstructores = useCallback(async () => {
+    if (!empresaId) return
+    try {
+      const res = await adminService.getInstructoresEstudio(empresaId)
+      if (res.data) {
+        setInstructoresEstudio(res.data)
+      }
+    } catch (err) {
+      console.warn('Error al cargar instructores en CalendarView:', err)
+    }
+  }, [empresaId])
+
   useEffect(() => {
     cargarBicicletas()
-  }, [cargarBicicletas])
+    cargarInstructores()
+  }, [cargarBicicletas, cargarInstructores])
 
   // ==========================================
   // CÁLCULOS DEL CALENDARIO (MES / SEMANA)
@@ -722,6 +737,7 @@ export const CalendarView: React.FC = () => {
       fecha: fechaSeleccionada,
       horaInicio: '07:00',
       horaFin: '07:45',
+      instructorId: '',
       descripcion: `${verticalConfig.sesionSingular} programada en ${verticalConfig.espacio.toLowerCase()}.`,
       capacidad: capacidadDefault,
       estado: 'programada',
@@ -736,6 +752,7 @@ export const CalendarView: React.FC = () => {
       fecha: clase.fecha,
       horaInicio: clase.hora_inicio.slice(0, 5),
       horaFin: clase.hora_fin.slice(0, 5),
+      instructorId: clase.instructor_id || '',
       descripcion: clase.descripcion || '',
       capacidad: clase.capacidadTotal || 15,
       estado: clase.estado,
@@ -2913,6 +2930,24 @@ export const CalendarView: React.FC = () => {
                       </select>
                     </div>
                   )}
+                </div>
+
+                <div className="space-y-1">
+                  <label className="font-bold text-foreground">Instructor</label>
+                  <select
+                    value={formDataClase.instructorId}
+                    onChange={(e) =>
+                      setFormDataClase({ ...formDataClase, instructorId: e.target.value })
+                    }
+                    className="w-full h-9 rounded-md border border-input bg-background px-3 text-xs"
+                  >
+                    <option value="">Sin instructor asignado</option>
+                    {instructoresEstudio.map((inst) => (
+                      <option key={inst.id} value={inst.id}>
+                        {inst.nombre_completo || inst.email}
+                      </option>
+                    ))}
+                  </select>
                 </div>
 
                 <div className="space-y-1">

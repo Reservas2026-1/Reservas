@@ -99,6 +99,8 @@ export interface CrearClaseParams {
 
 export interface ClienteConTiqueteraResumen {
   cliente: Tables<'perfiles'>
+  usuario_id?: string
+  rol: 'cliente' | 'instructor' | 'admin' | string
   tiqueteraActiva: {
     id: string
     planNombre: string
@@ -1187,6 +1189,48 @@ export async function obtenerMetricasDashboardEjecutivo(
 }
 
 /**
+ * Actualiza el rol de un perfil de usuario (cliente, instructor, admin) dentro de una empresa.
+ */
+export async function actualizarRolUsuario(
+  usuarioId: string,
+  nuevoRol: 'cliente' | 'instructor' | 'admin',
+  empresaId: string
+): Promise<ServiceResponse<boolean>> {
+  try {
+    const { error } = await supabase
+      .from('perfiles')
+      .update({ rol: nuevoRol })
+      .eq('id', usuarioId)
+      .eq('empresa_id', empresaId)
+    if (error) throw error
+    return { data: true, error: null }
+  } catch (err: any) {
+    return { data: null, error: err?.message || 'Error al actualizar el rol del usuario' }
+  }
+}
+
+/**
+ * Obtiene la lista de perfiles que son instructores o administradores de un estudio.
+ */
+export async function getInstructoresEstudio(
+  empresaId: string
+): Promise<ServiceResponse<Tables<'perfiles'>[]>> {
+  try {
+    const { data, error } = await supabase
+      .from('perfiles')
+      .select('*')
+      .eq('empresa_id', empresaId)
+      .in('rol', ['instructor', 'admin'])
+      .eq('activo', true)
+      .order('nombre_completo', { ascending: true })
+    if (error) throw error
+    return { data: data || [], error: null }
+  } catch (err: any) {
+    return { data: null, error: err?.message || 'Error al obtener instructores' }
+  }
+}
+
+/**
  * Servicio Backend para el Panel Administrativo (Métricas, Control de Clases, Caja y Clientes)
  */
 export const adminService = {
@@ -1194,6 +1238,16 @@ export const adminService = {
    * Obtiene las métricas consolidadas del Dashboard Administrativo Ejecutivo.
    */
   obtenerMetricasDashboardEjecutivo,
+
+  /**
+   * Actualiza el rol de un usuario en el estudio.
+   */
+  actualizarRolUsuario,
+
+  /**
+   * Obtiene los instructores y administradores activos del estudio.
+   */
+  getInstructoresEstudio,
 
   /**
    * Obtiene series temporales (diarias o mensuales) de ingresos para gráficos administrativos,
@@ -1475,21 +1529,26 @@ export const adminService = {
   },
 
   /**
-   * Lista los clientes registrados en la empresa junto con el resumen de sus tiqueteras,
-   * créditos disponibles y días de vigencia restantes. Soporta búsqueda por texto.
+   * Lista los usuarios/clientes registrados en la empresa junto con el resumen de sus tiqueteras,
+   * créditos disponibles y días de vigencia restantes. Soporta búsqueda por texto y filtro por rol.
    */
   async getClientesConTiqueteras(
     empresaId: string,
-    busqueda?: string
+    busqueda?: string,
+    rolFiltro?: string
   ): Promise<ServiceResponse<ClienteConTiqueteraResumen[]>> {
     try {
-      // 1. Consultar clientes
+      // 1. Consultar usuarios / perfiles activos
       let query = supabase
         .from('perfiles')
         .select('*')
         .eq('empresa_id', empresaId)
-        .eq('rol', 'cliente')
+        .eq('activo', true)
         .order('nombre_completo', { ascending: true })
+
+      if (rolFiltro && rolFiltro.trim().length > 0 && rolFiltro !== 'todos') {
+        query = query.eq('rol', rolFiltro as any)
+      }
 
       if (busqueda && busqueda.trim().length > 0) {
         const termino = busqueda.trim()
@@ -1564,6 +1623,8 @@ export const adminService = {
 
         return {
           cliente,
+          usuario_id: cliente.id,
+          rol: cliente.rol || 'cliente',
           tiqueteraActiva: tiqueteraActivaResumen,
           totalCreditosDisponibles,
           totalTiqueteras: tiqueterasCliente.length,

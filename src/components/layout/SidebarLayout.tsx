@@ -180,6 +180,9 @@ export default function SidebarLayout({
     if (item.id === 'cliente-mapa' || item.label === 'Mapa 15 Bicis') {
       return mapNavLabel
     }
+    if (item.id === 'admin-clientes') {
+      return 'Usuarios'
+    }
     return item.label
   }
 

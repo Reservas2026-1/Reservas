@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react'
+import React, { useState, useEffect, useCallback, useMemo } from 'react'
 import {
   Users,
   Search,
@@ -37,6 +37,8 @@ export const ClientsView: React.FC<ClientsViewProps> = ({ adminId = 'usr-admin-0
   const [loading, setLoading] = useState<boolean>(true)
   const [refreshing, setRefreshing] = useState<boolean>(false)
   const [busqueda, setBusqueda] = useState<string>('')
+  const [filtroRol, setFiltroRol] = useState<'todos' | 'cliente' | 'instructor'>('todos')
+  const [cambiandoRolId, setCambiandoRolId] = useState<string | null>(null)
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
 
   // Catálogo de planes
@@ -352,7 +354,60 @@ export const ClientsView: React.FC<ClientsViewProps> = ({ adminId = 'usr-admin-0
     }
   }
 
+  const handleCambiarRol = async (usuarioId: string, nuevoRol: 'cliente' | 'instructor') => {
+    setCambiandoRolId(usuarioId)
+    try {
+      const res = await adminService.actualizarRolUsuario(usuarioId, nuevoRol, empresaId)
+      if (res.error) {
+        toast({
+          variant: 'destructive',
+          title: 'Error al cambiar rol',
+          description: res.error,
+        })
+        return
+      }
+      const nombreRol = nuevoRol === 'instructor' ? 'Instructor' : 'Alumno'
+      toast({
+        variant: 'success',
+        title: 'Rol actualizado',
+        description: `Rol actualizado a ${nombreRol}`,
+      })
+      setClientes((prev) =>
+        prev.map((item) =>
+          item.cliente.id === usuarioId
+            ? { ...item, rol: nuevoRol, cliente: { ...item.cliente, rol: nuevoRol } }
+            : item
+        )
+      )
+      void cargarClientes()
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Error inesperado al actualizar rol'
+      toast({
+        variant: 'destructive',
+        title: 'Error',
+        description: msg,
+      })
+    } finally {
+      setCambiandoRolId(null)
+    }
+  }
+
+  const conteos = useMemo(() => {
+    let alumnos = 0
+    let instructores = 0
+    for (const c of clientes) {
+      const r = (c.rol || c.cliente.rol || 'cliente').toLowerCase()
+      if (r === 'instructor') instructores++
+      else if (r === 'cliente') alumnos++
+    }
+    return { total: clientes.length, alumnos, instructores }
+  }, [clientes])
+
   const clientesFiltrados = clientes.filter((c) => {
+    const r = (c.rol || c.cliente.rol || 'cliente').toLowerCase()
+    if (filtroRol === 'cliente' && r !== 'cliente') return false
+    if (filtroRol === 'instructor' && r !== 'instructor') return false
+
     const texto = busqueda.toLowerCase().trim()
     if (!texto) return true
     return (
@@ -371,9 +426,7 @@ export const ClientsView: React.FC<ClientsViewProps> = ({ adminId = 'usr-admin-0
               <div className="flex items-center gap-2 flex-wrap">
                 <CardTitle className="text-xl flex items-center gap-2">
                   <Users className={`w-5 h-5 ${currentPalette.textClass}`} />
-                  {verticalConfig.enableTiqueteras
-                    ? `Directorio de ${verticalConfig.clientePlural} y Tiqueteras`
-                    : `Directorio de ${verticalConfig.clientePlural}`}
+                  Directorio de Usuarios y Tiqueteras
                 </CardTitle>
                 <Badge variant="outline" className="text-xs font-mono">
                   {studioName}
@@ -383,9 +436,7 @@ export const ClientsView: React.FC<ClientsViewProps> = ({ adminId = 'usr-admin-0
                 </Badge>
               </div>
               <CardDescription className="text-xs mt-1">
-                {verticalConfig.enableTiqueteras
-                  ? 'Edita perfiles, administra tiqueteras/créditos y asigna planes desde recepción.'
-                  : `Edita perfiles, datos de contacto e historial de ${verticalConfig.clientePlural.toLowerCase()}.`}
+                Gestiona alumnos, instructores, roles y tiqueteras de tu estudio.
               </CardDescription>
             </div>
 
@@ -412,6 +463,66 @@ export const ClientsView: React.FC<ClientsViewProps> = ({ adminId = 'usr-admin-0
                 <RefreshCw className={`w-4 h-4 ${refreshing ? 'animate-spin' : ''}`} />
               </Button>
             </div>
+          </div>
+
+          {/* Píldoras de Filtro Rápido */}
+          <div className="flex flex-wrap items-center gap-2 mt-3 pt-3 border-t border-border/50">
+            <button
+              type="button"
+              onClick={() => setFiltroRol('todos')}
+              className={`px-3 py-1 rounded-full text-xs font-semibold transition-all flex items-center gap-1.5 ${
+                filtroRol === 'todos'
+                  ? `${currentPalette.bgClass} text-white shadow-xs`
+                  : 'bg-muted/70 text-muted-foreground hover:bg-muted hover:text-foreground'
+              }`}
+            >
+              <span>Todos</span>
+              <span
+                className={`text-[10px] px-1.5 py-0.5 rounded-full ${
+                  filtroRol === 'todos' ? 'bg-white/20 text-white' : 'bg-background text-foreground'
+                }`}
+              >
+                {conteos.total}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setFiltroRol('cliente')}
+              className={`px-3 py-1 rounded-full text-xs font-semibold transition-all flex items-center gap-1.5 ${
+                filtroRol === 'cliente'
+                  ? `${currentPalette.bgClass} text-white shadow-xs`
+                  : 'bg-muted/70 text-muted-foreground hover:bg-muted hover:text-foreground'
+              }`}
+            >
+              <span>Alumnos</span>
+              <span
+                className={`text-[10px] px-1.5 py-0.5 rounded-full ${
+                  filtroRol === 'cliente' ? 'bg-white/20 text-white' : 'bg-background text-foreground'
+                }`}
+              >
+                {conteos.alumnos}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setFiltroRol('instructor')}
+              className={`px-3 py-1 rounded-full text-xs font-semibold transition-all flex items-center gap-1.5 ${
+                filtroRol === 'instructor'
+                  ? `${currentPalette.bgClass} text-white shadow-xs`
+                  : 'bg-muted/70 text-muted-foreground hover:bg-muted hover:text-foreground'
+              }`}
+            >
+              <span>Instructores</span>
+              <span
+                className={`text-[10px] px-1.5 py-0.5 rounded-full ${
+                  filtroRol === 'instructor' ? 'bg-white/20 text-white' : 'bg-background text-foreground'
+                }`}
+              >
+                {conteos.instructores}
+              </span>
+            </button>
           </div>
         </CardHeader>
 
@@ -460,13 +571,17 @@ export const ClientsView: React.FC<ClientsViewProps> = ({ adminId = 'usr-admin-0
           ) : clientesFiltrados.length === 0 ? (
             <div className="p-8 text-center text-xs text-muted-foreground space-y-2">
               <Users className="w-8 h-8 mx-auto opacity-30" />
-              <p>No se encontraron {verticalConfig.clientePlural.toLowerCase()} registrados en esta sede.</p>
+              <p>No se encontraron usuarios registrados en esta sede.</p>
             </div>
           ) : (
             <div className="divide-y divide-border">
               {clientesFiltrados.map((item) => {
                 const tieneCreditos = item.totalCreditosDisponibles > 0
                 const tiquetera = item.tiqueteraActiva
+                const rolActual = (item.rol || item.cliente.rol || 'cliente').toLowerCase()
+                const esAdmin = rolActual === 'admin'
+                const esUsuarioActual = item.cliente.id === adminId
+                const bloqueoRol = esAdmin || esUsuarioActual
 
                 return (
                   <div
@@ -478,6 +593,31 @@ export const ClientsView: React.FC<ClientsViewProps> = ({ adminId = 'usr-admin-0
                         <span className="font-extrabold text-sm text-foreground">
                           {item.cliente.nombre_completo}
                         </span>
+
+                        {/* Badges claros de Rol */}
+                        {esAdmin ? (
+                          <Badge
+                            variant="outline"
+                            className="border-amber-500/50 text-amber-700 dark:text-amber-400 bg-amber-500/10 text-[10px] font-bold"
+                          >
+                            Admin
+                          </Badge>
+                        ) : rolActual === 'instructor' ? (
+                          <Badge
+                            variant="outline"
+                            className="border-purple-500/50 text-purple-700 dark:text-purple-400 bg-purple-500/10 text-[10px] font-bold"
+                          >
+                            Instructor
+                          </Badge>
+                        ) : (
+                          <Badge
+                            variant="outline"
+                            className="border-blue-500/50 text-blue-700 dark:text-blue-400 bg-blue-500/10 text-[10px] font-bold"
+                          >
+                            Alumno
+                          </Badge>
+                        )}
+
                         {verticalConfig.enableTiqueteras && (
                           <Badge
                             variant={tieneCreditos ? 'success' : 'secondary'}
@@ -508,6 +648,48 @@ export const ClientsView: React.FC<ClientsViewProps> = ({ adminId = 'usr-admin-0
                     </div>
 
                     <div className="flex flex-wrap items-center gap-2 self-end lg:self-center shrink-0">
+                      {/* Selector de Rol Alumno ↔ Instructor */}
+                      <div
+                        className="flex items-center gap-1.5 mr-1"
+                        title={
+                          bloqueoRol
+                            ? esAdmin
+                              ? 'El rol de Administrador no se puede modificar desde aquí'
+                              : 'No puedes cambiar tu propio rol'
+                            : 'Cambiar rol del usuario'
+                        }
+                      >
+                        <label
+                          htmlFor={`rol-select-${item.cliente.id}`}
+                          className="text-[11px] font-medium text-muted-foreground hidden sm:inline"
+                        >
+                          Rol:
+                        </label>
+                        <select
+                          id={`rol-select-${item.cliente.id}`}
+                          value={rolActual === 'instructor' ? 'instructor' : 'cliente'}
+                          disabled={bloqueoRol || cambiandoRolId === item.cliente.id}
+                          onChange={(e) =>
+                            handleCambiarRol(item.cliente.id, e.target.value as 'cliente' | 'instructor')
+                          }
+                          className={`h-8 px-2 text-xs rounded-md border border-input bg-background font-medium transition-colors ${
+                            bloqueoRol
+                              ? 'opacity-60 cursor-not-allowed bg-muted/40'
+                              : 'cursor-pointer hover:border-primary focus:outline-hidden focus:ring-1 focus:ring-ring'
+                          }`}
+                          aria-label={`Cambiar rol de ${item.cliente.nombre_completo}`}
+                        >
+                          <option value="cliente">Alumno</option>
+                          <option value="instructor">Instructor</option>
+                          {esAdmin && <option value="admin" disabled>Admin</option>}
+                        </select>
+                        {bloqueoRol && (
+                          <span className="text-[10px] text-muted-foreground/80 italic hidden md:inline">
+                            (Bloqueado)
+                          </span>
+                        )}
+                      </div>
+
                       {verticalConfig.enableTiqueteras &&
                         (tiquetera ? (
                           <div className="text-right text-xs space-y-0.5 mr-2">

@@ -1,3 +1,5 @@
+import { Capacitor } from '@capacitor/core'
+import { Browser } from '@capacitor/browser'
 import { supabase } from '../lib/supabase'
 import { ensureBicicletasForEmpresa } from './clasesService'
 import type { Tables, TablesInsert, TablesUpdate, RolUsuario } from '../types/database'
@@ -110,29 +112,188 @@ export function generateSlug(text: string): string {
 
 /**
  * Inicia sesión utilizando el proveedor OAuth de Google.
+ * Detecta automáticamente si está en entorno Web o aplicación nativa Capacitor (Android).
  */
 export async function signInWithGoogle(): Promise<{ error: Error | null }> {
   try {
-    const { error } = await supabase.auth.signInWithOAuth({
-      provider: 'google',
-      options: {
-        redirectTo: window.location.origin
+    const isNative = Capacitor.isNativePlatform()
+
+    if (isNative) {
+      const { data, error } = await supabase.auth.signInWithOAuth({
+        provider: 'google',
+        options: {
+          redirectTo: 'com.reserly.app://login-callback',
+          skipBrowserRedirect: true,
+        },
+      })
+
+      if (error) {
+        const msg = error.message?.toLowerCase() || ''
+        if (
+          msg.includes('provider') ||
+          msg.includes('not enabled') ||
+          msg.includes('unsupported') ||
+          msg.includes('disabled') ||
+          msg.includes('configuration')
+        ) {
+          return {
+            error: new Error(
+              'Inicio con Google en configuración. Usa tu correo y contraseña por ahora.'
+            ),
+          }
+        }
+        throw error
       }
-    });
-    if (error) {
-      const msg = error.message?.toLowerCase() || '';
-      if (msg.includes('provider') || msg.includes('not enabled') || msg.includes('unsupported') || msg.includes('disabled') || msg.includes('configuration')) {
-        return { error: new Error('Inicio con Google en configuración. Usa tu correo y contraseña por ahora.') };
+
+      if (data?.url) {
+        await Browser.open({ url: data.url, windowName: '_self' })
       }
-      throw error;
+
+      return { error: null }
+    } else {
+      const { error } = await supabase.auth.signInWithOAuth({
+        provider: 'google',
+        options: {
+          redirectTo: window.location.origin,
+        },
+      })
+
+      if (error) {
+        const msg = error.message?.toLowerCase() || ''
+        if (
+          msg.includes('provider') ||
+          msg.includes('not enabled') ||
+          msg.includes('unsupported') ||
+          msg.includes('disabled') ||
+          msg.includes('configuration')
+        ) {
+          return {
+            error: new Error(
+              'Inicio con Google en configuración. Usa tu correo y contraseña por ahora.'
+            ),
+          }
+        }
+        throw error
+      }
+
+      return { error: null }
     }
-    return { error: null };
   } catch (err: any) {
-    const msg = err?.message?.toLowerCase() || '';
-    if (msg.includes('provider') || msg.includes('not enabled') || msg.includes('unsupported') || msg.includes('disabled') || msg.includes('configuration')) {
-      return { error: new Error('Inicio con Google en configuración. Usa tu correo y contraseña por ahora.') };
+    const msg = err?.message?.toLowerCase() || ''
+    if (
+      msg.includes('provider') ||
+      msg.includes('not enabled') ||
+      msg.includes('unsupported') ||
+      msg.includes('disabled') ||
+      msg.includes('configuration')
+    ) {
+      return {
+        error: new Error(
+          'Inicio con Google en configuración. Usa tu correo y contraseña por ahora.'
+        ),
+      }
     }
-    return { error: new Error(err.message || 'Error al iniciar sesión con Google') };
+    return { error: new Error(err.message || 'Error al iniciar sesión con Google') }
+  }
+}
+
+/**
+ * Maneja el retorno de autenticación OAuth a través de un Deep Link personalizado
+ * (ej. com.reserly.app://login-callback#access_token=... o ?code=...).
+ */
+export async function handleDeepLinkOAuth(url: string): Promise<{
+  success: boolean
+  session: Session | null
+  error: Error | null
+}> {
+  try {
+    try {
+      await Browser.close()
+    } catch {
+      // Ignora si el navegador ya estaba cerrado
+    }
+
+    if (!url) {
+      return {
+        success: false,
+        session: null,
+        error: new Error('URL de callback vacía o no válida'),
+      }
+    }
+
+    // Parsea la URL: revisa si viene con hash (#...) o con query params (?...)
+    let code: string | null = null
+    let accessToken: string | null = null
+    let refreshToken: string | null = null
+
+    // 1. Extraer desde el fragmento hash si existe
+    if (url.includes('#')) {
+      const hashPart = url.split('#')[1] || ''
+      const hashParams = new URLSearchParams(hashPart)
+      accessToken = hashParams.get('access_token')
+      refreshToken = hashParams.get('refresh_token')
+      code = hashParams.get('code')
+    }
+
+    // 2. Extraer desde query params si aún no se encontraron
+    if (!code && (!accessToken || !refreshToken) && url.includes('?')) {
+      const queryPart = url.split('?')[1]?.split('#')[0] || ''
+      const queryParams = new URLSearchParams(queryPart)
+      if (!code) code = queryParams.get('code')
+      if (!accessToken) accessToken = queryParams.get('access_token')
+      if (!refreshToken) refreshToken = queryParams.get('refresh_token')
+    }
+
+    let session: Session | null = null
+
+    if (code) {
+      const { data, error } = await supabase.auth.exchangeCodeForSession(code)
+      if (error) throw error
+      session = data.session
+    } else if (accessToken && refreshToken) {
+      const { data, error } = await supabase.auth.setSession({
+        access_token: accessToken,
+        refresh_token: refreshToken,
+      })
+      if (error) throw error
+      session = data.session
+    } else {
+      // Verificar si vino un mensaje de error en los parámetros
+      let errorDesc: string | null = null
+      if (url.includes('#') || url.includes('?')) {
+        const fullParams = new URLSearchParams(
+          url.includes('#') ? url.split('#')[1] : url.split('?')[1]
+        )
+        errorDesc = fullParams.get('error_description') || fullParams.get('error')
+      }
+
+      if (errorDesc) {
+        throw new Error(decodeURIComponent(errorDesc))
+      }
+
+      return {
+        success: false,
+        session: null,
+        error: new Error('No se encontraron parámetros de sesión en la URL de retorno'),
+      }
+    }
+
+    // Si tiene éxito, recarga / sincroniza el perfil del usuario
+    if (session?.user?.id) {
+      await authService.getProfileById(session.user.id)
+    }
+
+    return {
+      success: true,
+      session,
+      error: null,
+    }
+  } catch (err: any) {
+    return {
+      success: false,
+      session: null,
+      error: err instanceof Error ? err : new Error(err?.message || 'Error al procesar el retorno de autenticación'),
+    }
   }
 }
 
@@ -141,6 +302,7 @@ export async function signInWithGoogle(): Promise<{ error: Error | null }> {
  */
 export const authService = {
   signInWithGoogle,
+  handleDeepLinkOAuth,
   /**
    * Obtiene el ID del primer estudio/empresa activo configurado en el sistema.
    * Utilizado como fallback o asignación provisional en caso de restricciones de clave foránea.
@@ -963,6 +1125,7 @@ export const actualizarPerfil = authService.actualizarPerfil.bind(authService)
 export const subirAvatar = authService.subirAvatar.bind(authService)
 export const registerStudio = authService.registerStudio.bind(authService)
 export const crearEstudioConAdmin = authService.crearEstudioConAdmin.bind(authService)
+export const obtenerPerfilUsuario = authService.getProfileById.bind(authService)
 
 export default authService
 
