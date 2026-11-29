@@ -119,9 +119,19 @@ export async function signInWithGoogle(): Promise<{ error: Error | null }> {
         redirectTo: window.location.origin
       }
     });
-    if (error) throw error;
+    if (error) {
+      const msg = error.message?.toLowerCase() || '';
+      if (msg.includes('provider') || msg.includes('not enabled') || msg.includes('unsupported') || msg.includes('disabled') || msg.includes('configuration')) {
+        return { error: new Error('Inicio con Google en configuración. Usa tu correo y contraseña por ahora.') };
+      }
+      throw error;
+    }
     return { error: null };
   } catch (err: any) {
+    const msg = err?.message?.toLowerCase() || '';
+    if (msg.includes('provider') || msg.includes('not enabled') || msg.includes('unsupported') || msg.includes('disabled') || msg.includes('configuration')) {
+      return { error: new Error('Inicio con Google en configuración. Usa tu correo y contraseña por ahora.') };
+    }
     return { error: new Error(err.message || 'Error al iniciar sesión con Google') };
   }
 }
@@ -953,4 +963,6 @@ export const actualizarPerfil = authService.actualizarPerfil.bind(authService)
 export const subirAvatar = authService.subirAvatar.bind(authService)
 export const registerStudio = authService.registerStudio.bind(authService)
 export const crearEstudioConAdmin = authService.crearEstudioConAdmin.bind(authService)
+
+export default authService
 
