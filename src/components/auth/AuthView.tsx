@@ -764,8 +764,8 @@ export const AuthView: React.FC<AuthViewProps> = ({
                         setSuccessMessage(null)
                       }}
                       className={`py-2 text-xs text-center transition-all cursor-pointer ${mode === 'signup'
-                          ? 'bg-white text-slate-900 font-semibold rounded-full shadow-sm'
-                          : 'text-slate-500 font-medium hover:text-slate-900'
+                        ? 'bg-white text-slate-900 font-semibold rounded-full shadow-sm'
+                        : 'text-slate-500 font-medium hover:text-slate-900'
                         }`}
                     >
                       Soy Alumno
@@ -780,8 +780,8 @@ export const AuthView: React.FC<AuthViewProps> = ({
                           setSuccessMessage(null)
                         }}
                         className={`py-2 text-xs text-center transition-all cursor-pointer ${mode === 'register-studio'
-                            ? 'bg-white text-slate-900 font-semibold rounded-full shadow-sm'
-                            : 'text-slate-500 font-medium hover:text-slate-900'
+                          ? 'bg-white text-slate-900 font-semibold rounded-full shadow-sm'
+                          : 'text-slate-500 font-medium hover:text-slate-900'
                           }`}
                       >
                         Soy Estudio
@@ -996,8 +996,8 @@ export const AuthView: React.FC<AuthViewProps> = ({
                                     type="button"
                                     onClick={() => setSelectedRubro(rubro)}
                                     className={`p-2.5 rounded-xl text-left transition-all cursor-pointer flex flex-col gap-1.5 ${isSelected
-                                        ? 'border-2 border-[#C8102E] bg-rose-50/60 text-[#C8102E] font-semibold'
-                                        : 'border border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:bg-slate-50'
+                                      ? 'border-2 border-[#C8102E] bg-rose-50/60 text-[#C8102E] font-semibold'
+                                      : 'border border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:bg-slate-50'
                                       }`}
                                   >
                                     <div className="flex items-center justify-between">
@@ -1220,23 +1220,23 @@ export const AuthView: React.FC<AuthViewProps> = ({
                 </div>
 
                 {/* Pantalla Interna del Celular */}
-                <div className="relative h-[530px] rounded-[30px] bg-slate-950 text-white overflow-hidden flex flex-col justify-between select-none border border-slate-800/80">
-                  {/* Sección Superior: Banner de Portada + Barra de Estado + Logo Superpuesto */}
+                <div className="relative h-[540px] rounded-[30px] bg-slate-950 text-white overflow-hidden flex flex-col justify-between select-none border border-slate-800/80">
+                  {/* Sección Superior: Banner de Portada más amplio + Barra de Estado + Logo Superpuesto */}
                   <div className="relative">
                     {/* Banner de Portada Superior */}
-                    <div className="relative h-28 w-full bg-slate-900 overflow-hidden">
+                    <div className="relative h-60 w-full bg-slate-900 overflow-hidden">
                       <img
                         src={previewPortada}
                         alt="Portada del estudio en móvil"
-                        className="w-full h-full object-cover opacity-90 transition-all duration-300"
+                        className="w-full h-full object-cover object-center opacity-95 transition-all duration-300"
                         onError={(e) => {
                           e.currentTarget.src = selectedRubro.defaultImage
                         }}
                       />
-                      <div className="absolute inset-0 bg-gradient-to-t from-slate-950 via-slate-950/40 to-black/60" />
+                      <div className="absolute inset-0 bg-gradient-to-t from-slate-950 via-slate-950/30 to-black/55" />
 
-                      {/* Barra de Estado del Móvil (superpuesta en el banner) */}
-                      <div className="relative z-20 flex items-center justify-between text-[10px] font-mono text-white/90 px-4 pt-2">
+                      {/* Barra de Estado del Móvil (debajo del notch) */}
+                      <div className="relative z-20 flex items-center justify-between text-[10px] font-mono text-white/90 px-4 pt-2.5">
                         <span>9:41</span>
                         <div className="flex items-center gap-1.5">
                           <span>5G</span>
@@ -1247,17 +1247,17 @@ export const AuthView: React.FC<AuthViewProps> = ({
                       </div>
 
                       {/* Badge de Rubro sobre la portada */}
-                      <div className="absolute top-7 right-3 z-20">
-                        <span className="text-[9px] font-bold px-2 py-0.5 rounded-full text-white shadow-xs uppercase tracking-wider backdrop-blur-xs border border-white/20 bg-[#C8102E]">
+                      <div className="absolute top-10 right-3 z-20">
+                        <span className="text-[9px] font-bold px-2.5 py-0.5 rounded-full text-white shadow-sm uppercase tracking-wider backdrop-blur-xs border border-white/20 bg-[#C8102E]">
                           {selectedRubro.shortLabel}
                         </span>
                       </div>
                     </div>
 
                     {/* Superposición de Logo y Datos del Estudio */}
-                    <div className="relative px-3 -mt-7 z-20 flex items-end gap-2.5">
+                    <div className="relative px-3.5 -mt-8 z-20 flex items-end gap-3">
                       {/* Logotipo del Estudio */}
-                      <div className="w-13 h-13 rounded-2xl bg-white p-1 flex items-center justify-center border-2 border-slate-900 shadow-xl shrink-0 overflow-hidden">
+                      <div className="w-14 h-14 rounded-2xl bg-white p-1 flex items-center justify-center border-2 border-slate-900 shadow-xl shrink-0 overflow-hidden">
                         <div className="w-full h-full rounded-xl flex items-center justify-center font-black text-white text-base shadow-inner bg-[#C8102E]">
                           {(nombreNegocio || selectedRubro.sampleTitle).slice(0, 2).toUpperCase()}
                         </div>
@@ -1277,7 +1277,7 @@ export const AuthView: React.FC<AuthViewProps> = ({
                   </div>
 
                   {/* Tarjeta de Próxima Sesión / Disponibilidad en Vivo */}
-                  <div className="px-3 my-auto space-y-2.5">
+                  <div className="px-3.5 space-y-2.5">
                     <div className="p-3 rounded-2xl bg-white/5 border border-white/10 backdrop-blur-sm space-y-2">
                       <div className="flex items-center justify-between text-[11px]">
                         <span className="font-bold text-white flex items-center gap-1.5">
