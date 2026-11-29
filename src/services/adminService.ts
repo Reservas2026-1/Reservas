@@ -265,69 +265,76 @@ export interface MetricasDashboardEjecutivo {
 const PERIODOS_ESTADISTICAS = new Set<PeriodoEstadisticas>(['semana', 'mes', 'anio'])
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
-export function toLocalDateKey(input: string | Date): string {
-  if (input instanceof Date) {
-    if (Number.isNaN(input.getTime())) return ''
-    const y = input.getFullYear()
-    const m = String(input.getMonth() + 1).padStart(2, '0')
-    const d = String(input.getDate()).padStart(2, '0')
-    return `${y}-${m}-${d}`
-  }
+const BOGOTA_TIME_ZONE = 'America/Bogota'
+const bogotaDateFormatter = new Intl.DateTimeFormat('en-CA', {
+  timeZone: BOGOTA_TIME_ZONE,
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+})
+const bogotaHourFormatter = new Intl.DateTimeFormat('en-GB', {
+  timeZone: BOGOTA_TIME_ZONE,
+  hour: '2-digit',
+  hour12: false,
+})
 
-  const trimmed = input.trim()
+function formatDateInBogota(date: Date): string {
+  return bogotaDateFormatter.format(date)
+}
+
+function formatHourInBogota(date: Date): string {
+  const hour = bogotaHourFormatter.format(date)
+  return hour === '24' ? '00' : hour
+}
+
+export function extraerFechaLocal(fechaStr: string): string {
+  const trimmed = fechaStr.trim()
   if (!trimmed) return ''
 
   if (!/T/.test(trimmed) && /^\d{4}-\d{2}-\d{2}$/.test(trimmed)) {
-    const [y, m, d] = trimmed.split('-').map(Number)
-    const localNoon = new Date(y, m - 1, d, 12, 0, 0)
-    return `${localNoon.getFullYear()}-${String(localNoon.getMonth() + 1).padStart(2, '0')}-${String(localNoon.getDate()).padStart(2, '0')}`
+    const parsedNoon = new Date(`${trimmed}T12:00:00-05:00`)
+    if (!Number.isNaN(parsedNoon.getTime())) {
+      return formatDateInBogota(parsedNoon)
+    }
+    return trimmed
   }
 
   const parsed = new Date(trimmed)
   if (!Number.isNaN(parsed.getTime())) {
-    const y = parsed.getFullYear()
-    const m = String(parsed.getMonth() + 1).padStart(2, '0')
-    const d = String(parsed.getDate()).padStart(2, '0')
-    return `${y}-${m}-${d}`
+    return formatDateInBogota(parsed)
   }
 
   return trimmed.slice(0, 10)
 }
 
-function formatLocalDate(date: Date): string {
-  const year = date.getFullYear()
-  const month = String(date.getMonth() + 1).padStart(2, '0')
-  const day = String(date.getDate()).padStart(2, '0')
-  return `${year}-${month}-${day}`
-}
+export function toLocalDateKey(input: string | Date): string {
+  if (input instanceof Date) {
+    if (Number.isNaN(input.getTime())) return ''
+    return formatDateInBogota(input)
+  }
 
-function formatLocalMonth(date: Date): string {
-  const year = date.getFullYear()
-  const month = String(date.getMonth() + 1).padStart(2, '0')
-  return `${year}-${month}`
+  return extraerFechaLocal(input)
 }
 
 function roundCurrency(value: number): number {
   return Math.round(value * 100) / 100
 }
 
-function toLocalBoundaryIso(dateStr: string, endOfDay: boolean): string {
-  if (dateStr.includes('T')) {
-    return dateStr
+function toLocalBoundaryIso(fechaStr: string, endOfDay: boolean): string {
+  const trimmed = fechaStr.trim()
+  if (trimmed.includes('T')) {
+    return trimmed
   }
-  const [y, m, d] = dateStr.split('-').map(Number)
-  if (!y || !m || !d) {
-    return endOfDay ? `${dateStr}T23:59:59.999` : `${dateStr}T00:00:00.000`
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) {
+    return endOfDay ? `${trimmed}T23:59:59.999-05:00` : `${trimmed}T00:00:00.000-05:00`
   }
-  const boundary = new Date(
-    y,
-    m - 1,
-    d,
-    endOfDay ? 23 : 0,
-    endOfDay ? 59 : 0,
-    endOfDay ? 59 : 0,
-    endOfDay ? 999 : 0
-  )
+  const isoBogota = endOfDay
+    ? `${trimmed}T23:59:59.999-05:00`
+    : `${trimmed}T00:00:00.000-05:00`
+  const boundary = new Date(isoBogota)
+  if (Number.isNaN(boundary.getTime())) {
+    return isoBogota
+  }
   return boundary.toISOString()
 }
 
@@ -336,15 +343,9 @@ function extraerClaveFecha(
   granularidad: GranularidadEstadisticas
 ): string | null {
   if (!rawFecha) return null
-  if (/^\d{4}-\d{2}-\d{2}$/.test(rawFecha)) {
-    return granularidad === 'mensual' ? rawFecha.slice(0, 7) : rawFecha
-  }
-  const parsed = new Date(rawFecha)
-  if (Number.isNaN(parsed.getTime())) {
-    const fallback = rawFecha.split('T')[0]
-    return granularidad === 'mensual' ? fallback.slice(0, 7) : fallback
-  }
-  return granularidad === 'mensual' ? formatLocalMonth(parsed) : formatLocalDate(parsed)
+  const fechaBogota = extraerFechaLocal(rawFecha)
+  if (!fechaBogota) return null
+  return granularidad === 'mensual' ? fechaBogota.slice(0, 7) : fechaBogota
 }
 
 async function resolveEmpresaId(explicitEmpresaId?: string): Promise<string | undefined> {
@@ -380,17 +381,21 @@ function construirRangoYBuckets(periodo: PeriodoEstadisticas): {
   if (periodo === 'anio') {
     const buckets: Array<{ fecha: string; etiqueta: string }> = []
     for (let i = 11; i >= 0; i--) {
-      const d = new Date(base.getFullYear(), base.getMonth() - i, 1)
+      const d = new Date(base.getFullYear(), base.getMonth() - i, 1, 12, 0, 0)
       buckets.push({
-        fecha: formatLocalMonth(d),
-        etiqueta: d.toLocaleDateString('es-CO', { month: 'short', year: 'numeric' }),
+        fecha: toLocalDateKey(d).slice(0, 7),
+        etiqueta: d.toLocaleDateString('es-CO', {
+          month: 'short',
+          year: 'numeric',
+          timeZone: BOGOTA_TIME_ZONE,
+        }),
       })
     }
-    const finMes = new Date(base.getFullYear(), base.getMonth() + 1, 0)
+    const finMes = new Date(base.getFullYear(), base.getMonth() + 1, 0, 12, 0, 0)
     return {
       granularidad: 'mensual',
       fechaInicio: `${buckets[0].fecha}-01`,
-      fechaFin: formatLocalDate(finMes),
+      fechaFin: toLocalDateKey(finMes),
       buckets,
     }
   }
@@ -398,13 +403,13 @@ function construirRangoYBuckets(periodo: PeriodoEstadisticas): {
   const totalDias = periodo === 'semana' ? 7 : 30
   const buckets: Array<{ fecha: string; etiqueta: string }> = []
   for (let i = totalDias - 1; i >= 0; i--) {
-    const d = new Date(base.getFullYear(), base.getMonth(), base.getDate() - i)
+    const d = new Date(base.getFullYear(), base.getMonth(), base.getDate() - i, 12, 0, 0)
     buckets.push({
-      fecha: formatLocalDate(d),
+      fecha: toLocalDateKey(d),
       etiqueta:
         periodo === 'semana'
-          ? d.toLocaleDateString('es-CO', { weekday: 'short', day: 'numeric' })
-          : d.toLocaleDateString('es-CO', { day: '2-digit', month: 'short' }),
+          ? d.toLocaleDateString('es-CO', { weekday: 'short', day: 'numeric', timeZone: BOGOTA_TIME_ZONE })
+          : d.toLocaleDateString('es-CO', { day: '2-digit', month: 'short', timeZone: BOGOTA_TIME_ZONE }),
     })
   }
 
@@ -773,21 +778,19 @@ export async function obtenerMetricasDashboardEjecutivo(
     }
 
     const ahora = new Date()
-    let refDate = new Date(ahora.getFullYear(), ahora.getMonth(), ahora.getDate(), 12, 0, 0)
+    const hoyBogotaStr = toLocalDateKey(ahora)
+    let refDate = new Date(`${hoyBogotaStr}T12:00:00-05:00`)
     if (fechaReferencia && /^\d{4}-\d{2}-\d{2}$/.test(fechaReferencia.trim())) {
-      const [y, m, d] = fechaReferencia.trim().split('-').map(Number)
-      const parsed = new Date(y, m - 1, d, 12, 0, 0)
-      if (
-        !Number.isNaN(parsed.getTime()) &&
-        parsed.getFullYear() === y &&
-        parsed.getMonth() === m - 1 &&
-        parsed.getDate() === d
-      ) {
+      const refTrimmed = fechaReferencia.trim()
+      const parsed = new Date(`${refTrimmed}T12:00:00-05:00`)
+      if (!Number.isNaN(parsed.getTime()) && toLocalDateKey(parsed) === refTrimmed) {
         refDate = parsed
       }
     }
 
     const refDateStr = toLocalDateKey(refDate)
+    const MS_PER_DAY = 24 * 60 * 60 * 1000
+    const addDaysBogota = (base: Date, days: number): Date => new Date(base.getTime() + days * MS_PER_DAY)
 
     let fechaInicioStr: string
     let fechaFinStr = refDateStr
@@ -805,7 +808,7 @@ export async function obtenerMetricasDashboardEjecutivo(
       inicioIso = toLocalBoundaryIso(fechaInicioStr, false)
       finIso = toLocalBoundaryIso(fechaFinStr, true)
 
-      const ayer = new Date(refDate.getFullYear(), refDate.getMonth(), refDate.getDate() - 1, 12, 0, 0)
+      const ayer = addDaysBogota(refDate, -1)
       const ayerStr = toLocalDateKey(ayer)
       anteriorInicioIso = toLocalBoundaryIso(ayerStr, false)
       anteriorFinIso = toLocalBoundaryIso(ayerStr, true)
@@ -824,24 +827,24 @@ export async function obtenerMetricasDashboardEjecutivo(
         })
       }
     } else if (periodo === 'semanal' || periodo === '7dias') {
-      const dayOfWeek = refDate.getDay()
+      const dayOfWeek = refDate.getUTCDay()
       const diffToMonday = dayOfWeek === 0 ? -6 : 1 - dayOfWeek
-      const lunes = new Date(refDate.getFullYear(), refDate.getMonth(), refDate.getDate() + diffToMonday, 12, 0, 0)
-      const domingo = new Date(lunes.getFullYear(), lunes.getMonth(), lunes.getDate() + 6, 12, 0, 0)
+      const lunes = addDaysBogota(refDate, diffToMonday)
+      const domingo = addDaysBogota(lunes, 6)
 
       fechaInicioStr = toLocalDateKey(lunes)
       fechaFinStr = toLocalDateKey(domingo)
       inicioIso = toLocalBoundaryIso(fechaInicioStr, false)
       finIso = toLocalBoundaryIso(fechaFinStr, true)
 
-      const lunesAnterior = new Date(lunes.getFullYear(), lunes.getMonth(), lunes.getDate() - 7, 12, 0, 0)
-      const domingoAnterior = new Date(lunes.getFullYear(), lunes.getMonth(), lunes.getDate() - 1, 12, 0, 0)
+      const lunesAnterior = addDaysBogota(lunes, -7)
+      const domingoAnterior = addDaysBogota(lunes, -1)
       anteriorInicioIso = toLocalBoundaryIso(toLocalDateKey(lunesAnterior), false)
       anteriorFinIso = toLocalBoundaryIso(toLocalDateKey(domingoAnterior), true)
 
       const diasLabels = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom']
       for (let i = 0; i < 7; i++) {
-        const d = new Date(lunes.getFullYear(), lunes.getMonth(), lunes.getDate() + i, 12, 0, 0)
+        const d = addDaysBogota(lunes, i)
         buckets.push({
           fecha: toLocalDateKey(d),
           label: diasLabels[i],
@@ -853,20 +856,24 @@ export async function obtenerMetricasDashboardEjecutivo(
         })
       }
     } else if (periodo === '3meses') {
-      const hace89Dias = new Date(refDate.getFullYear(), refDate.getMonth(), refDate.getDate() - 89, 12, 0, 0)
+      const hace89Dias = addDaysBogota(refDate, -89)
       fechaInicioStr = toLocalDateKey(hace89Dias)
       inicioIso = toLocalBoundaryIso(fechaInicioStr, false)
 
-      const hace179Dias = new Date(refDate.getFullYear(), refDate.getMonth(), refDate.getDate() - 179, 12, 0, 0)
-      const hace90Dias = new Date(refDate.getFullYear(), refDate.getMonth(), refDate.getDate() - 90, 12, 0, 0)
+      const hace179Dias = addDaysBogota(refDate, -179)
+      const hace90Dias = addDaysBogota(refDate, -90)
       anteriorInicioIso = toLocalBoundaryIso(toLocalDateKey(hace179Dias), false)
       anteriorFinIso = toLocalBoundaryIso(toLocalDateKey(hace90Dias), true)
 
       // 13 intervalos semanales de 7 días
       for (let w = 12; w >= 0; w--) {
-        const inicioSemana = new Date(refDate.getFullYear(), refDate.getMonth(), refDate.getDate() - (w * 7 + 6), 12, 0, 0)
+        const inicioSemana = addDaysBogota(refDate, -(w * 7 + 6))
         const fStr = toLocalDateKey(inicioSemana)
-        const rawLabel = inicioSemana.toLocaleDateString('es-CO', { day: 'numeric', month: 'short' })
+        const rawLabel = inicioSemana.toLocaleDateString('es-CO', {
+          day: 'numeric',
+          month: 'short',
+          timeZone: BOGOTA_TIME_ZONE,
+        })
         buckets.push({
           fecha: fStr,
           label: rawLabel,
@@ -878,7 +885,7 @@ export async function obtenerMetricasDashboardEjecutivo(
         })
       }
     } else if (periodo === 'mensual' || periodo === 'anual') {
-      const year = refDate.getFullYear()
+      const year = Number(refDateStr.split('-')[0])
       fechaInicioStr = `${year}-01-01`
       fechaFinStr = `${year}-12-31`
       inicioIso = toLocalBoundaryIso(fechaInicioStr, false)
@@ -901,19 +908,23 @@ export async function obtenerMetricasDashboardEjecutivo(
       }
     } else {
       // '30dias'
-      const hace29Dias = new Date(refDate.getFullYear(), refDate.getMonth(), refDate.getDate() - 29, 12, 0, 0)
+      const hace29Dias = addDaysBogota(refDate, -29)
       fechaInicioStr = toLocalDateKey(hace29Dias)
       inicioIso = toLocalBoundaryIso(fechaInicioStr, false)
 
-      const hace59Dias = new Date(refDate.getFullYear(), refDate.getMonth(), refDate.getDate() - 59, 12, 0, 0)
-      const hace30Dias = new Date(refDate.getFullYear(), refDate.getMonth(), refDate.getDate() - 30, 12, 0, 0)
+      const hace59Dias = addDaysBogota(refDate, -59)
+      const hace30Dias = addDaysBogota(refDate, -30)
       anteriorInicioIso = toLocalBoundaryIso(toLocalDateKey(hace59Dias), false)
       anteriorFinIso = toLocalBoundaryIso(toLocalDateKey(hace30Dias), true)
 
       for (let i = 29; i >= 0; i--) {
-        const d = new Date(refDate.getFullYear(), refDate.getMonth(), refDate.getDate() - i, 12, 0, 0)
+        const d = addDaysBogota(refDate, -i)
         const fStr = toLocalDateKey(d)
-        const label = d.toLocaleDateString('es-CO', { day: '2-digit', month: 'short' })
+        const label = d.toLocaleDateString('es-CO', {
+          day: '2-digit',
+          month: 'short',
+          timeZone: BOGOTA_TIME_ZONE,
+        })
         buckets.push({
           fecha: fStr,
           label,
@@ -1047,7 +1058,7 @@ export async function obtenerMetricasDashboardEjecutivo(
         if (pago.fecha_pago) {
           const parsedDate = new Date(pago.fecha_pago)
           if (!Number.isNaN(parsedDate.getTime())) {
-            horaStr = `${String(parsedDate.getHours()).padStart(2, '0')}:00`
+            horaStr = `${formatHourInBogota(parsedDate)}:00`
           } else {
             const match = pago.fecha_pago.match(/T(\d{2}):/)
             if (match) horaStr = `${match[1]}:00`
@@ -1088,8 +1099,13 @@ export async function obtenerMetricasDashboardEjecutivo(
       if (periodo === 'hoy') {
         let horaStr = ''
         if (res.fecha_inicio) {
-          const match = res.fecha_inicio.match(/T(\d{2}):/)
-          if (match) horaStr = `${match[1]}:00`
+          const parsedDate = new Date(res.fecha_inicio)
+          if (!Number.isNaN(parsedDate.getTime())) {
+            horaStr = `${formatHourInBogota(parsedDate)}:00`
+          } else {
+            const match = res.fecha_inicio.match(/T(\d{2}):/)
+            if (match) horaStr = `${match[1]}:00`
+          }
         }
         const b = buckets.find((item) => item.label === horaStr)
         if (b) {

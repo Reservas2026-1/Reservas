@@ -69,36 +69,36 @@ const FILTROS_TIQUETERA_CONFIG: { id: FiltroTiquetera; label: string }[] = [
   { id: 'vencidas', label: 'Vencidas' },
 ]
 
-function toLocalDateKey(input: string | Date): string {
-  let date: Date
-  if (input instanceof Date) {
-    date = input
-  } else {
-    const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(input.trim())
-    if (match) {
-      const y = Number(match[1])
-      const m = Number(match[2])
-      const d = Number(match[3])
-      date = new Date(y, m - 1, d, 12, 0, 0)
-    } else {
-      date = new Date(input)
-    }
+const BOGOTA_DATE_FORMATTER = new Intl.DateTimeFormat('en-CA', {
+  timeZone: 'America/Bogota',
+})
+
+export function extraerFechaLocal(fechaStr: string): string {
+  const trimmed = fechaStr.trim()
+  if (!trimmed) {
+    return BOGOTA_DATE_FORMATTER.format(new Date())
   }
+  const date = /^\d{4}-\d{2}-\d{2}$/.test(trimmed)
+    ? new Date(`${trimmed}T12:00:00`)
+    : new Date(trimmed)
   if (Number.isNaN(date.getTime())) {
-    const fallback = new Date()
-    const fy = fallback.getFullYear()
-    const fm = String(fallback.getMonth() + 1).padStart(2, '0')
-    const fd = String(fallback.getDate()).padStart(2, '0')
-    return `${fy}-${fm}-${fd}`
+    return BOGOTA_DATE_FORMATTER.format(new Date())
   }
-  const year = date.getFullYear()
-  const month = String(date.getMonth() + 1).padStart(2, '0')
-  const day = String(date.getDate()).padStart(2, '0')
-  return `${year}-${month}-${day}`
+  return BOGOTA_DATE_FORMATTER.format(date)
+}
+
+export function toLocalDateKey(input: string | Date): string {
+  if (input instanceof Date) {
+    if (Number.isNaN(input.getTime())) {
+      return BOGOTA_DATE_FORMATTER.format(new Date())
+    }
+    return BOGOTA_DATE_FORMATTER.format(input)
+  }
+  return extraerFechaLocal(input)
 }
 
 function getHoyLocalISO(): string {
-  return toLocalDateKey(new Date())
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Bogota' }).format(new Date())
 }
 
 function limpiarTelefonoWhatsApp(telefono: string | null): string | null {
@@ -139,6 +139,7 @@ function formatCOP(valor: number): string {
 
 function formatFechaEspanol(date: Date = new Date()): string {
   const formatted = date.toLocaleDateString('es-CO', {
+    timeZone: 'America/Bogota',
     weekday: 'long',
     day: 'numeric',
     month: 'long',
@@ -175,8 +176,12 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const nombreUsuario = currentUser?.nombre_completo?.split(' ')[0] || 'Administrador'
 
   const anioSeleccionado = useMemo(() => {
-    const parsed = Number(fechaSeleccionada.slice(0, 4))
-    return Number.isFinite(parsed) && parsed > 2000 ? parsed : new Date().getFullYear()
+    const fechaObj = new Date(`${fechaSeleccionada}T12:00:00`)
+    if (!Number.isNaN(fechaObj.getTime())) {
+      const anio = Number(extraerFechaLocal(fechaObj.toISOString()).slice(0, 4))
+      if (Number.isFinite(anio) && anio > 2000) return anio
+    }
+    return Number(getHoyLocalISO().slice(0, 4))
   }, [fechaSeleccionada])
 
   const cargarMetricas = useCallback(
