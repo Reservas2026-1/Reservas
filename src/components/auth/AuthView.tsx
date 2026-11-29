@@ -465,12 +465,12 @@ export const AuthView: React.FC<AuthViewProps> = ({
   }
 
   return (
-    <div className="min-h-screen w-full flex flex-col lg:flex-row overflow-x-hidden pt-[max(1.25rem,env(safe-area-inset-top))] pb-[max(1.25rem,env(safe-area-inset-bottom))] bg-background text-foreground">
+    <div className="w-full min-h-screen bg-background grid grid-cols-1 lg:grid-cols-2 overflow-x-hidden">
       {/* =========================================================================
           COLUMNA IZQUIERDA: Formulario, Pasos, Navegación y Bienvenida
       ========================================================================= */}
-      <div className="flex-1 w-full max-w-full flex flex-col justify-between p-4 sm:p-8 lg:p-12 overflow-y-auto">
-        <div className="w-full max-w-xl mx-auto space-y-6">
+      <div className="flex flex-col justify-center px-6 sm:px-12 lg:px-16 py-8 w-full bg-background">
+        <div className="w-full max-w-md mx-auto space-y-6 pt-[max(1.25rem,env(safe-area-inset-top))]">
           {/* Cabecera superior con botón Volver y Logo */}
           <div className="flex items-center justify-between gap-4">
             {!isNative && onClose ? (
@@ -1259,7 +1259,7 @@ export const AuthView: React.FC<AuthViewProps> = ({
         </div>
 
         {/* Footer simple de seguridad */}
-        <div className="w-full max-w-xl mx-auto pt-8 text-center text-[11px] text-muted-foreground flex items-center justify-center gap-2">
+        <div className="w-full max-w-md mx-auto pt-8 text-center text-[11px] text-muted-foreground flex items-center justify-center gap-2 pb-[max(1.25rem,env(safe-area-inset-bottom))]">
           <ShieldCheck className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
           <span>Plataforma protegida con cifrado SSL y Supabase Row Level Security</span>
         </div>
@@ -1269,26 +1269,27 @@ export const AuthView: React.FC<AuthViewProps> = ({
           COLUMNA DERECHA: Vista Previa en Vivo y Beneficios Clave (Desktop únicamente)
       ========================================================================= */}
       {!isNative && (
-        <div className="hidden lg:flex lg:w-5/12 bg-gradient-to-br from-slate-900 via-slate-950 to-black text-white p-6 sm:p-10 lg:p-12 border-t lg:border-t-0 lg:border-l border-slate-800 flex-col justify-between relative overflow-hidden">
-        {/* Glow de fondo decorativo */}
-        <div
-          className="absolute -top-24 -right-24 w-80 h-80 rounded-full blur-3xl opacity-20 pointer-events-none transition-colors duration-500"
-          style={{ backgroundColor: colorPrimario }}
-        />
+        <div className="hidden lg:flex flex-col justify-center items-center bg-slate-950 text-white p-10 w-full h-full min-h-full border-t lg:border-t-0 lg:border-l border-slate-800 relative overflow-hidden">
+          {/* Glow de fondo decorativo */}
+          <div
+            className="absolute -top-24 -right-24 w-80 h-80 rounded-full blur-3xl opacity-20 pointer-events-none transition-colors duration-500"
+            style={{ backgroundColor: colorPrimario }}
+          />
 
-        {/* Encabezado del Mockup */}
-        <div className="relative z-10 space-y-2 mb-6">
-          <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/10 border border-white/15 text-[11px] font-semibold text-slate-200">
-            <Sparkles className="w-3.5 h-3.5 text-amber-400" />
-            <span>Vista Previa en Vivo</span>
-          </div>
-          <h2 className="text-xl sm:text-2xl font-black tracking-tight text-white">
-            Así experimentarán tus clientes tu marca
-          </h2>
-          <p className="text-xs text-slate-400">
-            Los cambios de nombre, color y portada se reflejan de inmediato en tu portal y app móvil.
-          </p>
-        </div>
+          <div className="w-full max-w-md mx-auto flex flex-col justify-between my-auto relative z-10">
+            {/* Encabezado del Mockup */}
+            <div className="space-y-2 mb-6">
+              <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/10 border border-white/15 text-[11px] font-semibold text-slate-200">
+                <Sparkles className="w-3.5 h-3.5 text-amber-400" />
+                <span>Vista Previa en Vivo</span>
+              </div>
+              <h2 className="text-xl sm:text-2xl font-black tracking-tight text-white">
+                Así experimentarán tus clientes tu marca
+              </h2>
+              <p className="text-xs text-slate-400">
+                Los cambios de nombre, color y portada se reflejan de inmediato en tu portal y app móvil.
+              </p>
+            </div>
 
         {/* Mockup Realista de Smartphone Moderno (iPhone Style de Alta Fidelidad) */}
         <div className="relative z-10 w-full max-w-sm mx-auto my-auto py-2">
@@ -1480,6 +1481,7 @@ export const AuthView: React.FC<AuthViewProps> = ({
               <span className="text-slate-400">Control de aforos, pagos y códigos QR automáticos.</span>
             </div>
           </div>
+        </div>
         </div>
       </div>
       )}

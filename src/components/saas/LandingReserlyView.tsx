@@ -1390,7 +1390,7 @@ export const LandingReserlyView: React.FC<LandingReserlyViewProps> = ({
         <div
           role="dialog"
           aria-modal="true"
-          className="fixed inset-0 z-50 overflow-y-auto bg-background animate-in fade-in duration-200"
+          className="fixed inset-0 z-50 w-full h-full min-h-screen bg-background overflow-y-auto"
         >
           <AuthView
             initialMode={authInitialMode}
