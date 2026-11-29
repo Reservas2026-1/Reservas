@@ -2,6 +2,7 @@
 export {
   authService,
   generateSlug,
+  signInWithGoogle,
   registrarAlumno,
   registrarCliente,
   vincularEstudio,

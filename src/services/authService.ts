@@ -109,9 +109,28 @@ export function generateSlug(text: string): string {
 }
 
 /**
+ * Inicia sesión utilizando el proveedor OAuth de Google.
+ */
+export async function signInWithGoogle(): Promise<{ error: Error | null }> {
+  try {
+    const { error } = await supabase.auth.signInWithOAuth({
+      provider: 'google',
+      options: {
+        redirectTo: window.location.origin
+      }
+    });
+    if (error) throw error;
+    return { error: null };
+  } catch (err: any) {
+    return { error: new Error(err.message || 'Error al iniciar sesión con Google') };
+  }
+}
+
+/**
  * Servicio de Autenticación y Gestión de Perfiles
  */
 export const authService = {
+  signInWithGoogle,
   /**
    * Obtiene el ID del primer estudio/empresa activo configurado en el sistema.
    * Utilizado como fallback o asignación provisional en caso de restricciones de clave foránea.
