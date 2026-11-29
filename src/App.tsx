@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo, useCallback, useRef, Suspense, lazy } from 'react'
+﻿import { useState, useEffect, useMemo, useCallback, useRef, Suspense, lazy } from 'react'
 import { Capacitor, type PluginListenerHandle } from '@capacitor/core'
 import { App as CapacitorApp } from '@capacitor/app'
 import {
@@ -247,6 +247,9 @@ function MainApp() {
 
   // Derivar la pestaña activa segura cuando el vertical del estudio oculta un módulo o si es single-tenant
   const resolvedActiveTab = useMemo<TabMode>(() => {
+    if ((activeTab === 'admin-branding' || activeTab === 'config-marca') && !isAdminUser(currentUser)) {
+      return 'cliente-dashboard'
+    }
     if (activeTab === 'config-marca') {
       return 'admin-branding'
     }
@@ -796,7 +799,7 @@ function MainApp() {
           />
         )}
 
-        {resolvedActiveTab === 'admin-branding' && <BrandSettingsView />}
+        {resolvedActiveTab === 'admin-branding' && userIsAdmin && <BrandSettingsView />}
       </Suspense>
     </SidebarLayout>
   )

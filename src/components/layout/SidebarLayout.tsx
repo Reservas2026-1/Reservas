@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, type ReactNode } from 'react'
+﻿import { useState, useEffect, useRef, type ReactNode } from 'react'
 import {
   Menu,
   LogOut,
@@ -399,16 +399,18 @@ export default function SidebarLayout({
                 </div>
 
                 {/* 2 Botones de acción rápida compactos */}
-                <div className="grid grid-cols-2 gap-1.5 pt-1.5 border-t border-border/60">
-                  <button
-                    type="button"
-                    onClick={handleIrAConfigMarca}
-                    className="flex items-center justify-center gap-1 text-[11px] font-semibold py-1 px-1.5 rounded-md hover:bg-muted text-muted-foreground hover:text-foreground border border-border/60 transition-colors"
-                    title="Configurar colores, logo y portada"
-                  >
-                    <Sliders className="w-3 h-3 shrink-0 text-primary" />
-                    <span className="truncate">Marca</span>
-                  </button>
+                <div className={`grid gap-1.5 pt-1.5 border-t border-border/60 ${(currentUser?.rol === 'admin' || currentUser?.rol === 'superadmin') ? 'grid-cols-2' : 'grid-cols-1'}`}>
+                  {(currentUser?.rol === 'admin' || currentUser?.rol === 'superadmin') && (
+                    <button
+                      type="button"
+                      onClick={handleIrAConfigMarca}
+                      className="flex items-center justify-center gap-1 text-[11px] font-semibold py-1 px-1.5 rounded-md hover:bg-muted text-muted-foreground hover:text-foreground border border-border/60 transition-colors"
+                      title="Configurar colores, logo y portada"
+                    >
+                      <Sliders className="w-3 h-3 shrink-0 text-primary" />
+                      <span className="truncate">Marca</span>
+                    </button>
+                  )}
 
                   <button
                     type="button"
@@ -801,13 +803,21 @@ export default function SidebarLayout({
                       <button
                         type="button"
                         onClick={() => {
-                          onSelectTab('admin-branding')
+                          onSelectTab(
+                            (currentUser?.rol === 'admin' || currentUser?.rol === 'superadmin')
+                              ? 'admin-branding'
+                              : 'cliente-dashboard'
+                          )
                           setUserMenuOpen(false)
                         }}
                         className="w-full flex items-center gap-2 px-2.5 py-2 rounded-lg text-xs font-medium hover:bg-muted transition-colors text-foreground text-left cursor-pointer"
                       >
                         <Sliders className="w-3.5 h-3.5 text-primary" />
-                        <span>Mi Perfil / Configuración</span>
+                        <span>
+                          {(currentUser?.rol === 'admin' || currentUser?.rol === 'superadmin')
+                            ? 'Mi Perfil / Configuración'
+                            : 'Mi Perfil'}
+                        </span>
                       </button>
                     </div>
 
