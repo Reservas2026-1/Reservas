@@ -141,7 +141,6 @@ function isAdminUser(profile: Tables<'perfiles'> | null): boolean {
 
 function MainApp() {
   const {
-    studioName,
     currentPalette,
     empresaId,
     estudioActivo,
@@ -515,15 +514,10 @@ function MainApp() {
         </div>
       }
       footer={
-        <footer className="border-t py-4 px-4 text-center text-xs text-muted-foreground mt-auto bg-card/30">
+        <footer className="border-t pt-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] px-4 text-center text-xs text-muted-foreground mt-auto bg-card/30">
           <div className="flex items-center justify-center gap-1.5 flex-wrap">
             <Sparkles className={`w-3.5 h-3.5 ${currentPalette.textClass} shrink-0`} />
-            <span>
-              {studioName} ({verticalConfig.etiquetaNegocio}) —{' '}
-              {isSingleTenant
-                ? 'Portal Exclusivo de Marca'
-                : 'Reservas Multi-Tenant en React 19 + TypeScript + Tailwind CSS v4 + Supabase RPC'}
-            </span>
+            <span>© 2026 Reserly • Todos los derechos reservados</span>
           </div>
         </footer>
       }

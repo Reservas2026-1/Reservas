@@ -387,9 +387,9 @@ export const EstudiosDirectoryView: React.FC<EstudiosDirectoryViewProps> = ({
   }
 
   return (
-    <div className="space-y-6 pb-12 max-w-7xl mx-auto">
+    <div className="space-y-6 pb-12 max-w-7xl mx-auto w-full min-w-0 max-w-full overflow-x-hidden">
       {/* Banner de Bienvenida y Header SaaS */}
-      <div className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-card via-card to-muted/40 border p-6 sm:p-8 shadow-sm">
+      <div className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-card via-card to-muted/40 border p-4 sm:p-8 shadow-sm min-w-0 max-w-full">
         <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-6">
           <div className="space-y-2 max-w-2xl">
             <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-primary/10 text-primary border border-primary/20">
@@ -439,22 +439,22 @@ export const EstudiosDirectoryView: React.FC<EstudiosDirectoryViewProps> = ({
       </div>
 
       {/* Barra de Búsqueda y Filtro por Categoría */}
-      <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3">
-        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 flex-1">
-          <div className="relative flex-1 max-w-md">
+      <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3 min-w-0 max-w-full">
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 flex-1 min-w-0">
+          <div className="relative flex-1 min-w-0 w-full max-w-md">
             <Search className="w-4 h-4 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
             <Input
               value={busqueda}
               onChange={(e) => setBusqueda(e.target.value)}
               placeholder="Buscar estudio por nombre o dirección..."
               aria-label="Buscar estudio por nombre o dirección"
-              className="pl-9 h-10 text-xs sm:text-sm"
+              className="pl-9 h-10 text-xs sm:text-sm w-full min-w-0"
             />
           </div>
 
-          <div className="w-full sm:w-64">
+          <div className="w-full sm:w-64 min-w-0">
             <Select value={categoriaFiltro} onValueChange={setCategoriaFiltro}>
-              <SelectTrigger aria-label="Filtrar por categoría de negocio" className="h-10 text-xs sm:text-sm">
+              <SelectTrigger aria-label="Filtrar por categoría de negocio" className="h-10 text-xs sm:text-sm w-full min-w-0">
                 <SelectValue placeholder="Todas las categorías" />
               </SelectTrigger>
               <SelectContent>
@@ -571,10 +571,10 @@ export const EstudiosDirectoryView: React.FC<EstudiosDirectoryViewProps> = ({
                   }
                 }}
                 aria-label={`Ingresar al estudio ${estudio.nombre}`}
-                className={`group flex flex-col justify-between transition-all duration-200 hover:shadow-lg hover:-translate-y-0.5 border overflow-hidden cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${esActivo ? 'ring-2 ring-primary border-primary shadow-sm bg-primary/5' : 'bg-card'
+                className={`group flex flex-col justify-between min-w-0 max-w-full transition-all duration-200 hover:shadow-lg hover:-translate-y-0.5 border overflow-hidden cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${esActivo ? 'ring-2 ring-primary border-primary shadow-sm bg-primary/5' : 'bg-card'
                   }`}
               >
-                <div>
+                <div className="min-w-0">
                   {/* Encabezado con fotografía de portada del estudio o categoría */}
                   <div className="relative h-36 sm:h-40 bg-slate-900 flex items-center justify-center overflow-hidden">
                     <img
@@ -638,43 +638,43 @@ export const EstudiosDirectoryView: React.FC<EstudiosDirectoryViewProps> = ({
                     </div>
                   </div>
 
-                  <CardHeader className="p-4 pt-2 pb-2">
-                    <CardTitle className="text-base font-bold text-foreground line-clamp-1">
+                  <CardHeader className="p-4 pt-2 pb-2 min-w-0">
+                    <CardTitle className="text-base font-bold text-foreground line-clamp-1 break-words">
                       {estudio.nombre}
                     </CardTitle>
                     {estudio.slug && (
-                      <CardDescription className="text-[11px] font-mono text-muted-foreground">
+                      <CardDescription className="text-[11px] font-mono text-muted-foreground truncate">
                         @{estudio.slug}
                       </CardDescription>
                     )}
                   </CardHeader>
 
-                  <CardContent className="p-4 pt-1 space-y-2 text-xs">
+                  <CardContent className="p-4 pt-1 space-y-2 text-xs min-w-0">
                     {/* Dirección, resumen de horarios y contacto */}
-                    <div className="space-y-1.5 text-muted-foreground">
-                      <div className="flex items-start gap-2">
+                    <div className="space-y-1.5 text-muted-foreground min-w-0">
+                      <div className="flex items-start gap-2 min-w-0">
                         <MapPin className="w-3.5 h-3.5 shrink-0 text-foreground/70 mt-0.5" />
-                        <span className="line-clamp-2">
+                        <span className="line-clamp-2 break-words min-w-0">
                           {estudio.direccion || 'Dirección por confirmar'}
                         </span>
                       </div>
 
-                      <div className="flex items-center gap-2 text-foreground/90 font-medium">
+                      <div className="flex items-center gap-2 text-foreground/90 font-medium min-w-0">
                         <Clock className="w-3.5 h-3.5 shrink-0 text-primary" />
-                        <span className="truncate">{estudio.resumen_horario}</span>
+                        <span className="truncate min-w-0">{estudio.resumen_horario}</span>
                       </div>
 
                       {estudio.telefono && (
-                        <div className="flex items-center gap-2">
+                        <div className="flex items-center gap-2 min-w-0">
                           <Phone className="w-3.5 h-3.5 shrink-0 text-foreground/70" />
-                          <span>{estudio.telefono}</span>
+                          <span className="truncate min-w-0">{estudio.telefono}</span>
                         </div>
                       )}
 
                       {estudio.email && (
-                        <div className="flex items-center gap-2">
+                        <div className="flex items-center gap-2 min-w-0">
                           <Mail className="w-3.5 h-3.5 shrink-0 text-foreground/70" />
-                          <span className="truncate">{estudio.email}</span>
+                          <span className="truncate min-w-0">{estudio.email}</span>
                         </div>
                       )}
                     </div>

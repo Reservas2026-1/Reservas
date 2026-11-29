@@ -212,7 +212,7 @@ export default function SidebarLayout({
   }
 
   return (
-    <div className="min-h-screen bg-background text-foreground flex overflow-x-hidden">
+    <div className="min-h-screen w-full max-w-full bg-background text-foreground flex overflow-x-hidden">
       {/* Overlay oscuro para móvil */}
       {mobileOpen && (
         <div
@@ -225,7 +225,7 @@ export default function SidebarLayout({
       {/* Sidebar fijo lateral */}
       <aside
         aria-label="Navegación principal"
-        className={`fixed inset-y-0 left-0 z-50 bg-card border-r border-border flex flex-col transition-all duration-200 ease-in-out shadow-sm ${desktopCollapsed ? 'w-64 lg:w-20' : 'w-64 lg:w-64'
+        className={`fixed inset-y-0 left-0 z-50 bg-card border-r border-border flex flex-col pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] transition-all duration-200 ease-in-out shadow-sm ${desktopCollapsed ? 'w-64 lg:w-20' : 'w-64 lg:w-64'
           } ${mobileOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'}`}
       >
         {/* Cabecera superior del Sidebar con Logo Oficial de Reserly */}
@@ -533,15 +533,37 @@ export default function SidebarLayout({
             </div>
           </div>
         )}
+
+        {/* Botón de Cerrar Sesión en Sidebar / Drawer Móvil */}
+        {currentUser && (
+          <div className="p-3 border-t border-border shrink-0 bg-card">
+            <button
+              type="button"
+              onClick={() => {
+                setMobileOpen(false)
+                onSignOut()
+              }}
+              title="Cerrar Sesión"
+              className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-bold text-destructive hover:bg-destructive/10 transition-colors cursor-pointer ${desktopCollapsed ? 'lg:justify-center lg:px-2' : ''
+                }`}
+            >
+              <LogOut className="w-4 h-4 shrink-0" />
+              <span className={`truncate ${desktopCollapsed ? 'lg:hidden' : ''}`}>
+                Cerrar Sesión
+              </span>
+            </button>
+          </div>
+        )}
       </aside>
 
       {/* Área de contenido principal con margen izquierdo dinámico en escritorio (lg:) */}
       <div
-        className={`flex-1 flex flex-col min-w-0 transition-all duration-200 ${desktopCollapsed ? 'lg:pl-20' : 'lg:pl-64'
+        className={`flex-1 flex flex-col min-w-0 max-w-full transition-all duration-200 ${desktopCollapsed ? 'lg:pl-20' : 'lg:pl-64'
           }`}
       >
         {/* Topbar Superior Enriquecido */}
-        <header className="h-16 border-b border-border bg-card/95 backdrop-blur-md px-3 sm:px-6 flex items-center justify-between gap-2 sm:gap-4 sticky top-0 z-30 shadow-2xs">
+        <header className="sticky top-0 z-40 w-full bg-white/95 dark:bg-slate-950/95 backdrop-blur border-b border-slate-200 dark:border-slate-800 pt-[env(safe-area-inset-top)] shadow-2xs">
+          <div className="h-16 px-3 sm:px-6 flex items-center justify-between gap-2 sm:gap-4">
           {/* A la izquierda: Botón menú móvil + Breadcrumb limpio y discreto */}
           <div className="flex items-center gap-2 sm:gap-3 min-w-0">
             {/* Botón hamburguesa móvil */}
@@ -602,7 +624,7 @@ export default function SidebarLayout({
 
               {/* Popover de Notificaciones */}
               {notificationsOpen && (
-                <div className="absolute right-0 top-full mt-2 w-80 sm:w-88 rounded-xl border border-border bg-popover text-popover-foreground shadow-2xl p-3 z-50 animate-in fade-in zoom-in-95 duration-150">
+                <div className="absolute right-0 top-full mt-2 w-[calc(100vw-1.5rem)] max-w-80 sm:w-88 rounded-xl border border-border bg-popover text-popover-foreground shadow-2xl p-3 z-50 animate-in fade-in zoom-in-95 duration-150">
                   <div className="flex items-center justify-between pb-2 mb-2 border-b border-border">
                     <div className="flex items-center gap-1.5">
                       <Bell className="w-4 h-4 text-red-600" />
@@ -758,10 +780,11 @@ export default function SidebarLayout({
               </div>
             )}
           </div>
+          </div>
         </header>
 
         {/* Área de trabajo principal ocupando el 100% del ancho (w-full) */}
-        <main className="w-full flex-1 bg-background overflow-y-auto min-h-screen px-3 sm:px-6 lg:px-8 py-6">
+        <main className="w-full flex-1 bg-background min-w-0 max-w-full overflow-x-hidden px-3 sm:px-6 lg:px-8 py-6">
           {children}
         </main>
 
