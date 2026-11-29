@@ -228,6 +228,9 @@ export const clasesService = {
    */
   async getClasesByFecha(empresaId: string, fecha: string): Promise<ServiceResponse<ClaseConOcupacion[]>> {
     try {
+      if (!empresaId || !empresaId.trim()) {
+        return { data: [], error: null }
+      }
       // 1. Obtener las clases programadas o en curso de la fecha
       const { data: clases, error: clasesError } = await supabase
         .from('clases')
@@ -299,6 +302,9 @@ export const clasesService = {
     fechaFin: string
   ): Promise<ServiceResponse<ClaseConOcupacion[]>> {
     try {
+      if (!empresaId || !empresaId.trim()) {
+        return { data: [], error: null }
+      }
       const { data: clases, error: clasesError } = await supabase
         .from('clases')
         .select(`
@@ -797,24 +803,7 @@ export async function getBicicletasParaClase(
       console.warn('Excepción al consultar bicicletas:', err)
     }
 
-    // 3. Si data.length === 0 o data.length < targetCapacidad, asegurar puestos faltantes
-    if (bicicletas.length === 0 || bicicletas.length < targetCapacidad) {
-      try {
-        await ensureBicicletasForEmpresa(cleanEmpresaId, targetCapacidad)
-        const { data: reloaded, error: reloadError } = await supabase
-          .from('bicicletas')
-          .select('*')
-          .eq('empresa_id', cleanEmpresaId)
-          .eq('activo', true)
-          .order('numero', { ascending: true })
 
-        if (!reloadError && reloaded && reloaded.length > 0) {
-          bicicletas = reloaded
-        }
-      } catch (err) {
-        console.warn('Aviso en ensureBicicletasForEmpresa dentro de getBicicletasParaClase:', err)
-      }
-    }
 
     // 4. Obtener reservas existentes para la clase
     let reservas: ReservaMini[] = []

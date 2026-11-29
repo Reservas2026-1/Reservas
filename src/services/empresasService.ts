@@ -346,12 +346,6 @@ export const empresasService = {
         return { data: null, error: error.message }
       }
 
-      const capacidadEstudio = nuevaEmpresa.capacidad_sala || data.capacidad_sala || 15
-      const bicisRes = await ensureBicicletasForEmpresa(nuevaEmpresa.id, capacidadEstudio)
-      if (bicisRes.error) {
-        console.warn('No se pudieron inicializar las bicicletas del estudio:', bicisRes.error)
-      }
-
       return { data: nuevaEmpresa, error: null }
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Error inesperado al registrar el estudio'

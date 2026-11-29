@@ -45,6 +45,9 @@ export const pagosService = {
    */
   async getPlanesEmpresa(empresaId: string): Promise<ServiceResponse<Tables<'planes'>[]>> {
     try {
+      if (!empresaId || !empresaId.trim()) {
+        return { data: [], error: null }
+      }
       const { data, error } = await supabase
         .from('planes')
         .select('*')
@@ -261,6 +264,9 @@ export const pagosService = {
    */
   async getPagosPendientes(empresaId: string): Promise<ServiceResponse<PagoPendienteDetallado[]>> {
     try {
+      if (!empresaId || !empresaId.trim()) {
+        return { data: [], error: null }
+      }
       const { data, error } = await supabase
         .from('pagos')
         .select(`

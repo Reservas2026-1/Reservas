@@ -429,6 +429,9 @@ export const tiqueterasService = {
    */
   async getPlanesDisponibles(empresaId: string): Promise<ServiceResponse<Tables<'planes'>[]>> {
     try {
+      if (!empresaId || !empresaId.trim()) {
+        return { data: [], error: null }
+      }
       const { data, error } = await supabase
         .from('planes')
         .select('*')
@@ -452,6 +455,9 @@ export const tiqueterasService = {
    */
   async getTodosLosPlanes(empresaId: string): Promise<ServiceResponse<Tables<'planes'>[]>> {
     try {
+      if (!empresaId || !empresaId.trim()) {
+        return { data: [], error: null }
+      }
       const { data, error } = await supabase
         .from('planes')
         .select('*')

@@ -1,7 +1,6 @@
 import { Capacitor } from '@capacitor/core'
 import { Browser } from '@capacitor/browser'
 import { supabase } from '../lib/supabase'
-import { ensureBicicletasForEmpresa } from './clasesService'
 import type { Tables, TablesInsert, TablesUpdate, RolUsuario } from '../types/database'
 import type { User, Session, AuthChangeEvent } from '@supabase/supabase-js'
 
@@ -709,14 +708,7 @@ export const authService = {
         perfil.codigo_qr = codigoQrAdmin
       }
 
-      // d) Inicializa las bicicletas del estudio según su capacidad configurada
-      const capacidadEstudio = nuevaEmpresa.capacidad_sala || capacidadInicial || 15
-      const bicisRes = await ensureBicicletasForEmpresa(nuevaEmpresa.id, capacidadEstudio)
-      if (bicisRes.error) {
-        console.warn('No se pudieron inicializar las bicicletas del estudio:', bicisRes.error)
-      }
-
-      // e) Retorna datos estructurados con perfil, empresa y sesión
+      // d) Retorna datos estructurados con perfil, empresa y sesión
       return {
         data: {
           user: authData.user,
