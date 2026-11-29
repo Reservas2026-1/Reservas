@@ -69,12 +69,36 @@ const FILTROS_TIQUETERA_CONFIG: { id: FiltroTiquetera; label: string }[] = [
   { id: 'vencidas', label: 'Vencidas' },
 ]
 
-function getHoyLocalISO(): string {
-  const now = new Date()
-  const year = now.getFullYear()
-  const month = String(now.getMonth() + 1).padStart(2, '0')
-  const day = String(now.getDate()).padStart(2, '0')
+function toLocalDateKey(input: string | Date): string {
+  let date: Date
+  if (input instanceof Date) {
+    date = input
+  } else {
+    const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(input.trim())
+    if (match) {
+      const y = Number(match[1])
+      const m = Number(match[2])
+      const d = Number(match[3])
+      date = new Date(y, m - 1, d, 12, 0, 0)
+    } else {
+      date = new Date(input)
+    }
+  }
+  if (Number.isNaN(date.getTime())) {
+    const fallback = new Date()
+    const fy = fallback.getFullYear()
+    const fm = String(fallback.getMonth() + 1).padStart(2, '0')
+    const fd = String(fallback.getDate()).padStart(2, '0')
+    return `${fy}-${fm}-${fd}`
+  }
+  const year = date.getFullYear()
+  const month = String(date.getMonth() + 1).padStart(2, '0')
+  const day = String(date.getDate()).padStart(2, '0')
   return `${year}-${month}-${day}`
+}
+
+function getHoyLocalISO(): string {
+  return toLocalDateKey(new Date())
 }
 
 function limpiarTelefonoWhatsApp(telefono: string | null): string | null {

@@ -662,6 +662,7 @@ export const tiqueterasService = {
         estado: 'pendiente',
         referencia_transaccion: referenciaTransaccion || null,
         comprobante_url: comprobanteUrl || null,
+        fecha_pago: new Date().toISOString(),
       }
 
       const { data, error } = await supabase

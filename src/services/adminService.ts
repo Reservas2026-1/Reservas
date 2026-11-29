@@ -265,6 +265,35 @@ export interface MetricasDashboardEjecutivo {
 const PERIODOS_ESTADISTICAS = new Set<PeriodoEstadisticas>(['semana', 'mes', 'anio'])
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
+export function toLocalDateKey(input: string | Date): string {
+  if (input instanceof Date) {
+    if (Number.isNaN(input.getTime())) return ''
+    const y = input.getFullYear()
+    const m = String(input.getMonth() + 1).padStart(2, '0')
+    const d = String(input.getDate()).padStart(2, '0')
+    return `${y}-${m}-${d}`
+  }
+
+  const trimmed = input.trim()
+  if (!trimmed) return ''
+
+  if (!/T/.test(trimmed) && /^\d{4}-\d{2}-\d{2}$/.test(trimmed)) {
+    const [y, m, d] = trimmed.split('-').map(Number)
+    const localNoon = new Date(y, m - 1, d, 12, 0, 0)
+    return `${localNoon.getFullYear()}-${String(localNoon.getMonth() + 1).padStart(2, '0')}-${String(localNoon.getDate()).padStart(2, '0')}`
+  }
+
+  const parsed = new Date(trimmed)
+  if (!Number.isNaN(parsed.getTime())) {
+    const y = parsed.getFullYear()
+    const m = String(parsed.getMonth() + 1).padStart(2, '0')
+    const d = String(parsed.getDate()).padStart(2, '0')
+    return `${y}-${m}-${d}`
+  }
+
+  return trimmed.slice(0, 10)
+}
+
 function formatLocalDate(date: Date): string {
   const year = date.getFullYear()
   const month = String(date.getMonth() + 1).padStart(2, '0')
@@ -744,10 +773,10 @@ export async function obtenerMetricasDashboardEjecutivo(
     }
 
     const ahora = new Date()
-    let refDate = new Date(ahora.getFullYear(), ahora.getMonth(), ahora.getDate())
+    let refDate = new Date(ahora.getFullYear(), ahora.getMonth(), ahora.getDate(), 12, 0, 0)
     if (fechaReferencia && /^\d{4}-\d{2}-\d{2}$/.test(fechaReferencia.trim())) {
       const [y, m, d] = fechaReferencia.trim().split('-').map(Number)
-      const parsed = new Date(y, m - 1, d)
+      const parsed = new Date(y, m - 1, d, 12, 0, 0)
       if (
         !Number.isNaN(parsed.getTime()) &&
         parsed.getFullYear() === y &&
@@ -758,7 +787,7 @@ export async function obtenerMetricasDashboardEjecutivo(
       }
     }
 
-    const refDateStr = formatLocalDate(refDate)
+    const refDateStr = toLocalDateKey(refDate)
 
     let fechaInicioStr: string
     let fechaFinStr = refDateStr
@@ -776,8 +805,8 @@ export async function obtenerMetricasDashboardEjecutivo(
       inicioIso = toLocalBoundaryIso(fechaInicioStr, false)
       finIso = toLocalBoundaryIso(fechaFinStr, true)
 
-      const ayer = new Date(refDate.getFullYear(), refDate.getMonth(), refDate.getDate() - 1)
-      const ayerStr = formatLocalDate(ayer)
+      const ayer = new Date(refDate.getFullYear(), refDate.getMonth(), refDate.getDate() - 1, 12, 0, 0)
+      const ayerStr = toLocalDateKey(ayer)
       anteriorInicioIso = toLocalBoundaryIso(ayerStr, false)
       anteriorFinIso = toLocalBoundaryIso(ayerStr, true)
 
@@ -797,24 +826,24 @@ export async function obtenerMetricasDashboardEjecutivo(
     } else if (periodo === 'semanal' || periodo === '7dias') {
       const dayOfWeek = refDate.getDay()
       const diffToMonday = dayOfWeek === 0 ? -6 : 1 - dayOfWeek
-      const lunes = new Date(refDate.getFullYear(), refDate.getMonth(), refDate.getDate() + diffToMonday)
-      const domingo = new Date(lunes.getFullYear(), lunes.getMonth(), lunes.getDate() + 6)
+      const lunes = new Date(refDate.getFullYear(), refDate.getMonth(), refDate.getDate() + diffToMonday, 12, 0, 0)
+      const domingo = new Date(lunes.getFullYear(), lunes.getMonth(), lunes.getDate() + 6, 12, 0, 0)
 
-      fechaInicioStr = formatLocalDate(lunes)
-      fechaFinStr = formatLocalDate(domingo)
+      fechaInicioStr = toLocalDateKey(lunes)
+      fechaFinStr = toLocalDateKey(domingo)
       inicioIso = toLocalBoundaryIso(fechaInicioStr, false)
       finIso = toLocalBoundaryIso(fechaFinStr, true)
 
-      const lunesAnterior = new Date(lunes.getFullYear(), lunes.getMonth(), lunes.getDate() - 7)
-      const domingoAnterior = new Date(lunes.getFullYear(), lunes.getMonth(), lunes.getDate() - 1)
-      anteriorInicioIso = toLocalBoundaryIso(formatLocalDate(lunesAnterior), false)
-      anteriorFinIso = toLocalBoundaryIso(formatLocalDate(domingoAnterior), true)
+      const lunesAnterior = new Date(lunes.getFullYear(), lunes.getMonth(), lunes.getDate() - 7, 12, 0, 0)
+      const domingoAnterior = new Date(lunes.getFullYear(), lunes.getMonth(), lunes.getDate() - 1, 12, 0, 0)
+      anteriorInicioIso = toLocalBoundaryIso(toLocalDateKey(lunesAnterior), false)
+      anteriorFinIso = toLocalBoundaryIso(toLocalDateKey(domingoAnterior), true)
 
       const diasLabels = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom']
       for (let i = 0; i < 7; i++) {
-        const d = new Date(lunes.getFullYear(), lunes.getMonth(), lunes.getDate() + i)
+        const d = new Date(lunes.getFullYear(), lunes.getMonth(), lunes.getDate() + i, 12, 0, 0)
         buckets.push({
-          fecha: formatLocalDate(d),
+          fecha: toLocalDateKey(d),
           label: diasLabels[i],
           ingresos: 0,
           ingresosEfectivo: 0,
@@ -824,19 +853,19 @@ export async function obtenerMetricasDashboardEjecutivo(
         })
       }
     } else if (periodo === '3meses') {
-      const hace89Dias = new Date(refDate.getFullYear(), refDate.getMonth(), refDate.getDate() - 89)
-      fechaInicioStr = formatLocalDate(hace89Dias)
+      const hace89Dias = new Date(refDate.getFullYear(), refDate.getMonth(), refDate.getDate() - 89, 12, 0, 0)
+      fechaInicioStr = toLocalDateKey(hace89Dias)
       inicioIso = toLocalBoundaryIso(fechaInicioStr, false)
 
-      const hace179Dias = new Date(refDate.getFullYear(), refDate.getMonth(), refDate.getDate() - 179)
-      const hace90Dias = new Date(refDate.getFullYear(), refDate.getMonth(), refDate.getDate() - 90)
-      anteriorInicioIso = toLocalBoundaryIso(formatLocalDate(hace179Dias), false)
-      anteriorFinIso = toLocalBoundaryIso(formatLocalDate(hace90Dias), true)
+      const hace179Dias = new Date(refDate.getFullYear(), refDate.getMonth(), refDate.getDate() - 179, 12, 0, 0)
+      const hace90Dias = new Date(refDate.getFullYear(), refDate.getMonth(), refDate.getDate() - 90, 12, 0, 0)
+      anteriorInicioIso = toLocalBoundaryIso(toLocalDateKey(hace179Dias), false)
+      anteriorFinIso = toLocalBoundaryIso(toLocalDateKey(hace90Dias), true)
 
       // 13 intervalos semanales de 7 días
       for (let w = 12; w >= 0; w--) {
-        const inicioSemana = new Date(refDate.getFullYear(), refDate.getMonth(), refDate.getDate() - (w * 7 + 6))
-        const fStr = formatLocalDate(inicioSemana)
+        const inicioSemana = new Date(refDate.getFullYear(), refDate.getMonth(), refDate.getDate() - (w * 7 + 6), 12, 0, 0)
+        const fStr = toLocalDateKey(inicioSemana)
         const rawLabel = inicioSemana.toLocaleDateString('es-CO', { day: 'numeric', month: 'short' })
         buckets.push({
           fecha: fStr,
@@ -872,18 +901,18 @@ export async function obtenerMetricasDashboardEjecutivo(
       }
     } else {
       // '30dias'
-      const hace29Dias = new Date(refDate.getFullYear(), refDate.getMonth(), refDate.getDate() - 29)
-      fechaInicioStr = formatLocalDate(hace29Dias)
+      const hace29Dias = new Date(refDate.getFullYear(), refDate.getMonth(), refDate.getDate() - 29, 12, 0, 0)
+      fechaInicioStr = toLocalDateKey(hace29Dias)
       inicioIso = toLocalBoundaryIso(fechaInicioStr, false)
 
-      const hace59Dias = new Date(refDate.getFullYear(), refDate.getMonth(), refDate.getDate() - 59)
-      const hace30Dias = new Date(refDate.getFullYear(), refDate.getMonth(), refDate.getDate() - 30)
-      anteriorInicioIso = toLocalBoundaryIso(formatLocalDate(hace59Dias), false)
-      anteriorFinIso = toLocalBoundaryIso(formatLocalDate(hace30Dias), true)
+      const hace59Dias = new Date(refDate.getFullYear(), refDate.getMonth(), refDate.getDate() - 59, 12, 0, 0)
+      const hace30Dias = new Date(refDate.getFullYear(), refDate.getMonth(), refDate.getDate() - 30, 12, 0, 0)
+      anteriorInicioIso = toLocalBoundaryIso(toLocalDateKey(hace59Dias), false)
+      anteriorFinIso = toLocalBoundaryIso(toLocalDateKey(hace30Dias), true)
 
       for (let i = 29; i >= 0; i--) {
-        const d = new Date(refDate.getFullYear(), refDate.getMonth(), refDate.getDate() - i)
-        const fStr = formatLocalDate(d)
+        const d = new Date(refDate.getFullYear(), refDate.getMonth(), refDate.getDate() - i, 12, 0, 0)
+        const fStr = toLocalDateKey(d)
         const label = d.toLocaleDateString('es-CO', { day: '2-digit', month: 'short' })
         buckets.push({
           fecha: fStr,
@@ -1031,36 +1060,26 @@ export async function obtenerMetricasDashboardEjecutivo(
           sumarPagoABucket(buckets[0], monto, metodoClasificado)
         }
       } else if (periodo === '3meses') {
-        const pDate = new Date(pago.fecha_pago).getTime()
-        for (let i = buckets.length - 1; i >= 0; i--) {
-          const bDate = new Date(buckets[i].fecha).getTime()
-          if (pDate >= bDate) {
-            sumarPagoABucket(buckets[i], monto, metodoClasificado)
-            break
+        const pKey = pago.fecha_pago ? toLocalDateKey(pago.fecha_pago) : ''
+        if (pKey) {
+          for (let i = buckets.length - 1; i >= 0; i--) {
+            if (pKey >= buckets[i].fecha) {
+              sumarPagoABucket(buckets[i], monto, metodoClasificado)
+              break
+            }
           }
         }
       } else if (periodo === 'mensual' || periodo === 'anual') {
         if (pago.fecha_pago) {
-          const mesIdx = pago.fecha_pago.includes('T')
-            ? new Date(pago.fecha_pago).getMonth()
-            : Number(pago.fecha_pago.split('-')[1]) - 1
+          const pKey = toLocalDateKey(pago.fecha_pago)
+          const mesIdx = pKey ? Number(pKey.split('-')[1]) - 1 : -1
           if (mesIdx >= 0 && mesIdx < 12 && buckets[mesIdx]) {
             sumarPagoABucket(buckets[mesIdx], monto, metodoClasificado)
           }
         }
       } else {
-        let f = ''
-        if (pago.fecha_pago) {
-          if (pago.fecha_pago.includes('T')) {
-            const parsedDate = new Date(pago.fecha_pago)
-            f = !Number.isNaN(parsedDate.getTime())
-              ? formatLocalDate(parsedDate)
-              : pago.fecha_pago.split('T')[0]
-          } else {
-            f = pago.fecha_pago
-          }
-        }
-        const b = buckets.find((item) => item.fecha === f)
+        const f = pago.fecha_pago ? toLocalDateKey(pago.fecha_pago) : ''
+        const b = f ? buckets.find((item) => item.fecha === f) : undefined
         if (b) sumarPagoABucket(b, monto, metodoClasificado)
       }
     }
@@ -1079,28 +1098,29 @@ export async function obtenerMetricasDashboardEjecutivo(
           buckets[0].reservas += 1
         }
       } else if (periodo === '3meses') {
-        const rawDate = res.fecha_reserva || (res.fecha_inicio ? res.fecha_inicio.split('T')[0] : '')
-        const rDate = new Date(rawDate).getTime()
-        for (let i = buckets.length - 1; i >= 0; i--) {
-          const bDate = new Date(buckets[i].fecha).getTime()
-          if (rDate >= bDate) {
-            buckets[i].reservas += 1
-            break
+        const rawDate = res.fecha_reserva || res.fecha_inicio || ''
+        const rKey = rawDate ? toLocalDateKey(rawDate) : ''
+        if (rKey) {
+          for (let i = buckets.length - 1; i >= 0; i--) {
+            if (rKey >= buckets[i].fecha) {
+              buckets[i].reservas += 1
+              break
+            }
           }
         }
       } else if (periodo === 'mensual' || periodo === 'anual') {
-        const rawDate = res.fecha_reserva || (res.fecha_inicio ? res.fecha_inicio.split('T')[0] : '')
-        if (rawDate) {
-          const mesIdx = rawDate.includes('T')
-            ? new Date(rawDate).getMonth()
-            : Number(rawDate.split('-')[1]) - 1
+        const rawDate = res.fecha_reserva || res.fecha_inicio || ''
+        const rKey = rawDate ? toLocalDateKey(rawDate) : ''
+        if (rKey) {
+          const mesIdx = Number(rKey.split('-')[1]) - 1
           if (mesIdx >= 0 && mesIdx < 12 && buckets[mesIdx]) {
             buckets[mesIdx].reservas += 1
           }
         }
       } else {
-        const f = res.fecha_reserva || (res.fecha_inicio ? res.fecha_inicio.split('T')[0] : '')
-        const b = buckets.find((item) => item.fecha === f)
+        const rawDate = res.fecha_reserva || res.fecha_inicio || ''
+        const f = rawDate ? toLocalDateKey(rawDate) : ''
+        const b = f ? buckets.find((item) => item.fecha === f) : undefined
         if (b) b.reservas += 1
       }
     }
@@ -1209,7 +1229,7 @@ export async function obtenerMetricasDashboardEjecutivo(
 
     const tiqueterasVigentes = tiqueterasActivas.length
 
-    const en7Dias = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString().split('T')[0]
+    const en7Dias = toLocalDateKey(new Date(Date.now() + 7 * 24 * 60 * 60 * 1000))
     const planesPorVencer = tiqueterasActivas.filter((t) => {
       const creditos = Number(t.creditos_disponibles || 0)
       const vencePronto = t.fecha_vencimiento && t.fecha_vencimiento <= en7Dias
@@ -1479,9 +1499,8 @@ export async function obtenerBalanceFinancieroAnual(
 
     for (const mov of data || []) {
       if (!mov.fecha) continue
-      const mesIdx = mov.fecha.includes('T')
-        ? new Date(mov.fecha).getMonth()
-        : Number(mov.fecha.split('-')[1]) - 1
+      const movKey = toLocalDateKey(mov.fecha)
+      const mesIdx = movKey ? Number(movKey.split('-')[1]) - 1 : -1
       if (mesIdx < 0 || mesIdx >= 12) continue
 
       const monto = Number(mov.monto || 0)
@@ -1677,7 +1696,7 @@ export const adminService = {
   async getDashboardMetricas(empresaId: string): Promise<ServiceResponse<DashboardMetricas>> {
     try {
       const hoy = new Date()
-      const fechaHoyStr = hoy.toISOString().split('T')[0]
+      const fechaHoyStr = toLocalDateKey(hoy)
       const inicioMesStr = `${hoy.getFullYear()}-${String(hoy.getMonth() + 1).padStart(2, '0')}-01`
 
       // 1. Ingresos de hoy y del mes desde movimientos_caja
@@ -1796,7 +1815,7 @@ export const adminService = {
     fecha?: string
   ): Promise<ServiceResponse<ClaseAdminDetalle[]>> {
     try {
-      const hoy = new Date().toISOString().split('T')[0]
+      const hoy = toLocalDateKey(new Date())
       const fechaFiltro = fecha || hoy
 
       // 1. Obtener clases de la sede
@@ -1978,7 +1997,7 @@ export const adminService = {
 
       const clienteIds = clientes.map((c) => c.id)
       const hoy = new Date()
-      const hoyIsoStr = hoy.toISOString().split('T')[0]
+      const hoyIsoStr = toLocalDateKey(hoy)
 
       // 2. Obtener todas las tiqueteras asociadas a estos clientes con sus planes
       const { data: tiqueteras, error: tiqueterasError } = await supabase
@@ -2091,6 +2110,7 @@ export const adminService = {
           monto: plan.precio,
           metodo: 'efectivo',
           estado: 'pendiente',
+          fecha_pago: new Date().toISOString(),
           notas: `Asignación manual de plan '${plan.nombre}' desde panel administrativo.`,
         })
         .select()
@@ -2474,7 +2494,7 @@ export const adminService = {
     fecha?: string
   ): Promise<ServiceResponse<CierreCajaResumen>> {
     try {
-      const fechaConsulta = fecha || new Date().toISOString().split('T')[0]
+      const fechaConsulta = fecha || toLocalDateKey(new Date())
       const inicioDia = `${fechaConsulta}T00:00:00`
       const finDia = `${fechaConsulta}T23:59:59`
 
