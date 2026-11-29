@@ -162,7 +162,7 @@ export interface PagoFiltradoDetallado extends Tables<'pagos'> {
   reserva: Tables<'reservas'> | null
 }
 
-export type PeriodoDashboard = 'hoy' | '7dias' | '30dias' | '3meses'
+export type PeriodoDashboard = 'hoy' | '7dias' | '30dias' | '3meses' | 'anual'
 
 export interface KpisDashboardEjecutivo {
   ingresosTotal: number
@@ -183,6 +183,7 @@ export interface PuntoGraficaIngresosReservas {
   ingresos: number
   ingresosEfectivo: number
   ingresosTransferencia: number
+  ingresosWompi: number
   reservas: number
 }
 
@@ -226,6 +227,7 @@ export interface MetricasDashboardEjecutivo {
   resumenPorMetodo: {
     efectivo: { total: number; variacion: number }
     transferencia: { total: number; variacion: number }
+    wompi: { total: number; variacion: number }
   }
 }
 
@@ -698,6 +700,7 @@ export async function obtenerMetricasDashboardEjecutivo(
     resumenPorMetodo: {
       efectivo: { total: 0, variacion: 0 },
       transferencia: { total: 0, variacion: 0 },
+      wompi: { total: 0, variacion: 0 },
     },
   }
 
@@ -712,9 +715,9 @@ export async function obtenerMetricasDashboardEjecutivo(
     const hoyStr = formatLocalDate(hoy)
 
     let fechaInicioStr: string
-    const fechaFinStr = hoyStr
+    let fechaFinStr = hoyStr
     let inicioIso: string
-    const finIso = toLocalBoundaryIso(fechaFinStr, true)
+    let finIso = toLocalBoundaryIso(fechaFinStr, true)
 
     let anteriorInicioIso: string
     let anteriorFinIso: string
@@ -739,6 +742,7 @@ export async function obtenerMetricasDashboardEjecutivo(
           ingresos: 0,
           ingresosEfectivo: 0,
           ingresosTransferencia: 0,
+          ingresosWompi: 0,
           reservas: 0,
         })
       }
@@ -763,6 +767,7 @@ export async function obtenerMetricasDashboardEjecutivo(
           ingresos: 0,
           ingresosEfectivo: 0,
           ingresosTransferencia: 0,
+          ingresosWompi: 0,
           reservas: 0,
         })
       }
@@ -787,6 +792,29 @@ export async function obtenerMetricasDashboardEjecutivo(
           ingresos: 0,
           ingresosEfectivo: 0,
           ingresosTransferencia: 0,
+          ingresosWompi: 0,
+          reservas: 0,
+        })
+      }
+    } else if (periodo === 'anual') {
+      const year = ahora.getFullYear()
+      fechaInicioStr = `${year}-01-01`
+      fechaFinStr = `${year}-12-31`
+      inicioIso = toLocalBoundaryIso(fechaInicioStr, false)
+      finIso = toLocalBoundaryIso(fechaFinStr, true)
+
+      anteriorInicioIso = toLocalBoundaryIso(`${year - 1}-01-01`, false)
+      anteriorFinIso = toLocalBoundaryIso(`${year - 1}-12-31`, true)
+
+      const mesesLabels = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic']
+      for (let m = 0; m < 12; m++) {
+        buckets.push({
+          fecha: `${year}-${String(m + 1).padStart(2, '0')}`,
+          label: mesesLabels[m],
+          ingresos: 0,
+          ingresosEfectivo: 0,
+          ingresosTransferencia: 0,
+          ingresosWompi: 0,
           reservas: 0,
         })
       }
@@ -811,6 +839,7 @@ export async function obtenerMetricasDashboardEjecutivo(
           ingresos: 0,
           ingresosEfectivo: 0,
           ingresosTransferencia: 0,
+          ingresosWompi: 0,
           reservas: 0,
         })
       }
@@ -904,23 +933,26 @@ export async function obtenerMetricasDashboardEjecutivo(
     const planes = planesRes.data || []
     const perfilesClientes = perfilesClientesRes.data || []
 
-    const normalizarMetodo = (metodo?: string | null): 'efectivo' | 'transferencia' | 'otro' => {
+    const normalizarMetodo = (metodo?: string | null): 'efectivo' | 'transferencia' | 'wompi' | 'otro' => {
       const m = (metodo || '').toLowerCase().trim()
       if (m === 'efectivo') return 'efectivo'
       if (m === 'transferencia' || m === 'nequi' || m === 'bancolombia') return 'transferencia'
+      if (m === 'wompi' || m === 'tarjeta') return 'wompi'
       return 'otro'
     }
 
     const sumarPagoABucket = (
       bucket: PuntoGraficaIngresosReservas,
       monto: number,
-      metodoClasificado: 'efectivo' | 'transferencia' | 'otro'
+      metodoClasificado: 'efectivo' | 'transferencia' | 'wompi' | 'otro'
     ) => {
       bucket.ingresos += monto
       if (metodoClasificado === 'efectivo') {
         bucket.ingresosEfectivo += monto
       } else if (metodoClasificado === 'transferencia') {
         bucket.ingresosTransferencia += monto
+      } else if (metodoClasificado === 'wompi') {
+        bucket.ingresosWompi += monto
       }
     }
 
@@ -953,6 +985,15 @@ export async function obtenerMetricasDashboardEjecutivo(
           if (pDate >= bDate) {
             sumarPagoABucket(buckets[i], monto, metodoClasificado)
             break
+          }
+        }
+      } else if (periodo === 'anual') {
+        if (pago.fecha_pago) {
+          const mesIdx = pago.fecha_pago.includes('T')
+            ? new Date(pago.fecha_pago).getMonth()
+            : Number(pago.fecha_pago.split('-')[1]) - 1
+          if (mesIdx >= 0 && mesIdx < 12 && buckets[mesIdx]) {
+            sumarPagoABucket(buckets[mesIdx], monto, metodoClasificado)
           }
         }
       } else {
@@ -995,6 +1036,16 @@ export async function obtenerMetricasDashboardEjecutivo(
             break
           }
         }
+      } else if (periodo === 'anual') {
+        const rawDate = res.fecha_reserva || (res.fecha_inicio ? res.fecha_inicio.split('T')[0] : '')
+        if (rawDate) {
+          const mesIdx = rawDate.includes('T')
+            ? new Date(rawDate).getMonth()
+            : Number(rawDate.split('-')[1]) - 1
+          if (mesIdx >= 0 && mesIdx < 12 && buckets[mesIdx]) {
+            buckets[mesIdx].reservas += 1
+          }
+        }
       } else {
         const f = res.fecha_reserva || (res.fecha_inicio ? res.fecha_inicio.split('T')[0] : '')
         const b = buckets.find((item) => item.fecha === f)
@@ -1006,6 +1057,7 @@ export async function obtenerMetricasDashboardEjecutivo(
       b.ingresos = roundCurrency(b.ingresos)
       b.ingresosEfectivo = roundCurrency(b.ingresosEfectivo)
       b.ingresosTransferencia = roundCurrency(b.ingresosTransferencia)
+      b.ingresosWompi = roundCurrency(b.ingresosWompi)
     }
 
     // 2. Desglose de estados de reservas
@@ -1040,48 +1092,31 @@ export async function obtenerMetricasDashboardEjecutivo(
     const ingresosAnterior = roundCurrency(pagosAnterior.reduce((sum, p) => sum + Number(p.monto || 0), 0))
     const ingresosVariacion = calcularVariacion(ingresosTotal, ingresosAnterior)
 
-    const ingresosEfectivoTotal = roundCurrency(
-      pagosPeriodo.reduce(
-        (sum, p) =>
-          normalizarMetodo((p as { metodo?: string | null }).metodo) === 'efectivo'
-            ? sum + Number(p.monto || 0)
-            : sum,
-        0
+    const sumarPorMetodo = (
+      pagos: Array<{ monto?: number | string | null; metodo?: string | null }>,
+      metodo: 'efectivo' | 'transferencia' | 'wompi'
+    ): number =>
+      roundCurrency(
+        pagos.reduce(
+          (sum, p) => (normalizarMetodo(p.metodo) === metodo ? sum + Number(p.monto || 0) : sum),
+          0
+        )
       )
-    )
-    const ingresosEfectivoAnterior = roundCurrency(
-      pagosAnterior.reduce(
-        (sum, p) =>
-          normalizarMetodo((p as { metodo?: string | null }).metodo) === 'efectivo'
-            ? sum + Number(p.monto || 0)
-            : sum,
-        0
-      )
-    )
+
+    const ingresosEfectivoTotal = sumarPorMetodo(pagosPeriodo, 'efectivo')
+    const ingresosEfectivoAnterior = sumarPorMetodo(pagosAnterior, 'efectivo')
     const ingresosEfectivoVariacion = calcularVariacion(ingresosEfectivoTotal, ingresosEfectivoAnterior)
 
-    const ingresosTransferenciaTotal = roundCurrency(
-      pagosPeriodo.reduce(
-        (sum, p) =>
-          normalizarMetodo((p as { metodo?: string | null }).metodo) === 'transferencia'
-            ? sum + Number(p.monto || 0)
-            : sum,
-        0
-      )
-    )
-    const ingresosTransferenciaAnterior = roundCurrency(
-      pagosAnterior.reduce(
-        (sum, p) =>
-          normalizarMetodo((p as { metodo?: string | null }).metodo) === 'transferencia'
-            ? sum + Number(p.monto || 0)
-            : sum,
-        0
-      )
-    )
+    const ingresosTransferenciaTotal = sumarPorMetodo(pagosPeriodo, 'transferencia')
+    const ingresosTransferenciaAnterior = sumarPorMetodo(pagosAnterior, 'transferencia')
     const ingresosTransferenciaVariacion = calcularVariacion(
       ingresosTransferenciaTotal,
       ingresosTransferenciaAnterior
     )
+
+    const ingresosWompiTotal = sumarPorMetodo(pagosPeriodo, 'wompi')
+    const ingresosWompiAnterior = sumarPorMetodo(pagosAnterior, 'wompi')
+    const ingresosWompiVariacion = calcularVariacion(ingresosWompiTotal, ingresosWompiAnterior)
 
     const resumenPorMetodo: MetricasDashboardEjecutivo['resumenPorMetodo'] = {
       efectivo: {
@@ -1091,6 +1126,10 @@ export async function obtenerMetricasDashboardEjecutivo(
       transferencia: {
         total: roundCurrency(ingresosTransferenciaTotal),
         variacion: ingresosTransferenciaVariacion,
+      },
+      wompi: {
+        total: roundCurrency(ingresosWompiTotal),
+        variacion: ingresosWompiVariacion,
       },
     }
 

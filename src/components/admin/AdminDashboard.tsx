@@ -49,9 +49,19 @@ export interface AdminDashboardProps {
 
 const PERIODOS_CONFIG: { id: PeriodoDashboard; label: string }[] = [
   { id: 'hoy', label: 'Hoy' },
-  { id: '7dias', label: 'Últimos 7 días' },
-  { id: '30dias', label: 'Últimos 30 días' },
-  { id: '3meses', label: 'Últimos 3 meses' },
+  { id: '7dias', label: '7 días' },
+  { id: '30dias', label: '30 días' },
+  { id: '3meses', label: '3 meses' },
+  { id: 'anual', label: 'Por Meses' },
+]
+
+type MetodoPagoFiltro = 'todos' | 'efectivo' | 'transferencia' | 'wompi'
+
+const METODOS_PAGO_CONFIG: { id: MetodoPagoFiltro; label: string }[] = [
+  { id: 'todos', label: 'Todos' },
+  { id: 'efectivo', label: 'Efectivo' },
+  { id: 'transferencia', label: 'Transferencia' },
+  { id: 'wompi', label: 'Wompi' },
 ]
 
 const PALETA_DONA = [
@@ -95,7 +105,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const [metricas, setMetricas] = useState<MetricasDashboardEjecutivo | null>(null)
   const [loading, setLoading] = useState<boolean>(true)
   const [refreshing, setRefreshing] = useState<boolean>(false)
-  const [metodoPagoFiltro, setMetodoPagoFiltro] = useState<'todos' | 'efectivo' | 'transferencia'>('todos')
+  const [metodoPagoFiltro, setMetodoPagoFiltro] = useState<
+    'todos' | 'efectivo' | 'transferencia' | 'wompi'
+  >('todos')
   const [hoveredChartPoint, setHoveredChartPoint] = useState<PuntoGraficaIngresosReservas | null>(null)
 
   const nombreUsuario = currentUser?.nombre_completo?.split(' ')[0] || 'Administrador'
@@ -152,7 +164,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           ? (p.ingresosEfectivo ?? 0)
           : metodoPagoFiltro === 'transferencia'
             ? (p.ingresosTransferencia ?? 0)
-            : p.ingresos,
+            : metodoPagoFiltro === 'wompi'
+              ? (p.ingresosWompi ?? 0)
+              : p.ingresos,
     }))
   }, [metricas?.graficaIngresosReservas, metodoPagoFiltro])
 
@@ -161,24 +175,26 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       ? (metricas?.resumenPorMetodo?.efectivo.total ?? 0)
       : metodoPagoFiltro === 'transferencia'
         ? (metricas?.resumenPorMetodo?.transferencia.total ?? 0)
-        : kpis.ingresosTotal
+        : metodoPagoFiltro === 'wompi'
+          ? (metricas?.resumenPorMetodo?.wompi.total ?? 0)
+          : kpis.ingresosTotal
 
   const variacionMostrada =
     metodoPagoFiltro === 'efectivo'
       ? (metricas?.resumenPorMetodo?.efectivo.variacion ?? 0)
       : metodoPagoFiltro === 'transferencia'
         ? (metricas?.resumenPorMetodo?.transferencia.variacion ?? 0)
-        : kpis.ingresosVariacion
+        : metodoPagoFiltro === 'wompi'
+          ? (metricas?.resumenPorMetodo?.wompi.variacion ?? 0)
+          : kpis.ingresosVariacion
 
   const maxIngresoPunto = useMemo(() => {
-    if (!filteredGrafica.length) return 1;
-    return Math.max(1, ...filteredGrafica.map((p) => p.ingresos));
-  }, [filteredGrafica]);
+    if (!filteredGrafica.length) return 1
+    return Math.max(1, ...filteredGrafica.map((p) => p.ingresos))
+  }, [filteredGrafica])
 
-  const maxReservasPunto = useMemo(() => {
-    if (!filteredGrafica.length) return 1;
-    return Math.max(1, ...filteredGrafica.map((p) => p.reservas));
-  }, [filteredGrafica]);
+  const canalSeleccionadoLabel =
+    METODOS_PAGO_CONFIG.find((m) => m.id === metodoPagoFiltro)?.label ?? 'Todos'
 
   // Cálculos auxiliares para Gráfica 2 (Horas Pico)
   const maxReservasHora = useMemo(() => {
@@ -259,7 +275,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
         {/* Controles de Período y Refresco */}
         <div className="flex items-center gap-2 flex-wrap">
-          <div className="flex items-center bg-muted/70 p-1 rounded-xl border border-border/70 shadow-2xs">
+          <div className="flex items-center bg-muted/70 p-1 rounded-xl border border-border/70 shadow-2xs flex-wrap gap-0.5">
             {PERIODOS_CONFIG.map((p) => {
               const isSelected = periodo === p.id
               return (
@@ -273,26 +289,6 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     }`}
                 >
                   {p.label}
-                </button>
-              )
-            })}
-          </div>
-
-          {/* Selector de método de pago */}
-          <div className="bg-muted p-1 rounded-lg flex items-center gap-1">
-            {(['todos', 'efectivo', 'transferencia'] as const).map((opt) => {
-              const isSel = metodoPagoFiltro === opt
-              return (
-                <button
-                  key={opt}
-                  type="button"
-                  onClick={() => setMetodoPagoFiltro(opt)}
-                  className={`px-2.5 py-1 text-xs font-semibold rounded-md transition-colors cursor-pointer ${isSel
-                    ? `${currentPalette.bgClass} text-white`
-                    : 'text-muted-foreground hover:text-foreground'
-                    }`}
-                >
-                  {opt === 'todos' ? 'Totales' : opt.charAt(0).toUpperCase() + opt.slice(1)}
                 </button>
               )
             })}
@@ -560,55 +556,75 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       <div className="space-y-6">
         {/* FILA SUPERIOR DE GRÁFICAS: 1 (Ingresos & Reservas en el Tiempo) + 2 (Horarios de Demanda) */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-          {/* GRÁFICA 1: Evolución cronológica de Ingresos y Reservas (7 cols) */}
+          {/* GRÁFICA 1: Evolución de Ingresos (7 cols) */}
           <Card className="lg:col-span-7 border-border/80 shadow-xs flex flex-col justify-between">
-            <CardHeader className="p-5 pb-3 border-b flex flex-row items-center justify-between">
+            <CardHeader className="p-5 pb-3 border-b flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
                 <CardTitle className="text-base font-extrabold flex items-center gap-2">
                   <TrendingUp className="w-4 h-4 text-emerald-500" />
-                  Evolución de Ingresos y Volumen de Reservas
+                  Evolución de Ingresos
                 </CardTitle>
                 <CardDescription className="text-xs">
-                  Comparativa cronológica de pagos recibidos vs asistencia en el período seleccionado.
+                  Recaudo aprobado por fecha y canal de pago en el período seleccionado.
                 </CardDescription>
               </div>
 
-              {/* Leyenda interactiva */}
-              <div className="flex items-center gap-3 text-xs font-semibold shrink-0">
-                <div className="flex items-center gap-1.5">
-                  <span className="w-2.5 h-2.5 rounded-xs bg-emerald-500" />
-                  <span className="text-muted-foreground text-[11px]">Ingresos ($)</span>
-                </div>
-                <div className="flex items-center gap-1.5">
-                  <span className="w-2.5 h-2.5 rounded-full bg-blue-500" />
-                  <span className="text-muted-foreground text-[11px]">Reservas</span>
-                </div>
+              {/* Selector de canal de pago */}
+              <div
+                className="bg-muted/80 p-1 rounded-xl border border-border/60 flex items-center gap-1 self-start sm:self-auto shrink-0 flex-wrap"
+                role="group"
+                aria-label="Filtrar ingresos por canal de pago"
+              >
+                {METODOS_PAGO_CONFIG.map((opt) => {
+                  const isSel = metodoPagoFiltro === opt.id
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => setMetodoPagoFiltro(opt.id)}
+                      className={`px-2.5 py-1 text-xs font-semibold rounded-lg transition-all cursor-pointer ${
+                        isSel
+                          ? `${currentPalette.bgClass} text-white shadow-2xs`
+                          : 'text-muted-foreground hover:text-foreground hover:bg-muted'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  )
+                })}
               </div>
             </CardHeader>
 
             <CardContent className="p-5 pt-4 flex-1 flex flex-col justify-between">
-              {/* Visualizador de punto hovered */}
-              <div className="h-6 mb-2 flex items-center justify-between text-xs">
+              {/* Barra de detalle / estado activo */}
+              <div className="min-h-7 mb-3 flex items-center justify-between text-xs">
                 {hoveredChartPoint ? (
-                  <div className="flex items-center gap-3 animate-in fade-in">
+                  <div className="inline-flex items-center gap-2 flex-wrap rounded-lg bg-emerald-500/10 border border-emerald-500/20 px-2.5 py-1 animate-in fade-in duration-150">
                     <span className="font-bold text-foreground">
-                      {hoveredChartPoint.label}:
+                      {periodo === 'anual'
+                        ? `${hoveredChartPoint.label} ${hoveredChartPoint.fecha.slice(0, 4)}`
+                        : hoveredChartPoint.fecha !== hoveredChartPoint.label &&
+                            !hoveredChartPoint.fecha.includes(' ')
+                          ? `${hoveredChartPoint.label} (${hoveredChartPoint.fecha})`
+                          : hoveredChartPoint.label}
                     </span>
+                    <span className="text-muted-foreground">•</span>
+                    <span className="font-semibold text-muted-foreground">
+                      {canalSeleccionadoLabel}
+                    </span>
+                    <span className="text-muted-foreground">•</span>
                     <span className="font-extrabold text-emerald-600 dark:text-emerald-400">
-                      {formatCOP(hoveredChartPoint.ingresos)}
-                    </span>
-                    <span className="text-blue-600 dark:text-blue-400 font-bold">
-                      {hoveredChartPoint.reservas} {verticalConfig.sesionPlural.toLowerCase()}
+                      {formatCOP(hoveredChartPoint.ingresos)} COP
                     </span>
                   </div>
                 ) : (
                   <span className="text-[11px] text-muted-foreground italic">
-                    Pasa el cursor por las barras para ver detalles por fecha
+                    Pasa el cursor o toca una barra para ver el detalle por fecha
                   </span>
                 )}
               </div>
 
-              {/* Área de Gráfica SVG Reactiva */}
+              {/* Área de Gráfica de Barras */}
               {!filteredGrafica.length ? (
                 <div className="h-56 flex items-center justify-center border-b border-border/60">
                   <Badge variant="secondary" className="text-xs text-muted-foreground">
@@ -616,46 +632,123 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   </Badge>
                 </div>
               ) : (
-                <div className="relative h-56 w-full flex items-end gap-1 sm:gap-2 pt-6 pb-2 border-b border-border/60">
-                  {filteredGrafica.map((punto, idx) => {
-                    const alturaIngresoPct =
-                      punto.ingresos > 0
-                        ? Math.max(8, Math.round((punto.ingresos / maxIngresoPunto) * 100))
-                        : 0
-                    const alturaReservaPct = Math.max(
-                      8,
-                      Math.round((punto.reservas / maxReservasPunto) * 100)
-                    )
-                    const isHovered = hoveredChartPoint?.fecha === punto.fecha
+                <div className="w-full">
+                  <div className="flex items-stretch">
+                    {/* Eje Y: 3 referencias formateadas en COP */}
+                    <div className="w-20 sm:w-24 shrink-0 h-56 flex flex-col justify-between items-end pr-2.5 text-[10px] font-medium text-muted-foreground tabular-nums select-none">
+                      <span className="-translate-y-1.5">{formatCOP(maxIngresoPunto)}</span>
+                      <span>{formatCOP(Math.round(maxIngresoPunto / 2))}</span>
+                      <span className="translate-y-1.5">{formatCOP(0)}</span>
+                    </div>
 
-                    return (
-                      <div
-                        key={idx}
-                        onMouseEnter={() => setHoveredChartPoint(punto)}
-                        onMouseLeave={() => setHoveredChartPoint(null)}
-                        className="flex-1 h-full flex flex-col justify-end items-center group cursor-pointer relative"
-                      >
-                        {punto.reservas > 0 && (
-                          <div
-                            className="absolute z-20 w-2 h-2 rounded-full bg-blue-500 ring-2 ring-background transition-transform group-hover:scale-150"
-                            style={{ bottom: `${alturaReservaPct}%` }}
-                            title={`${punto.reservas} reservas`}
-                          />
-                        )}
+                    {/* Contenedor responsive de barras + eje X */}
+                    <div className="flex-1 min-w-0 overflow-x-auto pb-1">
+                      <div className="min-w-full">
+                        {/* Zona de barras y líneas guía */}
+                        <div className="relative h-56 w-full flex items-end gap-1 sm:gap-1.5">
+                          {/* 3 líneas guía horizontales punteadas */}
+                          <div className="pointer-events-none absolute inset-0 flex flex-col justify-between">
+                            <div className="w-full border-t border-dashed border-border/70" />
+                            <div className="w-full border-t border-dashed border-border/70" />
+                            <div className="w-full border-t border-dashed border-border/80" />
+                          </div>
 
-                        <div
-                          className={`w-full max-w-[28px] rounded-t-md transition-all duration-300 ${isHovered
-                            ? 'bg-emerald-500 brightness-110 shadow-md shadow-emerald-500/20'
-                            : 'bg-emerald-500/80 hover:bg-emerald-500'
-                            }`}
-                          style={{
-                            height: `${alturaIngresoPct}%`,
-                            minHeight: punto.ingresos > 0 ? '4px' : undefined,
-                          }}
-                        />
+                          {filteredGrafica.map((punto, idx) => {
+                            const alturaIngresoPct =
+                              punto.ingresos > 0
+                                ? Math.max(4, Math.round((punto.ingresos / maxIngresoPunto) * 100))
+                                : 0
+                            const isHovered = hoveredChartPoint?.fecha === punto.fecha
+                            const tooltipAlignClass =
+                              idx <= 1
+                                ? 'left-0'
+                                : idx >= filteredGrafica.length - 2
+                                  ? 'right-0'
+                                  : 'left-1/2 -translate-x-1/2'
+
+                            return (
+                              <div
+                                key={punto.fecha || idx}
+                                role="button"
+                                tabIndex={0}
+                                aria-label={`${punto.label}: ${formatCOP(punto.ingresos)} COP`}
+                                onMouseEnter={() => setHoveredChartPoint(punto)}
+                                onMouseLeave={() => setHoveredChartPoint(null)}
+                                onFocus={() => setHoveredChartPoint(punto)}
+                                onClick={() =>
+                                  setHoveredChartPoint((prev) =>
+                                    prev?.fecha === punto.fecha ? null : punto
+                                  )
+                                }
+                                className="relative z-10 flex-1 min-w-[10px] h-full flex flex-col justify-end items-center group cursor-pointer focus:outline-none"
+                              >
+                                {/* Tooltip flotante */}
+                                {isHovered && (
+                                  <div
+                                    className={`pointer-events-none absolute bottom-full mb-2 z-30 w-max max-w-[200px] rounded-lg border border-border bg-popover px-2.5 py-1.5 text-[11px] shadow-md ${tooltipAlignClass}`}
+                                  >
+                                    <p className="font-bold text-foreground leading-tight">
+                                      {periodo === 'anual'
+                                        ? `${punto.label} ${punto.fecha.slice(0, 4)}`
+                                        : punto.fecha !== punto.label &&
+                                            !punto.fecha.includes(' ')
+                                          ? `${punto.label} · ${punto.fecha}`
+                                          : punto.label}
+                                    </p>
+                                    <p className="text-muted-foreground text-[10px] leading-tight mt-0.5">
+                                      Canal: <span className="font-semibold text-foreground">{canalSeleccionadoLabel}</span>
+                                    </p>
+                                    <p className="font-extrabold text-emerald-600 dark:text-emerald-400 leading-tight mt-0.5">
+                                      {formatCOP(punto.ingresos)} COP
+                                    </p>
+                                  </div>
+                                )}
+
+                                <div
+                                  className={`w-full max-w-[32px] min-w-[10px] rounded-t-md transition-all duration-300 ${
+                                    isHovered
+                                      ? 'bg-emerald-600 shadow-md shadow-emerald-500/25 ring-2 ring-emerald-400/50'
+                                      : 'bg-emerald-500 hover:bg-emerald-600'
+                                  }`}
+                                  style={{
+                                    height: `${alturaIngresoPct}%`,
+                                    minHeight: punto.ingresos > 0 ? '4px' : undefined,
+                                  }}
+                                />
+                              </div>
+                            )
+                          })}
+                        </div>
+
+                        {/* Eje X: Fechas / Meses debajo de cada barra */}
+                        <div className="w-full flex items-start gap-1 sm:gap-1.5 pt-2">
+                          {filteredGrafica.map((punto, idx) => {
+                            const len = filteredGrafica.length
+                            const step = len <= 12 ? 1 : Math.ceil(len / 6)
+                            const showLabel =
+                              periodo === 'anual' ||
+                              len <= 12 ||
+                              idx === 0 ||
+                              idx === len - 1 ||
+                              (idx % step === 0 && len - 1 - idx >= Math.ceil(step / 2))
+
+                            return (
+                              <div
+                                key={`xlabel-${punto.fecha || idx}`}
+                                className="flex-1 min-w-[10px] flex justify-center"
+                              >
+                                {showLabel && (
+                                  <span className="text-[10px] text-muted-foreground font-medium whitespace-nowrap">
+                                    {punto.label}
+                                  </span>
+                                )}
+                              </div>
+                            )
+                          })}
+                        </div>
                       </div>
-                    )
-                  })}
+                    </div>
+                  </div>
                 </div>
               )}
             </CardContent>

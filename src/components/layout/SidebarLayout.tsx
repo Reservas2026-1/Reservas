@@ -176,6 +176,56 @@ export default function SidebarLayout({
     }
   }, [])
 
+  // Cerrar drawer o modales activos al presionar botón físico "Atrás" en Android
+  useEffect(() => {
+    const handleBackPressed = (event: Event) => {
+      const customEvent = event as CustomEvent<{ handled: boolean }>
+      if (customEvent.detail?.handled) return
+
+      if (mobileOpen) {
+        setMobileOpen(false)
+        if (customEvent.detail) customEvent.detail.handled = true
+        return
+      }
+      if (shareModalOpen) {
+        setShareModalOpen(false)
+        if (customEvent.detail) customEvent.detail.handled = true
+        return
+      }
+      if (newBookingModalOpen) {
+        setNewBookingModalOpen(false)
+        if (customEvent.detail) customEvent.detail.handled = true
+        return
+      }
+      if (notificationsOpen) {
+        setNotificationsOpen(false)
+        if (customEvent.detail) customEvent.detail.handled = true
+        return
+      }
+      if (studioSelectorOpen) {
+        setStudioSelectorOpen(false)
+        if (customEvent.detail) customEvent.detail.handled = true
+        return
+      }
+      if (userMenuOpen) {
+        setUserMenuOpen(false)
+        if (customEvent.detail) customEvent.detail.handled = true
+      }
+    }
+
+    window.addEventListener('reserly:back-pressed', handleBackPressed)
+    return () => {
+      window.removeEventListener('reserly:back-pressed', handleBackPressed)
+    }
+  }, [
+    mobileOpen,
+    shareModalOpen,
+    newBookingModalOpen,
+    notificationsOpen,
+    studioSelectorOpen,
+    userMenuOpen,
+  ])
+
   const getItemLabel = (item: SidebarNavSection['items'][number]): string => {
     if (item.id === 'cliente-mapa' || item.label === 'Mapa 15 Bicis') {
       return mapNavLabel
@@ -784,7 +834,7 @@ export default function SidebarLayout({
         </header>
 
         {/* Área de trabajo principal ocupando el 100% del ancho (w-full) */}
-        <main className="w-full flex-1 bg-background min-w-0 max-w-full overflow-x-hidden px-3 sm:px-6 lg:px-8 py-6">
+        <main className="w-full flex-1 bg-background min-w-0 max-w-full overflow-x-hidden px-3 sm:px-6 lg:px-8 py-6 pb-28 lg:pb-8">
           {children}
         </main>
 

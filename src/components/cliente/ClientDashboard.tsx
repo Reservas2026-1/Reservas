@@ -7,7 +7,6 @@ import {
   TrendingUp,
   User,
   Building2,
-  Bell,
   Flame,
   Heart,
   Award,
@@ -63,14 +62,6 @@ export interface ClientDashboardProps {
 
 type TabKey = 'inicio' | 'clases' | 'retos' | 'progreso' | 'perfil'
 
-interface NotificacionItem {
-  id: string
-  titulo: string
-  descripcion: string
-  tipo: 'clase' | 'plan' | 'xp' | 'general'
-  leida: boolean
-}
-
 interface ReglaXPUI {
   id: string
   criterio: string
@@ -116,9 +107,6 @@ export const ClientDashboard: React.FC<ClientDashboardProps> = ({
 
   // Modales y UI
   const [showQrModal, setShowQrModal] = useState<boolean>(false)
-  const [showNotifications, setShowNotifications] = useState<boolean>(false)
-  const [notifications, setNotifications] = useState<NotificacionItem[]>([])
-  const [unreadNotificationsCount, setUnreadNotificationsCount] = useState<number>(0)
   const [refreshing, setRefreshing] = useState<boolean>(false)
 
   // Soporte Offline
@@ -199,46 +187,6 @@ export const ClientDashboard: React.FC<ClientDashboardProps> = ({
         setReglasXp(reglasRes.data)
       }
 
-      // Preparar notificaciones contextuales
-      const notifs: NotificacionItem[] = []
-      if (proxRes.data) {
-        notifs.push({
-          id: 'notif-proxima',
-          titulo: 'Próxima clase programada',
-          descripcion: `${proxRes.data.clase_titulo} hoy/próximamente a las ${proxRes.data.hora_inicio}. Puesto #${proxRes.data.bicicleta_numero || 'Asignado'}.`,
-          tipo: 'clase',
-          leida: false,
-        })
-      }
-
-      if (tiq?.fecha_vencimiento) {
-        const diffDias = Math.ceil(
-          (new Date(tiq.fecha_vencimiento).getTime() - Date.now()) / (1000 * 60 * 60 * 24)
-        )
-        if (diffDias >= 0 && diffDias <= 7) {
-          notifs.push({
-            id: 'notif-vigencia',
-            titulo: 'Vencimiento de tu Plan',
-            descripcion: `Tu plan "${tiq.plan?.nombre || 'Activo'}" vence en ${diffDias} ${diffDias === 1 ? 'día' : 'días'}. ¡Aprovecha tus créditos!`,
-            tipo: 'plan',
-            leida: false,
-          })
-        }
-      }
-
-      if (credTotalRes.data !== null && credTotalRes.data <= 1) {
-        notifs.push({
-          id: 'notif-creditos',
-          titulo: 'Créditos casi agotados',
-          descripcion: `Solo te queda ${credTotalRes.data} crédito. Recarga tu tiquetera para no perder tu puesto preferido.`,
-          tipo: 'plan',
-          leida: false,
-        })
-      }
-
-      setNotifications(notifs)
-      setUnreadNotificationsCount(notifs.length)
-
       // Soporte Offline: Cachear próxima reserva
       if (proxRes.data) {
         try {
@@ -308,11 +256,35 @@ export const ClientDashboard: React.FC<ClientDashboardProps> = ({
     .map((p) => p[0]?.toUpperCase())
     .join('')
 
+  // Soporte para botón físico "Atrás" de Android dentro de ClientDashboard
+  useEffect(() => {
+    const handleBackPressed = (event: Event) => {
+      const customEvent = event as CustomEvent<{ handled: boolean }>
+      if (customEvent.detail?.handled) return
+
+      if (showQrModal) {
+        setShowQrModal(false)
+        if (customEvent.detail) customEvent.detail.handled = true
+        return
+      }
+
+      if (activeTab !== 'inicio') {
+        setActiveTab('inicio')
+        if (customEvent.detail) customEvent.detail.handled = true
+      }
+    }
+
+    window.addEventListener('reserly:back-pressed', handleBackPressed)
+    return () => {
+      window.removeEventListener('reserly:back-pressed', handleBackPressed)
+    }
+  }, [showQrModal, activeTab])
+
   // Icono para la pestaña Clases según vertical
   const ClasesTabIcon = verticalConfig.showBicycleMap ? Bike : Calendar
 
   return (
-    <div className="min-h-screen bg-background text-foreground pb-24 md:pb-12 transition-colors duration-200">
+    <div className="min-h-screen bg-background text-foreground pb-28 md:pb-12 transition-colors duration-200">
       <div className="max-w-4xl mx-auto px-4 sm:px-6 pt-3 sm:pt-6 space-y-6">
         {/* ============================================================ */}
         {/* 1. Cabecera Móvil e Identidad Dinámica de Marca Blanca       */}
@@ -347,7 +319,7 @@ export const ClientDashboard: React.FC<ClientDashboardProps> = ({
             </div>
           </div>
 
-          {/* Acciones de Cabecera: Cambiar Estudio y Notificaciones */}
+          {/* Acciones de Cabecera: Cambiar Estudio y Refrescar */}
           <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
             {!isSingleTenant && onNavigateToDirectory && (
               <Button
@@ -361,84 +333,6 @@ export const ClientDashboard: React.FC<ClientDashboardProps> = ({
                 <span className="hidden sm:inline">Cambiar Estudio</span>
               </Button>
             )}
-
-            {/* Campana de Notificaciones con Badge */}
-            <div className="relative">
-              <Button
-                variant="outline"
-                size="icon"
-                onClick={() => {
-                  setShowNotifications((prev) => !prev)
-                  setUnreadNotificationsCount(0)
-                }}
-                className="h-8 w-8 sm:h-9 sm:w-9 relative rounded-full border-border/80"
-                title="Notificaciones"
-              >
-                <Bell className="w-4 h-4 text-foreground" />
-                {unreadNotificationsCount > 0 && (
-                  <span className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-red-600 text-white text-[10px] font-bold flex items-center justify-center animate-bounce shadow-xs">
-                    {unreadNotificationsCount}
-                  </span>
-                )}
-              </Button>
-
-              {/* Popover de Notificaciones */}
-              {showNotifications && (
-                <div className="absolute right-0 mt-2 w-80 sm:w-88 rounded-2xl bg-card border border-border shadow-xl z-50 p-4 animate-in fade-in slide-in-from-top-2 duration-150">
-                  <div className="flex items-center justify-between pb-2 border-b mb-3">
-                    <span className="text-sm font-bold flex items-center gap-1.5 text-foreground">
-                      <Bell className={`w-4 h-4 ${currentPalette.textClass}`} />
-                      Notificaciones
-                    </span>
-                    <button
-                      onClick={() => setShowNotifications(false)}
-                      className="p-1 rounded-full text-muted-foreground hover:bg-muted"
-                    >
-                      <X className="w-4 h-4" />
-                    </button>
-                  </div>
-
-                  {notifications.length === 0 ? (
-                    <div className="py-6 text-center text-xs text-muted-foreground">
-                      No tienes alertas pendientes por el momento.
-                    </div>
-                  ) : (
-                    <div className="space-y-2.5 max-h-64 overflow-y-auto pr-1">
-                      {notifications.map((n) => (
-                        <div
-                          key={n.id}
-                          className="p-2.5 rounded-xl border bg-muted/30 hover:bg-muted/50 transition-colors text-left"
-                        >
-                          <div className="flex items-center justify-between">
-                            <span className="text-xs font-bold text-foreground">
-                              {n.titulo}
-                            </span>
-                            <span className="text-[10px] text-muted-foreground">Ahora</span>
-                          </div>
-                          <p className="text-xs text-muted-foreground mt-0.5 leading-relaxed">
-                            {n.descripcion}
-                          </p>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-
-                  <div className="pt-3 mt-2 border-t flex justify-end">
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      onClick={() => {
-                        setNotifications([])
-                        setShowNotifications(false)
-                      }}
-                      className="text-xs h-7 px-2"
-                    >
-                      Limpiar todas
-                    </Button>
-                  </div>
-                </div>
-              )}
-            </div>
 
             {/* Botón Refrescar */}
             <Button
@@ -1198,7 +1092,7 @@ export const ClientDashboard: React.FC<ClientDashboardProps> = ({
       {/* 2. Barra de Navegación Inferior Móvil (Bottom Tab Bar)       */}
       {/* ============================================================ */}
       <nav
-        className="fixed bottom-0 left-0 right-0 z-40 bg-card/95 backdrop-blur-md border-t border-border flex justify-around items-center py-2 px-1 pb-safe shadow-lg"
+        className="fixed bottom-0 left-0 right-0 z-40 pb-[max(1rem,env(safe-area-inset-bottom))] pt-2 px-1 bg-white dark:bg-slate-950 border-t border-slate-200 dark:border-slate-800 flex justify-around items-center shadow-lg"
         aria-label="Navegación Móvil"
       >
         {/* 1. Inicio */}

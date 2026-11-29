@@ -379,6 +379,77 @@ function MainApp() {
   }, [checkUserSession, defaultClientTab])
 
   const userIsAdmin = isAdminUser(currentUser)
+
+  // Ref para mantener el estado actualizado dentro del listener nativo backButton
+  const backStateRef = useRef({
+    isLoggedIn,
+    resolvedActiveTab,
+    userIsAdmin,
+  })
+
+  useEffect(() => {
+    backStateRef.current = {
+      isLoggedIn,
+      resolvedActiveTab,
+      userIsAdmin,
+    }
+  }, [isLoggedIn, resolvedActiveTab, userIsAdmin])
+
+  // Listener del botón físico/gesto "Atrás" nativo de Android (Capacitor)
+  useEffect(() => {
+    let backListener: PluginListenerHandle | undefined
+
+    const setupBackButton = async () => {
+      try {
+        backListener = await CapacitorApp.addListener('backButton', () => {
+          // 1. Intentar cerrar drawer, modales o sub-secciones internas de ClientDashboard
+          const backEvent = new CustomEvent('reserly:back-pressed', {
+            detail: { handled: false },
+          })
+          window.dispatchEvent(backEvent)
+          if (backEvent.detail.handled) {
+            return
+          }
+
+          // 2. Si hay algún diálogo accesible abierto en el DOM, cerrarlo con Escape
+          if (document.querySelector('[role="dialog"]')) {
+            document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+            return
+          }
+
+          const { isLoggedIn: loggedIn, resolvedActiveTab: currentTab, userIsAdmin: isAdmin } =
+            backStateRef.current
+
+          // 3. Sin sesión (Login / Landing): salir de la app
+          if (!loggedIn) {
+            void CapacitorApp.exitApp()
+            return
+          }
+
+          // 4. Si está en una pestaña secundaria, regresar a la vista raíz correspondiente
+          const rootTabs: TabMode[] = ['cliente-dashboard', 'admin-dashboard', 'saas-directorio']
+          if (!rootTabs.includes(currentTab)) {
+            setActiveTab(isAdmin ? 'admin-dashboard' : 'cliente-dashboard')
+            return
+          }
+
+          // 5. En la vista raíz: salir de la aplicación
+          void CapacitorApp.exitApp()
+        })
+      } catch (err) {
+        console.warn('Back button listener registration:', err)
+      }
+    }
+
+    setupBackButton()
+
+    return () => {
+      if (backListener && typeof backListener.remove === 'function') {
+        backListener.remove()
+      }
+    }
+  }, [])
+
   const isInClientPreview =
     userIsAdmin &&
     (resolvedActiveTab.startsWith('cliente-') || resolvedActiveTab === 'saas-directorio')
