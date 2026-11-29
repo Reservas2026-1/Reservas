@@ -158,7 +158,6 @@ function MainApp() {
   const [currentUser, setCurrentUser] = useState<Tables<'perfiles'> | null>(null)
   const [isLoggedIn, setIsLoggedIn] = useState(false)
   const [activeTab, setActiveTab] = useState<TabMode>(defaultClientTab)
-  const [showPresentationLanding, setShowPresentationLanding] = useState(false)
 
   const syncEstudioForProfile = useCallback(
     async (profile: Tables<'perfiles'> | null) => {
@@ -403,10 +402,20 @@ function MainApp() {
   }
 
   // Si no está autenticado:
+  // En app móvil nativa (Capacitor) mostramos AuthView a pantalla completa SIEMPRE sin onClose
   // En modo single-tenant mostramos la vista a pantalla completa con la marca exclusiva del estudio
-  // En app móvil nativa (Capacitor) mostramos AuthView a pantalla completa con opción de ver presentación
   // En web mostramos la Landing Comercial general Reserly
   if (!isLoggedIn) {
+    if (isNative) {
+      return (
+        <AuthView
+          initialMode="signin"
+          onAuthSuccess={handleAuthSuccess}
+          onSkipToDemo={handleSkipToDemo}
+        />
+      )
+    }
+
     if (isSingleTenant) {
       return (
         <AuthView
@@ -417,23 +426,10 @@ function MainApp() {
       )
     }
 
-    // Experiencia nativa Capacitor: Inicio de sesión / registro directo en pantalla completa
-    if (isNative && !showPresentationLanding) {
-      return (
-        <AuthView
-          initialMode="signin"
-          onAuthSuccess={handleAuthSuccess}
-          onSkipToDemo={handleSkipToDemo}
-          onClose={() => setShowPresentationLanding(true)}
-        />
-      )
-    }
-
     return (
       <LandingReserlyView
         onAuthSuccess={handleAuthSuccess}
         onSkipToDemo={handleSkipToDemo}
-        onBackToAuth={isNative ? () => setShowPresentationLanding(false) : undefined}
       />
     )
   }

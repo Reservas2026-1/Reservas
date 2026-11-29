@@ -385,11 +385,11 @@ export const LandingReserlyView: React.FC<LandingReserlyViewProps> = ({
   ]
 
   return (
-    <div className="min-h-screen bg-slate-50 dark:bg-[#070B14] text-slate-900 dark:text-slate-100 font-sans transition-colors duration-300">
+    <div className="min-h-screen bg-slate-50 dark:bg-[#070B14] text-slate-900 dark:text-slate-100 font-sans transition-colors duration-300 overflow-x-hidden">
       {/* =========================================================================
           1. HEADER NAVEGACIÓN (Sin border-b para transición fluida con el Hero)
       ========================================================================= */}
-      <header className="sticky top-0 z-40 w-full bg-white/90 dark:bg-[#070B14]/90 backdrop-blur-md transition-colors">
+      <header className="sticky top-0 z-40 w-full bg-white/90 dark:bg-[#070B14]/90 backdrop-blur-md transition-colors pt-[max(0.75rem,env(safe-area-inset-top))]">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-20 flex items-center justify-between gap-4">
           {/* Logo con alto contraste para claro y oscuro */}
           <ReserlyLogo
@@ -559,7 +559,7 @@ export const LandingReserlyView: React.FC<LandingReserlyViewProps> = ({
         ========================================================================= */}
         <section
           id="funciones"
-          className="py-10 md:py-16 bg-slate-50 dark:bg-[#070B14] border-y border-slate-200 dark:border-slate-800 transition-colors"
+          className="py-10 md:py-16 bg-slate-50 dark:bg-[#070B14] border-y border-slate-200 dark:border-slate-800 transition-colors max-w-full overflow-x-hidden"
         >
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
             <ScrollReveal direction="up" className="text-center max-w-3xl mx-auto mb-10 sm:mb-12 space-y-4">
@@ -631,7 +631,7 @@ export const LandingReserlyView: React.FC<LandingReserlyViewProps> = ({
             {/* Carrusel horizontal continuo con snap manual y auto-avance */}
             <div
               ref={verticalCarouselRef}
-              className="overflow-x-auto snap-x snap-mandatory scrollbar-none flex gap-3.5 sm:gap-4 pb-3 pt-1 px-1 -mx-4 sm:mx-0 px-4 sm:px-0"
+              className="overflow-x-auto snap-x snap-mandatory scrollbar-none flex gap-3.5 sm:gap-4 pb-3 pt-1 px-1 -mx-4 sm:mx-0 px-4 sm:px-0 max-w-full"
             >
               {VERTICALES.map((rubro) => {
                 const isSelected = selectedRubro === rubro.id
@@ -862,7 +862,7 @@ export const LandingReserlyView: React.FC<LandingReserlyViewProps> = ({
         {/* =========================================================================
             4. SECCIÓN "ASÍ FUNCIONA RESERLY"
         ========================================================================= */}
-        <section className="py-10 md:py-16 bg-white dark:bg-[#070B14] transition-colors">
+        <section className="py-10 md:py-16 bg-white dark:bg-[#070B14] transition-colors max-w-full overflow-x-hidden">
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
             <ScrollReveal direction="up" className="text-center max-w-3xl mx-auto mb-12 sm:mb-16 space-y-4">
               <span className="inline-block px-3 py-1 rounded-full text-xs font-bold tracking-wide uppercase bg-red-100 dark:bg-red-950/60 text-red-600 dark:text-red-400">
@@ -952,7 +952,7 @@ export const LandingReserlyView: React.FC<LandingReserlyViewProps> = ({
         ========================================================================= */}
         <section
           id="precios"
-          className="py-10 md:py-16 bg-slate-50 dark:bg-[#070B14] border-t border-slate-200 dark:border-slate-800 transition-colors"
+          className="py-10 md:py-16 bg-slate-50 dark:bg-[#070B14] border-t border-slate-200 dark:border-slate-800 transition-colors max-w-full overflow-x-hidden"
         >
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
             <ScrollReveal direction="up" className="text-center max-w-3xl mx-auto mb-12 space-y-4">
@@ -1154,7 +1154,7 @@ export const LandingReserlyView: React.FC<LandingReserlyViewProps> = ({
         {/* Nosotros */}
         <section
           id="nosotros"
-          className="py-10 md:py-16 bg-white dark:bg-[#070B14] transition-colors"
+          className="py-10 md:py-16 bg-white dark:bg-[#070B14] transition-colors max-w-full overflow-x-hidden"
         >
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
             <ScrollReveal direction="up" className="grid grid-cols-1 lg:grid-cols-12 gap-12 items-center">
@@ -1217,7 +1217,7 @@ export const LandingReserlyView: React.FC<LandingReserlyViewProps> = ({
         {/* Banner Contáctanos (id="contacto") */}
         <section
           id="contacto"
-          className="py-10 md:py-16 bg-slate-50 dark:bg-[#070B14] border-t border-slate-200 dark:border-slate-800 transition-colors"
+          className="py-10 md:py-16 bg-slate-50 dark:bg-[#070B14] border-t border-slate-200 dark:border-slate-800 transition-colors max-w-full overflow-x-hidden"
         >
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
             <ScrollReveal direction="up" className="rounded-3xl bg-gradient-to-r from-red-600 via-rose-600 to-red-700 p-8 sm:p-14 text-white shadow-2xl relative overflow-hidden">

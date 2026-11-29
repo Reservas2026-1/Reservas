@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react'
+import { Capacitor } from '@capacitor/core'
 import {
   Mail,
   Lock,
@@ -198,6 +199,8 @@ export const AuthView: React.FC<AuthViewProps> = ({
     setLogoUrl,
     setPortadaUrl,
   } = useBranding()
+
+  const isNative = Capacitor.isNativePlatform()
 
   // Modo principal: 'signin' | 'signup' | 'register-studio'
   const [mode, setMode] = useState<'signin' | 'signup' | 'register-studio'>(
@@ -462,15 +465,15 @@ export const AuthView: React.FC<AuthViewProps> = ({
   }
 
   return (
-    <div className="fixed inset-0 z-50 overflow-y-auto bg-black/60 backdrop-blur-xs flex items-start sm:items-center justify-center p-4 sm:p-6">
+    <div className="min-h-screen w-full flex flex-col lg:flex-row overflow-x-hidden pt-[max(1.25rem,env(safe-area-inset-top))] pb-[max(1.25rem,env(safe-area-inset-bottom))] bg-background text-foreground">
       {/* =========================================================================
-          COLUMNA IZQUIERDA: Formulario, Pasos, Navegación y Bienvenida (7 cols en Desktop)
+          COLUMNA IZQUIERDA: Formulario, Pasos, Navegación y Bienvenida
       ========================================================================= */}
-      <div className="w-full max-w-lg my-auto bg-card rounded-2xl shadow-2xl border max-h-[92vh] overflow-y-auto relative">
+      <div className="flex-1 w-full max-w-full flex flex-col justify-between p-4 sm:p-8 lg:p-12 overflow-y-auto">
         <div className="w-full max-w-xl mx-auto space-y-6">
           {/* Cabecera superior con botón Volver y Logo */}
           <div className="flex items-center justify-between gap-4">
-            {onClose ? (
+            {!isNative && onClose ? (
               <button
                 type="button"
                 onClick={onClose}
@@ -600,7 +603,11 @@ export const AuthView: React.FC<AuthViewProps> = ({
           {!(mode === 'register-studio' && studioStep === 3) && (
             <div className="space-y-6">
               {/* Barra de Pestañas de Navegación Estilizadas */}
-              <div className="flex gap-1.5 p-1.5 bg-muted/70 rounded-2xl border border-border/60 text-xs font-semibold">
+              <div
+                className={`w-full grid ${
+                  isSingleTenant ? 'grid-cols-2' : 'grid-cols-3'
+                } gap-1 p-1 bg-muted/70 rounded-2xl border border-border/60 text-xs text-center font-semibold`}
+              >
                 <button
                   type="button"
                   onClick={() => {
@@ -608,7 +615,7 @@ export const AuthView: React.FC<AuthViewProps> = ({
                     setErrorMessage(null)
                     setSuccessMessage(null)
                   }}
-                  className={`flex-1 py-2.5 px-3 rounded-xl text-center transition-all cursor-pointer font-bold ${
+                  className={`w-full py-2 px-1.5 rounded-xl text-center transition-all cursor-pointer font-bold text-[11px] sm:text-xs truncate ${
                     mode === 'signin'
                       ? 'bg-background shadow-xs text-foreground'
                       : 'text-muted-foreground hover:text-foreground'
@@ -623,7 +630,7 @@ export const AuthView: React.FC<AuthViewProps> = ({
                     setErrorMessage(null)
                     setSuccessMessage(null)
                   }}
-                  className={`flex-1 py-2.5 px-3 rounded-xl text-center transition-all cursor-pointer font-bold ${
+                  className={`w-full py-2 px-1.5 rounded-xl text-center transition-all cursor-pointer font-bold text-[11px] sm:text-xs truncate ${
                     mode === 'signup'
                       ? 'bg-background shadow-xs text-foreground'
                       : 'text-muted-foreground hover:text-foreground'
@@ -640,7 +647,7 @@ export const AuthView: React.FC<AuthViewProps> = ({
                       setErrorMessage(null)
                       setSuccessMessage(null)
                     }}
-                    className={`flex-1 py-2.5 px-3 rounded-xl text-center transition-all cursor-pointer font-bold ${
+                    className={`w-full py-2 px-1.5 rounded-xl text-center transition-all cursor-pointer font-bold text-[11px] sm:text-xs truncate ${
                       mode === 'register-studio'
                         ? 'bg-red-600 text-white shadow-xs'
                         : 'text-muted-foreground hover:text-foreground'
@@ -1259,9 +1266,10 @@ export const AuthView: React.FC<AuthViewProps> = ({
       </div>
 
       {/* =========================================================================
-          COLUMNA DERECHA: Vista Previa en Vivo y Beneficios Clave (5 cols en Desktop)
+          COLUMNA DERECHA: Vista Previa en Vivo y Beneficios Clave (Desktop únicamente)
       ========================================================================= */}
-      <div className="col-span-12 lg:col-span-5 bg-gradient-to-br from-slate-900 via-slate-950 to-black text-white p-6 sm:p-10 lg:p-12 border-t lg:border-t-0 lg:border-l border-slate-800 flex flex-col justify-between relative overflow-hidden">
+      {!isNative && (
+        <div className="hidden lg:flex lg:w-5/12 bg-gradient-to-br from-slate-900 via-slate-950 to-black text-white p-6 sm:p-10 lg:p-12 border-t lg:border-t-0 lg:border-l border-slate-800 flex-col justify-between relative overflow-hidden">
         {/* Glow de fondo decorativo */}
         <div
           className="absolute -top-24 -right-24 w-80 h-80 rounded-full blur-3xl opacity-20 pointer-events-none transition-colors duration-500"
@@ -1474,6 +1482,7 @@ export const AuthView: React.FC<AuthViewProps> = ({
           </div>
         </div>
       </div>
+      )}
     </div>
   )
 }
