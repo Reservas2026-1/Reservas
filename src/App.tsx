@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo, useCallback, Suspense, lazy } from 'react'
+import { useState, useEffect, useMemo, useCallback, useRef, Suspense, lazy } from 'react'
 import { Capacitor, type PluginListenerHandle } from '@capacitor/core'
 import { App as CapacitorApp } from '@capacitor/app'
 import {
@@ -134,6 +134,39 @@ function AdminSectionBanner({ title, description }: { title: string; description
 }
 
 const isNative = Capacitor.isNativePlatform()
+const ADMIN_TAB_STORAGE_KEY = 'reserly_admin_tab'
+
+const CLIENT_TABS: readonly TabMode[] = [
+  'cliente-dashboard',
+  'cliente-mapa',
+  'cliente-planes',
+  'saas-directorio',
+]
+
+const ADMIN_ONLY_TABS: readonly TabMode[] = [
+  'admin-dashboard',
+  'admin-reservas',
+  'admin-clientes',
+  'admin-calendario',
+  'admin-planificaciones',
+  'admin-planes',
+  'admin-asignar-planes',
+  'admin-gamificacion',
+  'admin-pagos',
+  'AsistenciasView',
+  'admin-bicicletas',
+  'admin-canchas',
+  'admin-caja',
+  'admin-branding',
+  'config-marca',
+]
+
+function isValidTabForRole(tab: string | null, isAdmin: boolean): tab is TabMode {
+  if (!tab) return false
+  if (CLIENT_TABS.includes(tab as TabMode)) return true
+  if (isAdmin && ADMIN_ONLY_TABS.includes(tab as TabMode)) return true
+  return false
+}
 
 function isAdminUser(profile: Tables<'perfiles'> | null): boolean {
   return profile?.rol === 'admin' || profile?.rol === 'superadmin'
@@ -157,7 +190,29 @@ function MainApp() {
   // Estado de usuario y sesión (por defecto no autenticado para mostrar la Landing Page)
   const [currentUser, setCurrentUser] = useState<Tables<'perfiles'> | null>(null)
   const [isLoggedIn, setIsLoggedIn] = useState(false)
-  const [activeTab, setActiveTab] = useState<TabMode>(defaultClientTab)
+  const [activeTab, setActiveTab] = useState<TabMode>(() => {
+    try {
+      const saved = sessionStorage.getItem(ADMIN_TAB_STORAGE_KEY) as TabMode | null
+      return saved || defaultClientTab
+    } catch {
+      return defaultClientTab
+    }
+  })
+  const currentUserIdRef = useRef<string | null>(null)
+
+  useEffect(() => {
+    currentUserIdRef.current = currentUser?.id ?? null
+  }, [currentUser?.id])
+
+  useEffect(() => {
+    if (isLoggedIn && currentUser) {
+      try {
+        sessionStorage.setItem(ADMIN_TAB_STORAGE_KEY, activeTab)
+      } catch {
+        // Ignorar errores de almacenamiento
+      }
+    }
+  }, [activeTab, isLoggedIn, currentUser])
 
   const syncEstudioForProfile = useCallback(
     async (profile: Tables<'perfiles'> | null) => {
@@ -226,21 +281,27 @@ function MainApp() {
       if (sessionRes.data && sessionRes.data.user) {
         const profileRes = await authService.getCurrentProfile()
         if (profileRes.data) {
+          currentUserIdRef.current = profileRes.data.id
           setCurrentUser(profileRes.data)
           setIsLoggedIn(true)
-          setActiveTab(
-            isAdminUser(profileRes.data)
-              ? 'admin-dashboard'
-              : isSingleTenant
-                ? 'cliente-dashboard'
-                : 'saas-directorio'
-          )
+          const admin = isAdminUser(profileRes.data)
+          let savedTab: TabMode | null = null
+          try {
+            savedTab = sessionStorage.getItem(ADMIN_TAB_STORAGE_KEY) as TabMode | null
+          } catch {
+            savedTab = null
+          }
+          if (isValidTabForRole(savedTab, admin)) {
+            setActiveTab((prev) => (prev === savedTab ? prev : savedTab))
+          } else {
+            setActiveTab(admin ? 'admin-dashboard' : defaultClientTab)
+          }
         }
       }
     } catch (e) {
       console.warn('Verificación de sesión Supabase:', e)
     }
-  }, [isSingleTenant])
+  }, [defaultClientTab])
 
   // Listener de Deep Link para retorno de autenticación OAuth en apps nativas (Capacitor)
   useEffect(() => {
@@ -274,29 +335,48 @@ function MainApp() {
     void checkUserSession()
 
     const { data: authListener } = authService.onAuthStateChange(async (event, session) => {
+      if (event === 'TOKEN_REFRESHED') {
+        return
+      }
       if (event === 'SIGNED_IN' && session?.user) {
+        const wasSameUser = currentUserIdRef.current === session.user.id
         const profileRes = await authService.getCurrentProfile()
         if (profileRes.data) {
+          currentUserIdRef.current = profileRes.data.id
           setCurrentUser(profileRes.data)
           setIsLoggedIn(true)
-          setActiveTab(
-            isAdminUser(profileRes.data)
-              ? 'admin-dashboard'
-              : isSingleTenant
-                ? 'cliente-dashboard'
-                : 'saas-directorio'
-          )
+          if (!wasSameUser) {
+            const admin = isAdminUser(profileRes.data)
+            let savedTab: TabMode | null = null
+            try {
+              savedTab = sessionStorage.getItem(ADMIN_TAB_STORAGE_KEY) as TabMode | null
+            } catch {
+              savedTab = null
+            }
+            if (isValidTabForRole(savedTab, admin)) {
+              setActiveTab((prev) => (prev === savedTab ? prev : savedTab))
+            } else {
+              setActiveTab(admin ? 'admin-dashboard' : defaultClientTab)
+            }
+          }
         }
       } else if (event === 'SIGNED_OUT') {
+        try {
+          sessionStorage.removeItem(ADMIN_TAB_STORAGE_KEY)
+        } catch {
+          // Ignorar errores de almacenamiento
+        }
+        currentUserIdRef.current = null
         setCurrentUser(null)
         setIsLoggedIn(false)
+        setActiveTab(defaultClientTab)
       }
     })
 
     return () => {
       authListener?.subscription?.unsubscribe?.()
     }
-  }, [checkUserSession, isSingleTenant])
+  }, [checkUserSession, defaultClientTab])
 
   const userIsAdmin = isAdminUser(currentUser)
   const isInClientPreview =
@@ -402,6 +482,7 @@ function MainApp() {
   }, [showClientMapTab, verticalConfig, userIsAdmin, isInClientPreview, isSingleTenant])
 
   const handleAuthSuccess = (profile: Tables<'perfiles'> | null) => {
+    currentUserIdRef.current = profile?.id ?? null
     setCurrentUser(profile)
     setIsLoggedIn(true)
     setActiveTab(isAdminUser(profile) ? 'admin-dashboard' : defaultClientTab)
@@ -409,10 +490,12 @@ function MainApp() {
 
   const handleSkipToDemo = (rol: 'cliente' | 'admin') => {
     if (rol === 'admin') {
+      currentUserIdRef.current = mockAdminProfile.id
       setCurrentUser(mockAdminProfile)
       setIsLoggedIn(true)
       setActiveTab('admin-dashboard')
     } else {
+      currentUserIdRef.current = mockClienteProfile.id
       setCurrentUser(mockClienteProfile)
       setIsLoggedIn(true)
       setActiveTab(defaultClientTab)
@@ -421,6 +504,12 @@ function MainApp() {
 
   const handleSignOut = () => {
     void authService.signOut().catch(() => { })
+    try {
+      sessionStorage.removeItem(ADMIN_TAB_STORAGE_KEY)
+    } catch {
+      // Ignorar errores de almacenamiento
+    }
+    currentUserIdRef.current = null
     setCurrentUser(null)
     setIsLoggedIn(false)
     setActiveTab(defaultClientTab)

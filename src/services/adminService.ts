@@ -181,6 +181,8 @@ export interface PuntoGraficaIngresosReservas {
   fecha: string
   label: string
   ingresos: number
+  ingresosEfectivo: number
+  ingresosTransferencia: number
   reservas: number
 }
 
@@ -221,6 +223,10 @@ export interface MetricasDashboardEjecutivo {
   rendimientoPlanes: RendimientoPlanItem[]
   desgloseEstados: DesgloseEstadosReservas
   topClientes: TopClienteItem[]
+  resumenPorMetodo: {
+    efectivo: { total: number; variacion: number }
+    transferencia: { total: number; variacion: number }
+  }
 }
 
 const PERIODOS_ESTADISTICAS = new Set<PeriodoEstadisticas>(['semana', 'mes', 'anio'])
@@ -689,6 +695,10 @@ export async function obtenerMetricasDashboardEjecutivo(
       canceladas: 0,
     },
     topClientes: [],
+    resumenPorMetodo: {
+      efectivo: { total: 0, variacion: 0 },
+      transferencia: { total: 0, variacion: 0 },
+    },
   }
 
   try {
@@ -727,6 +737,8 @@ export async function obtenerMetricasDashboardEjecutivo(
           fecha: `${hoyStr} ${horaStr}`,
           label: horaStr,
           ingresos: 0,
+          ingresosEfectivo: 0,
+          ingresosTransferencia: 0,
           reservas: 0,
         })
       }
@@ -749,6 +761,8 @@ export async function obtenerMetricasDashboardEjecutivo(
           fecha: fStr,
           label,
           ingresos: 0,
+          ingresosEfectivo: 0,
+          ingresosTransferencia: 0,
           reservas: 0,
         })
       }
@@ -771,6 +785,8 @@ export async function obtenerMetricasDashboardEjecutivo(
           fecha: fStr,
           label: rawLabel,
           ingresos: 0,
+          ingresosEfectivo: 0,
+          ingresosTransferencia: 0,
           reservas: 0,
         })
       }
@@ -793,6 +809,8 @@ export async function obtenerMetricasDashboardEjecutivo(
           fecha: fStr,
           label,
           ingresos: 0,
+          ingresosEfectivo: 0,
+          ingresosTransferencia: 0,
           reservas: 0,
         })
       }
@@ -811,7 +829,7 @@ export async function obtenerMetricasDashboardEjecutivo(
       // 1. Pagos aprobados en el período actual
       supabase
         .from('pagos')
-        .select('id, monto, fecha_pago, plan_id, tiquetera_id')
+        .select('id, monto, fecha_pago, plan_id, tiquetera_id, metodo')
         .eq('empresa_id', targetEmpresaId)
         .eq('estado', 'aprobado')
         .gte('fecha_pago', inicioIso)
@@ -820,7 +838,7 @@ export async function obtenerMetricasDashboardEjecutivo(
       // 2. Pagos aprobados en el período anterior (para cálculo de ingresosVariacion)
       supabase
         .from('pagos')
-        .select('monto')
+        .select('monto, metodo')
         .eq('empresa_id', targetEmpresaId)
         .eq('estado', 'aprobado')
         .gte('fecha_pago', anteriorInicioIso)
@@ -886,34 +904,71 @@ export async function obtenerMetricasDashboardEjecutivo(
     const planes = planesRes.data || []
     const perfilesClientes = perfilesClientesRes.data || []
 
+    const normalizarMetodo = (metodo?: string | null): 'efectivo' | 'transferencia' | 'otro' => {
+      const m = (metodo || '').toLowerCase().trim()
+      if (m === 'efectivo') return 'efectivo'
+      if (m === 'transferencia' || m === 'nequi' || m === 'bancolombia') return 'transferencia'
+      return 'otro'
+    }
+
+    const sumarPagoABucket = (
+      bucket: PuntoGraficaIngresosReservas,
+      monto: number,
+      metodoClasificado: 'efectivo' | 'transferencia' | 'otro'
+    ) => {
+      bucket.ingresos += monto
+      if (metodoClasificado === 'efectivo') {
+        bucket.ingresosEfectivo += monto
+      } else if (metodoClasificado === 'transferencia') {
+        bucket.ingresosTransferencia += monto
+      }
+    }
+
     // 1. Distribución en gráfica temporal (ingresos y reservas)
     for (const pago of pagosPeriodo) {
       const monto = Number(pago.monto || 0)
+      const metodoClasificado = normalizarMetodo((pago as { metodo?: string | null }).metodo)
+
       if (periodo === 'hoy') {
         let horaStr = ''
         if (pago.fecha_pago) {
-          const match = pago.fecha_pago.match(/T(\d{2}):/)
-          if (match) horaStr = `${match[1]}:00`
+          const parsedDate = new Date(pago.fecha_pago)
+          if (!Number.isNaN(parsedDate.getTime())) {
+            horaStr = `${String(parsedDate.getHours()).padStart(2, '0')}:00`
+          } else {
+            const match = pago.fecha_pago.match(/T(\d{2}):/)
+            if (match) horaStr = `${match[1]}:00`
+          }
         }
         const b = buckets.find((item) => item.label === horaStr)
         if (b) {
-          b.ingresos += monto
+          sumarPagoABucket(b, monto, metodoClasificado)
         } else if (buckets.length > 0) {
-          buckets[0].ingresos += monto
+          sumarPagoABucket(buckets[0], monto, metodoClasificado)
         }
       } else if (periodo === '3meses') {
         const pDate = new Date(pago.fecha_pago).getTime()
         for (let i = buckets.length - 1; i >= 0; i--) {
           const bDate = new Date(buckets[i].fecha).getTime()
           if (pDate >= bDate) {
-            buckets[i].ingresos += monto
+            sumarPagoABucket(buckets[i], monto, metodoClasificado)
             break
           }
         }
       } else {
-        const f = pago.fecha_pago ? pago.fecha_pago.split('T')[0] : ''
+        let f = ''
+        if (pago.fecha_pago) {
+          if (pago.fecha_pago.includes('T')) {
+            const parsedDate = new Date(pago.fecha_pago)
+            f = !Number.isNaN(parsedDate.getTime())
+              ? formatLocalDate(parsedDate)
+              : pago.fecha_pago.split('T')[0]
+          } else {
+            f = pago.fecha_pago
+          }
+        }
         const b = buckets.find((item) => item.fecha === f)
-        if (b) b.ingresos += monto
+        if (b) sumarPagoABucket(b, monto, metodoClasificado)
       }
     }
 
@@ -949,6 +1004,8 @@ export async function obtenerMetricasDashboardEjecutivo(
 
     for (const b of buckets) {
       b.ingresos = roundCurrency(b.ingresos)
+      b.ingresosEfectivo = roundCurrency(b.ingresosEfectivo)
+      b.ingresosTransferencia = roundCurrency(b.ingresosTransferencia)
     }
 
     // 2. Desglose de estados de reservas
@@ -972,14 +1029,69 @@ export async function obtenerMetricasDashboardEjecutivo(
     }
 
     // 3. KPIs del Dashboard
+    const calcularVariacion = (actual: number, anterior: number): number => {
+      if (anterior === 0) {
+        return actual > 0 ? 100 : 0
+      }
+      return Math.round(((actual - anterior) / anterior) * 1000) / 10
+    }
+
     const ingresosTotal = roundCurrency(pagosPeriodo.reduce((sum, p) => sum + Number(p.monto || 0), 0))
     const ingresosAnterior = roundCurrency(pagosAnterior.reduce((sum, p) => sum + Number(p.monto || 0), 0))
+    const ingresosVariacion = calcularVariacion(ingresosTotal, ingresosAnterior)
 
-    let ingresosVariacion = 0
-    if (ingresosAnterior === 0) {
-      ingresosVariacion = ingresosTotal > 0 ? 100 : 0
-    } else {
-      ingresosVariacion = Math.round(((ingresosTotal - ingresosAnterior) / ingresosAnterior) * 1000) / 10
+    const ingresosEfectivoTotal = roundCurrency(
+      pagosPeriodo.reduce(
+        (sum, p) =>
+          normalizarMetodo((p as { metodo?: string | null }).metodo) === 'efectivo'
+            ? sum + Number(p.monto || 0)
+            : sum,
+        0
+      )
+    )
+    const ingresosEfectivoAnterior = roundCurrency(
+      pagosAnterior.reduce(
+        (sum, p) =>
+          normalizarMetodo((p as { metodo?: string | null }).metodo) === 'efectivo'
+            ? sum + Number(p.monto || 0)
+            : sum,
+        0
+      )
+    )
+    const ingresosEfectivoVariacion = calcularVariacion(ingresosEfectivoTotal, ingresosEfectivoAnterior)
+
+    const ingresosTransferenciaTotal = roundCurrency(
+      pagosPeriodo.reduce(
+        (sum, p) =>
+          normalizarMetodo((p as { metodo?: string | null }).metodo) === 'transferencia'
+            ? sum + Number(p.monto || 0)
+            : sum,
+        0
+      )
+    )
+    const ingresosTransferenciaAnterior = roundCurrency(
+      pagosAnterior.reduce(
+        (sum, p) =>
+          normalizarMetodo((p as { metodo?: string | null }).metodo) === 'transferencia'
+            ? sum + Number(p.monto || 0)
+            : sum,
+        0
+      )
+    )
+    const ingresosTransferenciaVariacion = calcularVariacion(
+      ingresosTransferenciaTotal,
+      ingresosTransferenciaAnterior
+    )
+
+    const resumenPorMetodo: MetricasDashboardEjecutivo['resumenPorMetodo'] = {
+      efectivo: {
+        total: roundCurrency(ingresosEfectivoTotal),
+        variacion: ingresosEfectivoVariacion,
+      },
+      transferencia: {
+        total: roundCurrency(ingresosTransferenciaTotal),
+        variacion: ingresosTransferenciaVariacion,
+      },
     }
 
     const reservasTotal = reservas.length
@@ -1181,6 +1293,7 @@ export async function obtenerMetricasDashboardEjecutivo(
       rendimientoPlanes,
       desgloseEstados,
       topClientes,
+      resumenPorMetodo,
     }
   } catch (err) {
     console.warn('[adminService] Error al obtener métricas del dashboard ejecutivo:', err)

@@ -145,11 +145,30 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
   const filteredGrafica = useMemo(() => {
     if (!metricas?.graficaIngresosReservas) return []
-    if (metodoPagoFiltro === 'todos') return metricas.graficaIngresosReservas
-    return metricas.graficaIngresosReservas.filter(
-      (p) => (p as unknown as { metodoPago?: string }).metodoPago === metodoPagoFiltro
-    )
+    return metricas.graficaIngresosReservas.map((p) => ({
+      ...p,
+      ingresos:
+        metodoPagoFiltro === 'efectivo'
+          ? (p.ingresosEfectivo ?? 0)
+          : metodoPagoFiltro === 'transferencia'
+            ? (p.ingresosTransferencia ?? 0)
+            : p.ingresos,
+    }))
   }, [metricas?.graficaIngresosReservas, metodoPagoFiltro])
+
+  const ingresosMostrados =
+    metodoPagoFiltro === 'efectivo'
+      ? (metricas?.resumenPorMetodo?.efectivo.total ?? 0)
+      : metodoPagoFiltro === 'transferencia'
+        ? (metricas?.resumenPorMetodo?.transferencia.total ?? 0)
+        : kpis.ingresosTotal
+
+  const variacionMostrada =
+    metodoPagoFiltro === 'efectivo'
+      ? (metricas?.resumenPorMetodo?.efectivo.variacion ?? 0)
+      : metodoPagoFiltro === 'transferencia'
+        ? (metricas?.resumenPorMetodo?.transferencia.variacion ?? 0)
+        : kpis.ingresosVariacion
 
   const maxIngresoPunto = useMemo(() => {
     if (!filteredGrafica.length) return 1;
@@ -315,24 +334,24 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             ) : (
               <>
                 <div className="text-2xl font-black text-foreground">
-                  {formatCOP(kpis.ingresosTotal)}
+                  {formatCOP(ingresosMostrados)}
                 </div>
                 <div className="flex items-center gap-1.5 text-xs">
                   <Badge
                     variant="secondary"
-                    className={`text-[10px] font-bold px-1.5 py-0 h-4.5 gap-1 ${kpis.ingresosVariacion >= 0
+                    className={`text-[10px] font-bold px-1.5 py-0 h-4.5 gap-1 ${variacionMostrada >= 0
                       ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-400'
                       : 'bg-rose-500/15 text-rose-700 dark:text-rose-400'
                       }`}
                   >
-                    {kpis.ingresosVariacion >= 0 ? (
+                    {variacionMostrada >= 0 ? (
                       <TrendingUp className="w-3 h-3" />
                     ) : (
                       <TrendingDown className="w-3 h-3" />
                     )}
                     <span>
-                      {kpis.ingresosVariacion >= 0 ? '+' : ''}
-                      {kpis.ingresosVariacion}%
+                      {variacionMostrada >= 0 ? '+' : ''}
+                      {variacionMostrada}%
                     </span>
                   </Badge>
                   <span className="text-[11px] text-muted-foreground">vs período anterior</span>
@@ -599,10 +618,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               ) : (
                 <div className="relative h-56 w-full flex items-end gap-1 sm:gap-2 pt-6 pb-2 border-b border-border/60">
                   {filteredGrafica.map((punto, idx) => {
-                    const alturaIngresoPct = Math.max(
-                      6,
-                      Math.round((punto.ingresos / maxIngresoPunto) * 100)
-                    )
+                    const alturaIngresoPct =
+                      punto.ingresos > 0
+                        ? Math.max(8, Math.round((punto.ingresos / maxIngresoPunto) * 100))
+                        : 0
                     const alturaReservaPct = Math.max(
                       8,
                       Math.round((punto.reservas / maxReservasPunto) * 100)
@@ -629,7 +648,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                             ? 'bg-emerald-500 brightness-110 shadow-md shadow-emerald-500/20'
                             : 'bg-emerald-500/80 hover:bg-emerald-500'
                             }`}
-                          style={{ height: `${alturaIngresoPct}%` }}
+                          style={{
+                            height: `${alturaIngresoPct}%`,
+                            minHeight: punto.ingresos > 0 ? '4px' : undefined,
+                          }}
                         />
                       </div>
                     )
