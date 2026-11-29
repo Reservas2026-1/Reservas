@@ -256,6 +256,18 @@ export const LandingReserlyView: React.FC<LandingReserlyViewProps> = ({
   const [contactEmail, setContactEmail] = useState('')
   const [contactMessage, setContactMessage] = useState('')
 
+  // Bloquear el scroll del body mientras el modal de autenticación esté activo
+  useEffect(() => {
+    if (isAuthOpen) {
+      document.body.classList.add('overflow-hidden')
+    } else {
+      document.body.classList.remove('overflow-hidden')
+    }
+    return () => {
+      document.body.classList.remove('overflow-hidden')
+    }
+  }, [isAuthOpen])
+
   const [activeSection, setActiveSection] = useState<string>('inicio')
 
   const verticalCarouselRef = useRef<HTMLDivElement>(null)
@@ -1390,7 +1402,7 @@ export const LandingReserlyView: React.FC<LandingReserlyViewProps> = ({
         <div
           role="dialog"
           aria-modal="true"
-          className="fixed inset-0 z-50 w-full h-full min-h-screen bg-background overflow-y-auto"
+          className="fixed inset-0 z-50 overflow-y-auto bg-white"
         >
           <AuthView
             initialMode={authInitialMode}

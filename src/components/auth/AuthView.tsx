@@ -8,7 +8,6 @@ import {
   AlertCircle,
   Loader2,
   CheckCircle2,
-  ArrowLeft,
   Building2,
   Sparkles,
   PartyPopper,
@@ -407,66 +406,38 @@ export const AuthView: React.FC<AuthViewProps> = ({
   }
 
   return (
-    <div className="w-full min-h-screen grid grid-cols-1 lg:grid-cols-2 overflow-x-hidden bg-white dark:bg-slate-900">
+    <div className="min-h-screen w-full bg-white grid grid-cols-1 lg:grid-cols-2 overflow-x-hidden">
       {/* =========================================================================
           COLUMNA IZQUIERDA: Formulario Centrado, Pasos y Autenticación
       ========================================================================= */}
-      <div className="w-full min-h-screen flex flex-col justify-center px-6 py-8">
-        <div className="w-full max-w-md mx-auto flex flex-col justify-center pt-[max(1.25rem,env(safe-area-inset-top))] pb-[max(1.25rem,env(safe-area-inset-bottom))]">
-          {/* =====================================================================
-              BARRA DE PROGRESO SUPERIOR (solo en modo Crear Estudio, Pasos 1 y 2)
-          ===================================================================== */}
-          {mode === 'register-studio' && studioStep < 3 && (
-            <div className="space-y-1.5 mb-5">
-              <div className="flex items-center justify-between text-xs font-semibold text-slate-500">
-                <span>
-                  {studioStep === 1
-                    ? 'Paso 1 de 2 · Tu Negocio'
-                    : 'Paso 2 de 2 · Datos de Administrador'}
-                </span>
-                <span className="font-bold text-[#C8102E]">
-                  {studioStep === 1 ? '50%' : '100%'}
-                </span>
-              </div>
-              <div className="h-1.5 w-full bg-slate-200 rounded-full overflow-hidden">
-                <div
-                  className={`h-full bg-[#C8102E] transition-all duration-300 ${
-                    studioStep === 1 ? 'w-1/2' : 'w-full'
-                  }`}
-                />
-              </div>
-            </div>
-          )}
+      <div className="w-full flex flex-col justify-center px-6 sm:px-12 lg:px-16 py-10 relative bg-white">
+        {/* Botón Volver discreto arriba a la izquierda (solo web) */}
+        {!isNative && onClose && (
+          <button
+            type="button"
+            onClick={onClose}
+            className="absolute top-4 left-4 sm:top-6 sm:left-6 z-20 text-xs text-slate-500 hover:text-slate-900 flex items-center gap-1 font-medium transition-colors cursor-pointer"
+          >
+            <span>← Volver</span>
+          </button>
+        )}
 
+        <div className="w-full max-w-md mx-auto pt-[max(1.25rem,env(safe-area-inset-top))] pb-[max(1.25rem,env(safe-area-inset-bottom))]">
           {/* =====================================================================
-              LOGO CENTRADO RESERLY Y BOTÓN VOLVER (si no es nativo)
+              LOGO RESERLY CENTRADO Y GRANDE ARRIBA (en todos los modos)
           ===================================================================== */}
-          <div className="relative flex items-center justify-center mb-6">
-            {!isNative && onClose && (
-              <button
-                type="button"
-                onClick={onClose}
-                className="absolute left-0 inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500 hover:text-slate-900 dark:hover:text-white transition-colors cursor-pointer py-1.5 px-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800"
-                aria-label="Volver a Reserly"
-              >
-                <ArrowLeft className="w-4 h-4" />
-                <span className="hidden sm:inline">Volver a Reserly</span>
-              </button>
-            )}
-
-            <div className="flex items-center gap-2">
-              <img
-                src="/Logo_sin_fondo.png"
-                alt="Reserly"
-                className="w-8 h-8 object-contain"
-                onError={(e) => {
-                  e.currentTarget.style.display = 'none'
-                }}
-              />
-              <span className="font-extrabold text-2xl tracking-tight text-slate-900 dark:text-white">
-                Reser<span className="text-[#C8102E]">ly</span><span className="text-[#C8102E]">.</span>
-              </span>
-            </div>
+          <div className="flex items-center justify-center gap-2.5 mb-6 text-2xl sm:text-3xl font-black text-slate-900 tracking-tight">
+            <img
+              src="/Logo_sin_fondo.png"
+              alt="Reserly"
+              className="w-8 h-8 object-contain"
+              onError={(e) => {
+                e.currentTarget.style.display = 'none'
+              }}
+            />
+            <span>
+              Reser<span className="text-[#C8102E]">ly</span><span className="text-[#C8102E]">.</span>
+            </span>
           </div>
 
           {/* =====================================================================
@@ -484,33 +455,33 @@ export const AuthView: React.FC<AuthViewProps> = ({
               </div>
 
               <div className="space-y-2">
-                <Badge className="bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20 font-bold px-3 py-1 text-xs">
+                <Badge className="bg-emerald-500/10 text-emerald-600 border-emerald-500/20 font-bold px-3 py-1 text-xs">
                   ¡Estudio Creado Exitosamente!
                 </Badge>
-                <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-slate-900 dark:text-white">
+                <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-slate-900">
                   ¡Bienvenido a Reserly, {createdStudioResult.empresa.nombre}!
                 </h1>
-                <p className="text-sm text-slate-500 dark:text-slate-400 max-w-sm mx-auto">
+                <p className="text-sm text-slate-500 max-w-sm mx-auto">
                   Tu plataforma exclusiva de reservas y gestión ya está activa con 30 días de prueba gratis.
                 </p>
               </div>
 
               {/* Tarjeta de enlace público */}
-              <div className="p-4 rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/50 text-left space-y-2">
+              <div className="p-4 rounded-2xl border border-slate-200 bg-slate-50 text-left space-y-2">
                 <div className="flex items-center justify-between text-xs text-slate-500">
                   <span className="font-medium">Enlace público de tu estudio:</span>
-                  <span className="text-[11px] font-mono bg-white dark:bg-slate-900 px-2 py-0.5 rounded-md border border-slate-200 dark:border-slate-700">
+                  <span className="text-[11px] font-mono bg-white px-2 py-0.5 rounded-md border border-slate-200">
                     {selectedRubro.shortLabel}
                   </span>
                 </div>
                 <div className="flex items-center gap-2">
-                  <div className="flex-1 px-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 font-mono text-xs text-slate-900 dark:text-white truncate select-all">
+                  <div className="flex-1 px-3 py-2 rounded-xl bg-white border border-slate-200 font-mono text-xs text-slate-900 truncate select-all">
                     reserly.app/?estudio={createdStudioResult.empresa.slug}
                   </div>
                   <button
                     type="button"
                     onClick={handleCopyStudioLink}
-                    className="shrink-0 h-9 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-1.5 transition-colors cursor-pointer"
+                    className="shrink-0 h-9 px-3 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-100 flex items-center gap-1.5 transition-colors cursor-pointer"
                   >
                     {copiedLink ? (
                       <>
@@ -547,7 +518,7 @@ export const AuthView: React.FC<AuthViewProps> = ({
                       onAuthSuccess(createdStudioResult.perfil)
                     }
                   }}
-                  className="w-full h-11 rounded-full border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 font-semibold text-sm flex items-center justify-center gap-2 transition-colors cursor-pointer"
+                  className="w-full h-11 rounded-full border border-slate-200 hover:bg-slate-50 text-slate-700 font-semibold text-sm flex items-center justify-center gap-2 transition-colors cursor-pointer"
                 >
                   <ExternalLink className="w-4 h-4" />
                   <span>Ver mi Página</span>
@@ -561,45 +532,6 @@ export const AuthView: React.FC<AuthViewProps> = ({
           ===================================================================== */}
           {!(mode === 'register-studio' && studioStep === 3) && (
             <div className="space-y-5">
-              {/* SWITCHER TIPO PÍLDORA (solo para modos de registro: Alumno / Estudio) */}
-              {mode !== 'signin' && (
-                <div className="bg-slate-100 p-1 rounded-full flex gap-1 border border-slate-200/80 mb-6">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setMode('signup')
-                      setErrorMessage(null)
-                      setSuccessMessage(null)
-                    }}
-                    className={`flex-1 py-1.5 px-4 text-xs font-semibold rounded-full transition-all cursor-pointer text-center ${
-                      mode === 'signup'
-                        ? 'bg-white text-slate-900 shadow-sm'
-                        : 'text-slate-500 hover:text-slate-900'
-                    }`}
-                  >
-                    Soy Alumno
-                  </button>
-                  {!isSingleTenant && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setMode('register-studio')
-                        setStudioStep(1)
-                        setErrorMessage(null)
-                        setSuccessMessage(null)
-                      }}
-                      className={`flex-1 py-1.5 px-4 text-xs font-semibold rounded-full transition-all cursor-pointer text-center ${
-                        mode === 'register-studio'
-                          ? 'bg-white text-slate-900 shadow-sm'
-                          : 'text-slate-500 hover:text-slate-900'
-                      }`}
-                    >
-                      Soy Estudio
-                    </button>
-                  )}
-                </div>
-              )}
-
               {/* Mensajes de Alerta y Éxito */}
               {errorMessage && (
                 <div className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-[#C8102E] text-xs flex items-center gap-2 animate-in fade-in">
@@ -616,15 +548,15 @@ export const AuthView: React.FC<AuthViewProps> = ({
               )}
 
               {/* =================================================================
-                  VISTA 1: INICIAR SESIÓN
+                  VISTA 1: INICIAR SESIÓN (signin, Web y Móvil)
               ================================================================= */}
               {mode === 'signin' && (
                 <div className="space-y-5 animate-in fade-in duration-200">
-                  <div className="space-y-1">
-                    <h1 className="text-2xl font-bold text-slate-900 dark:text-white">
+                  <div className="text-center">
+                    <h1 className="text-2xl sm:text-3xl font-extrabold text-center text-slate-900">
                       Bienvenido de nuevo
                     </h1>
-                    <p className="text-sm text-slate-500">
+                    <p className="text-sm text-slate-500 text-center mt-1 mb-6">
                       Accede a tu cuenta para gestionar tus reservas.
                     </p>
                   </div>
@@ -632,7 +564,7 @@ export const AuthView: React.FC<AuthViewProps> = ({
                   <form onSubmit={handleSignIn} className="space-y-4">
                     {/* Correo */}
                     <div className="space-y-1.5">
-                      <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+                      <label className="text-xs font-semibold text-slate-700">
                         Correo Electrónico
                       </label>
                       <div className="relative">
@@ -643,7 +575,7 @@ export const AuthView: React.FC<AuthViewProps> = ({
                           placeholder="tu@correo.com"
                           value={email}
                           onChange={(e) => setEmail(e.target.value)}
-                          className="bg-slate-50 border-slate-200 focus:border-[#C8102E] focus:bg-white focus-visible:ring-0 rounded-xl h-11 text-sm pl-10"
+                          className="bg-slate-50 border border-slate-200 focus:border-[#C8102E] focus:bg-white focus-visible:ring-0 rounded-xl h-12 text-sm pl-10"
                         />
                       </div>
                     </div>
@@ -651,14 +583,16 @@ export const AuthView: React.FC<AuthViewProps> = ({
                     {/* Contraseña */}
                     <div className="space-y-1.5">
                       <div className="flex items-center justify-between">
-                        <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+                        <label className="text-xs font-semibold text-slate-700">
                           Contraseña
                         </label>
                         <button
                           type="button"
                           onClick={() => {
                             setErrorMessage(null)
-                            setSuccessMessage('Si necesitas restablecer tu contraseña, contacta al administrador de tu estudio o a soporte@reserly.app')
+                            setSuccessMessage(
+                              'Si necesitas restablecer tu contraseña, contacta al administrador de tu estudio o a soporte@reserly.app'
+                            )
                           }}
                           className="text-xs font-semibold text-[#C8102E] hover:underline cursor-pointer"
                         >
@@ -673,7 +607,7 @@ export const AuthView: React.FC<AuthViewProps> = ({
                           placeholder="••••••••"
                           value={password}
                           onChange={(e) => setPassword(e.target.value)}
-                          className="bg-slate-50 border-slate-200 focus:border-[#C8102E] focus:bg-white focus-visible:ring-0 rounded-xl h-11 text-sm pl-10 pr-10"
+                          className="bg-slate-50 border border-slate-200 focus:border-[#C8102E] focus:bg-white focus-visible:ring-0 rounded-xl h-12 text-sm pl-10 pr-10"
                         />
                         <button
                           type="button"
@@ -685,11 +619,11 @@ export const AuthView: React.FC<AuthViewProps> = ({
                       </div>
                     </div>
 
-                    {/* Botón Ingresar */}
+                    {/* Botón Ingresar rojo píldora ancho completo */}
                     <button
                       type="submit"
                       disabled={loading}
-                      className="w-full h-11 rounded-full bg-[#C8102E] hover:bg-[#a80d26] text-white font-semibold text-sm transition-colors shadow-sm cursor-pointer flex items-center justify-center gap-2 disabled:opacity-50"
+                      className="w-full rounded-full py-3.5 bg-[#C8102E] hover:bg-[#a80d26] text-white font-semibold text-sm transition-colors shadow-sm cursor-pointer flex items-center justify-center gap-2 disabled:opacity-50"
                     >
                       {loading ? (
                         <>
@@ -703,9 +637,9 @@ export const AuthView: React.FC<AuthViewProps> = ({
                   </form>
 
                   {/* Separador */}
-                  <div className="relative flex items-center justify-center">
-                    <div className="border-t border-slate-200 dark:border-slate-800 w-full" />
-                    <span className="bg-white dark:bg-slate-900 px-3 text-xs text-slate-400 absolute">
+                  <div className="relative flex items-center justify-center my-4">
+                    <div className="border-t border-slate-200 w-full" />
+                    <span className="bg-white px-3 text-xs text-slate-400 absolute">
                       o continúa con
                     </span>
                   </div>
@@ -715,7 +649,7 @@ export const AuthView: React.FC<AuthViewProps> = ({
                     type="button"
                     onClick={handleGoogleSignIn}
                     disabled={loading}
-                    className="w-full h-11 rounded-full border border-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 font-medium text-sm flex items-center justify-center gap-2.5 transition-colors cursor-pointer text-slate-700 dark:text-slate-200"
+                    className="w-full rounded-full border border-slate-200 bg-white hover:bg-slate-50 py-3 font-medium text-sm flex items-center justify-center gap-2.5 text-slate-700 transition-colors shadow-sm cursor-pointer"
                   >
                     <svg className="w-5 h-5 shrink-0" viewBox="0 0 24 24">
                       <path
@@ -751,7 +685,7 @@ export const AuthView: React.FC<AuthViewProps> = ({
                         }}
                         className="font-bold text-[#C8102E] hover:underline cursor-pointer"
                       >
-                        Regístrate gratis
+                        Regístrate
                       </button>
                     </p>
 
@@ -760,7 +694,7 @@ export const AuthView: React.FC<AuthViewProps> = ({
                         <button
                           type="button"
                           onClick={() => onSkipToDemo('cliente')}
-                          className="hover:text-slate-700 dark:hover:text-slate-200 transition-colors font-medium cursor-pointer"
+                          className="hover:text-slate-700 transition-colors font-medium cursor-pointer"
                         >
                           Demo Alumno
                         </button>
@@ -768,7 +702,7 @@ export const AuthView: React.FC<AuthViewProps> = ({
                         <button
                           type="button"
                           onClick={() => onSkipToDemo('admin')}
-                          className="hover:text-slate-700 dark:hover:text-slate-200 transition-colors font-medium cursor-pointer"
+                          className="hover:text-slate-700 transition-colors font-medium cursor-pointer"
                         >
                           Demo Admin
                         </button>
@@ -779,355 +713,427 @@ export const AuthView: React.FC<AuthViewProps> = ({
               )}
 
               {/* =================================================================
-                  VISTA 2: REGISTRO ALUMNO
+                  VISTAS 2 Y 3: REGISTRO (Soy Alumno y Soy Estudio, Web y Móvil)
               ================================================================= */}
-              {mode === 'signup' && (
-                <div className="space-y-5 animate-in fade-in duration-200">
-                  <div className="space-y-1">
-                    <h1 className="text-2xl font-bold text-slate-900 dark:text-white">
-                      Comienza ahora
-                    </h1>
-                    <p className="text-sm font-semibold text-slate-700 dark:text-slate-300">
-                      Crea tu cuenta
-                    </p>
+              {mode !== 'signin' && (
+                <div className="space-y-4 animate-in fade-in duration-200">
+                  {/* Título centrado */}
+                  <h1 className="text-2xl sm:text-3xl font-extrabold text-center text-slate-900 mb-4">
+                    Comienza ahora
+                  </h1>
+
+                  {/* Switcher tipo píldora ancho completo */}
+                  <div
+                    className={`w-full bg-slate-100 p-1 rounded-full ${
+                      isSingleTenant ? 'grid grid-cols-1' : 'grid grid-cols-2'
+                    } mb-6 border border-slate-200/80`}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMode('signup')
+                        setErrorMessage(null)
+                        setSuccessMessage(null)
+                      }}
+                      className={`py-2 text-xs text-center transition-all cursor-pointer ${
+                        mode === 'signup'
+                          ? 'bg-white text-slate-900 font-semibold rounded-full shadow-sm'
+                          : 'text-slate-500 font-medium hover:text-slate-900'
+                      }`}
+                    >
+                      Soy Alumno
+                    </button>
+                    {!isSingleTenant && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setMode('register-studio')
+                          setStudioStep(1)
+                          setErrorMessage(null)
+                          setSuccessMessage(null)
+                        }}
+                        className={`py-2 text-xs text-center transition-all cursor-pointer ${
+                          mode === 'register-studio'
+                            ? 'bg-white text-slate-900 font-semibold rounded-full shadow-sm'
+                            : 'text-slate-500 font-medium hover:text-slate-900'
+                        }`}
+                      >
+                        Soy Estudio
+                      </button>
+                    )}
                   </div>
 
-                  {isSingleTenant && (
-                    <div className="p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/40 text-xs flex items-center gap-2">
-                      <Building2 className="w-4 h-4 text-[#C8102E] shrink-0" />
-                      <span className="text-slate-600 dark:text-slate-400">
-                        Inscribiéndote en:{' '}
-                        <strong className="text-slate-900 dark:text-white">
-                          {studioName || estudioActivo?.nombre || 'Estudio Oficial'}
-                        </strong>
-                      </span>
-                    </div>
-                  )}
+                  {/* =============================================================
+                      SUBVISTA: SOY ALUMNO
+                  ============================================================= */}
+                  {mode === 'signup' && (
+                    <div className="space-y-4">
+                      <p className="text-sm font-semibold text-slate-700 mb-4 text-center sm:text-left">
+                        Crea tu cuenta
+                      </p>
 
-                  <form onSubmit={handleSignUp} className="space-y-4">
-                    {/* Campo 1: Nombre Completo */}
-                    <div className="space-y-1.5">
-                      <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
-                        Nombre Completo *
-                      </label>
-                      <div className="relative">
-                        <User className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400 pointer-events-none" />
-                        <Input
-                          type="text"
-                          required
-                          placeholder="Ej. Sofía Valderrama"
-                          value={nombreCompleto}
-                          onChange={(e) => setNombreCompleto(e.target.value)}
-                          className="bg-slate-50 border-slate-200 focus:border-[#C8102E] focus:bg-white focus-visible:ring-0 rounded-xl h-11 text-sm pl-10"
-                        />
-                      </div>
-                    </div>
+                      {isSingleTenant && (
+                        <div className="p-3 rounded-xl border border-slate-200 bg-slate-50 text-xs flex items-center gap-2">
+                          <Building2 className="w-4 h-4 text-[#C8102E] shrink-0" />
+                          <span className="text-slate-600">
+                            Inscribiéndote en:{' '}
+                            <strong className="text-slate-900">
+                              {studioName || estudioActivo?.nombre || 'Estudio Oficial'}
+                            </strong>
+                          </span>
+                        </div>
+                      )}
 
-                    {/* Campo 2: Correo Electrónico */}
-                    <div className="space-y-1.5">
-                      <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
-                        Correo Electrónico *
-                      </label>
-                      <div className="relative">
-                        <Mail className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400 pointer-events-none" />
-                        <Input
-                          type="email"
-                          required
-                          placeholder="alumno@correo.com"
-                          value={email}
-                          onChange={(e) => setEmail(e.target.value)}
-                          className="bg-slate-50 border-slate-200 focus:border-[#C8102E] focus:bg-white focus-visible:ring-0 rounded-xl h-11 text-sm pl-10"
-                        />
-                      </div>
-                    </div>
+                      <form onSubmit={handleSignUp} className="space-y-4">
+                        {/* Campo 1: Nombre Completo */}
+                        <div className="space-y-1.5">
+                          <label className="text-xs font-semibold text-slate-700">
+                            Nombre Completo *
+                          </label>
+                          <div className="relative">
+                            <User className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400 pointer-events-none" />
+                            <Input
+                              type="text"
+                              required
+                              placeholder="Ej. Sofía Valderrama"
+                              value={nombreCompleto}
+                              onChange={(e) => setNombreCompleto(e.target.value)}
+                              className="bg-slate-50 border border-slate-200 focus:border-[#C8102E] focus:bg-white focus-visible:ring-0 rounded-xl h-12 text-sm pl-10"
+                            />
+                          </div>
+                        </div>
 
-                    {/* Campo 3: Contraseña */}
-                    <div className="space-y-1.5">
-                      <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
-                        Contraseña *
-                      </label>
-                      <div className="relative">
-                        <Lock className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400 pointer-events-none" />
-                        <Input
-                          type={showPassword ? 'text' : 'password'}
-                          required
-                          placeholder="Mínimo 6 caracteres"
-                          value={password}
-                          onChange={(e) => setPassword(e.target.value)}
-                          className="bg-slate-50 border-slate-200 focus:border-[#C8102E] focus:bg-white focus-visible:ring-0 rounded-xl h-11 text-sm pl-10 pr-10"
-                        />
+                        {/* Campo 2: Correo Electrónico */}
+                        <div className="space-y-1.5">
+                          <label className="text-xs font-semibold text-slate-700">
+                            Correo Electrónico *
+                          </label>
+                          <div className="relative">
+                            <Mail className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400 pointer-events-none" />
+                            <Input
+                              type="email"
+                              required
+                              placeholder="alumno@correo.com"
+                              value={email}
+                              onChange={(e) => setEmail(e.target.value)}
+                              className="bg-slate-50 border border-slate-200 focus:border-[#C8102E] focus:bg-white focus-visible:ring-0 rounded-xl h-12 text-sm pl-10"
+                            />
+                          </div>
+                        </div>
+
+                        {/* Campo 3: Contraseña */}
+                        <div className="space-y-1.5">
+                          <label className="text-xs font-semibold text-slate-700">
+                            Contraseña *
+                          </label>
+                          <div className="relative">
+                            <Lock className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400 pointer-events-none" />
+                            <Input
+                              type={showPassword ? 'text' : 'password'}
+                              required
+                              placeholder="Mínimo 6 caracteres"
+                              value={password}
+                              onChange={(e) => setPassword(e.target.value)}
+                              className="bg-slate-50 border border-slate-200 focus:border-[#C8102E] focus:bg-white focus-visible:ring-0 rounded-xl h-12 text-sm pl-10 pr-10"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => setShowPassword(!showPassword)}
+                              className="absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 transition-colors cursor-pointer"
+                            >
+                              {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                            </button>
+                          </div>
+                        </div>
+
+                        {/* Botón rojo píldora Crear Cuenta de Alumno */}
+                        <button
+                          type="submit"
+                          disabled={loading}
+                          className="w-full rounded-full py-3.5 bg-[#C8102E] hover:bg-[#a80d26] text-white font-semibold text-sm transition-colors shadow-sm cursor-pointer flex items-center justify-center gap-2 disabled:opacity-50 mt-2"
+                        >
+                          {loading ? (
+                            <>
+                              <Loader2 className="w-4 h-4 animate-spin" />
+                              <span>Creando cuenta...</span>
+                            </>
+                          ) : (
+                            <span>Crear Cuenta de Alumno</span>
+                          )}
+                        </button>
+                      </form>
+
+                      {/* Pie de Registro Alumno */}
+                      <div className="pt-2 text-center text-xs text-slate-500">
+                        ¿Ya tienes cuenta?{' '}
                         <button
                           type="button"
-                          onClick={() => setShowPassword(!showPassword)}
-                          className="absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 transition-colors cursor-pointer"
+                          onClick={() => {
+                            setMode('signin')
+                            setErrorMessage(null)
+                            setSuccessMessage(null)
+                          }}
+                          className="font-bold text-[#C8102E] hover:underline cursor-pointer"
                         >
-                          {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                          Inicia sesión
                         </button>
                       </div>
                     </div>
+                  )}
 
-                    {/* Botón Crear Cuenta */}
-                    <button
-                      type="submit"
-                      disabled={loading}
-                      className="w-full h-11 rounded-full bg-[#C8102E] hover:bg-[#a80d26] text-white font-semibold text-sm transition-colors shadow-sm cursor-pointer flex items-center justify-center gap-2 disabled:opacity-50 mt-2"
-                    >
-                      {loading ? (
-                        <>
-                          <Loader2 className="w-4 h-4 animate-spin" />
-                          <span>Creando cuenta...</span>
-                        </>
-                      ) : (
-                        <span>Crear Cuenta de Alumno</span>
-                      )}
-                    </button>
-                  </form>
-
-                  {/* Pie de Registro Alumno */}
-                  <div className="pt-2 text-center text-xs text-slate-500">
-                    ¿Ya tienes cuenta?{' '}
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setMode('signin')
-                        setErrorMessage(null)
-                        setSuccessMessage(null)
-                      }}
-                      className="font-bold text-[#C8102E] hover:underline cursor-pointer"
-                    >
-                      Inicia sesión
-                    </button>
-                  </div>
-                </div>
-              )}
-
-              {/* =================================================================
-                  VISTA 3: CREAR ESTUDIO - PASO 1 (Tu Negocio)
-              ================================================================= */}
-              {mode === 'register-studio' && studioStep === 1 && (
-                <form onSubmit={handleContinueToStep2} className="space-y-4 animate-in fade-in duration-200">
-                  <div className="space-y-1">
-                    <h1 className="text-2xl font-bold text-slate-900 dark:text-white">
-                      Crea tu Estudio
-                    </h1>
-                    <p className="text-sm text-slate-500">
-                      Configura tu espacio en menos de 2 minutos
-                    </p>
-                  </div>
-
-                  {/* Nombre del Estudio */}
-                  <div className="space-y-1.5">
-                    <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
-                      Nombre del Estudio o Negocio *
-                    </label>
-                    <div className="relative">
-                      <Building2 className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400 pointer-events-none" />
-                      <Input
-                        type="text"
-                        required
-                        placeholder="Ej. Studio Velox, Zen Yoga..."
-                        value={nombreNegocio}
-                        onChange={(e) => setNombreNegocio(e.target.value)}
-                        className="bg-slate-50 border-slate-200 focus:border-[#C8102E] focus:bg-white focus-visible:ring-0 rounded-xl h-11 text-sm pl-10"
-                      />
-                    </div>
-                  </div>
-
-                  {/* Selector visual de Disciplina */}
-                  <div className="space-y-2">
-                    <label className="text-xs font-semibold text-slate-700 dark:text-slate-300 flex items-center justify-between">
-                      <span>Disciplina Principal *</span>
-                      <span className="text-[11px] font-medium text-slate-500">
-                        {selectedRubro.shortLabel}
-                      </span>
-                    </label>
-                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-                      {RUBROS_CATALOG.map((rubro) => {
-                        const Icon = rubro.icon
-                        const isSelected = selectedRubro.id === rubro.id
-                        return (
-                          <button
-                            key={rubro.id}
-                            type="button"
-                            onClick={() => setSelectedRubro(rubro)}
-                            className={`p-2.5 rounded-xl text-left transition-all cursor-pointer flex flex-col gap-1.5 ${
-                              isSelected
-                                ? 'border-2 border-[#C8102E] bg-rose-50/60 text-[#C8102E] font-semibold'
-                                : 'border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-800/40 text-slate-600 dark:text-slate-300 hover:border-slate-300 hover:bg-slate-50'
+                  {/* =============================================================
+                      SUBVISTA: SOY ESTUDIO (Wizard en 2 pasos)
+                  ============================================================= */}
+                  {mode === 'register-studio' && (
+                    <div className="space-y-4">
+                      {/* Barra de progreso superior dentro de la columna del formulario */}
+                      <div className="space-y-1.5 mb-5">
+                        <div className="flex items-center justify-between text-xs font-semibold text-slate-500">
+                          <span>
+                            {studioStep === 1
+                              ? 'Paso 1 de 2 · Tu Negocio'
+                              : 'Paso 2 de 2 · Datos de Administrador'}
+                          </span>
+                          <span className="font-bold text-[#C8102E]">
+                            {studioStep === 1 ? '50%' : '100%'}
+                          </span>
+                        </div>
+                        <div className="h-1.5 w-full bg-slate-200 rounded-full overflow-hidden mb-5">
+                          <div
+                            className={`h-full bg-[#C8102E] transition-all duration-300 ${
+                              studioStep === 1 ? 'w-1/2' : 'w-full'
                             }`}
-                          >
-                            <div className="flex items-center justify-between">
-                              <Icon
-                                className={`w-4 h-4 ${
-                                  isSelected ? 'text-[#C8102E]' : 'text-slate-400'
-                                }`}
-                              />
-                              {isSelected && (
-                                <span className="w-2 h-2 rounded-full bg-[#C8102E]" />
-                              )}
-                            </div>
-                            <span className="text-xs truncate">{rubro.shortLabel}</span>
-                          </button>
-                        )
-                      })}
-                    </div>
-                  </div>
-
-                  {/* Botón Siguiente paso */}
-                  <button
-                    type="submit"
-                    className="w-full h-11 rounded-full bg-[#C8102E] hover:bg-[#a80d26] text-white font-semibold text-sm transition-colors shadow-sm cursor-pointer flex items-center justify-center gap-1.5 mt-2"
-                  >
-                    <span>Siguiente paso →</span>
-                  </button>
-
-                  <div className="pt-2 text-center text-xs text-slate-500">
-                    ¿Ya registraste tu negocio?{' '}
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setMode('signin')
-                        setErrorMessage(null)
-                        setSuccessMessage(null)
-                      }}
-                      className="font-bold text-[#C8102E] hover:underline cursor-pointer"
-                    >
-                      Inicia sesión
-                    </button>
-                  </div>
-                </form>
-              )}
-
-              {/* =================================================================
-                  VISTA 3: CREAR ESTUDIO - PASO 2 (Datos de Administrador)
-              ================================================================= */}
-              {mode === 'register-studio' && studioStep === 2 && (
-                <form onSubmit={handleFinalizeStudio} className="space-y-4 animate-in fade-in duration-200">
-                  <div className="space-y-1">
-                    <h1 className="text-2xl font-bold text-slate-900 dark:text-white">
-                      Cuenta Administradora
-                    </h1>
-                    <p className="text-sm text-slate-500">
-                      Tus datos de acceso y contacto
-                    </p>
-                  </div>
-
-                  {/* Campo 1: Nombre Completo */}
-                  <div className="space-y-1.5">
-                    <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
-                      Nombre Completo *
-                    </label>
-                    <div className="relative">
-                      <User className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400 pointer-events-none" />
-                      <Input
-                        type="text"
-                        required
-                        placeholder="Ej. Sofía Valderrama"
-                        value={nombreAdmin}
-                        onChange={(e) => setNombreAdmin(e.target.value)}
-                        className="bg-slate-50 border-slate-200 focus:border-[#C8102E] focus:bg-white focus-visible:ring-0 rounded-xl h-11 text-sm pl-10"
-                      />
-                    </div>
-                  </div>
-
-                  {/* Campo 2: Teléfono / WhatsApp con prefijo visual +57 */}
-                  <div className="space-y-1.5">
-                    <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
-                      Teléfono / WhatsApp
-                    </label>
-                    <div className="relative flex items-center">
-                      <div className="absolute left-3.5 top-1/2 -translate-y-1/2 flex items-center gap-1.5 text-xs font-bold text-slate-600 dark:text-slate-300 pointer-events-none border-r border-slate-200 dark:border-slate-700 pr-2.5">
-                        <Phone className="w-3.5 h-3.5 text-slate-400" />
-                        <span>+57</span>
+                          />
+                        </div>
                       </div>
-                      <Input
-                        type="tel"
-                        placeholder="300 123 4567"
-                        value={telefono}
-                        onChange={(e) => setTelefono(e.target.value)}
-                        className="bg-slate-50 border-slate-200 focus:border-[#C8102E] focus:bg-white focus-visible:ring-0 rounded-xl h-11 text-sm pl-20"
-                      />
+
+                      {/* Paso 1: Tu Negocio */}
+                      {studioStep === 1 && (
+                        <form onSubmit={handleContinueToStep2} className="space-y-4 animate-in fade-in duration-200">
+                          <div>
+                            <h2 className="text-xl sm:text-2xl font-bold text-slate-900">
+                              Crea tu Estudio
+                            </h2>
+                            <p className="text-sm text-slate-500 mt-1 mb-4">
+                              Configura tu espacio en menos de 2 minutos
+                            </p>
+                          </div>
+
+                          {/* Nombre del Estudio */}
+                          <div className="space-y-1.5">
+                            <label className="text-xs font-semibold text-slate-700">
+                              Nombre del Estudio o Negocio *
+                            </label>
+                            <div className="relative">
+                              <Building2 className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400 pointer-events-none" />
+                              <Input
+                                type="text"
+                                required
+                                placeholder="Ej. Studio Velox"
+                                value={nombreNegocio}
+                                onChange={(e) => setNombreNegocio(e.target.value)}
+                                className="bg-slate-50 border border-slate-200 focus:border-[#C8102E] focus:bg-white focus-visible:ring-0 rounded-xl h-12 text-sm pl-10"
+                              />
+                            </div>
+                          </div>
+
+                          {/* Grid de tarjetas: Disciplina Principal */}
+                          <div className="space-y-2">
+                            <label className="text-xs font-semibold text-slate-700 flex items-center justify-between">
+                              <span>Disciplina Principal *</span>
+                              <span className="text-[11px] font-medium text-slate-500">
+                                {selectedRubro.shortLabel}
+                              </span>
+                            </label>
+                            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                              {RUBROS_CATALOG.map((rubro) => {
+                                const Icon = rubro.icon
+                                const isSelected = selectedRubro.id === rubro.id
+                                return (
+                                  <button
+                                    key={rubro.id}
+                                    type="button"
+                                    onClick={() => setSelectedRubro(rubro)}
+                                    className={`p-2.5 rounded-xl text-left transition-all cursor-pointer flex flex-col gap-1.5 ${
+                                      isSelected
+                                        ? 'border-2 border-[#C8102E] bg-rose-50/60 text-[#C8102E] font-semibold'
+                                        : 'border border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:bg-slate-50'
+                                    }`}
+                                  >
+                                    <div className="flex items-center justify-between">
+                                      <Icon
+                                        className={`w-4 h-4 ${
+                                          isSelected ? 'text-[#C8102E]' : 'text-slate-400'
+                                        }`}
+                                      />
+                                      {isSelected && (
+                                        <span className="w-2 h-2 rounded-full bg-[#C8102E]" />
+                                      )}
+                                    </div>
+                                    <span className="text-xs truncate">{rubro.shortLabel}</span>
+                                  </button>
+                                )
+                              })}
+                            </div>
+                          </div>
+
+                          {/* Botón rojo píldora Siguiente paso */}
+                          <button
+                            type="submit"
+                            className="w-full rounded-full py-3.5 bg-[#C8102E] hover:bg-[#a80d26] text-white font-semibold text-sm transition-colors shadow-sm cursor-pointer flex items-center justify-center gap-1.5 mt-2"
+                          >
+                            <span>Siguiente paso →</span>
+                          </button>
+
+                          <div className="pt-2 text-center text-xs text-slate-500">
+                            ¿Ya registraste tu negocio?{' '}
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setMode('signin')
+                                setErrorMessage(null)
+                                setSuccessMessage(null)
+                              }}
+                              className="font-bold text-[#C8102E] hover:underline cursor-pointer"
+                            >
+                              Inicia sesión
+                            </button>
+                          </div>
+                        </form>
+                      )}
+
+                      {/* Paso 2: Datos de Administrador */}
+                      {studioStep === 2 && (
+                        <form onSubmit={handleFinalizeStudio} className="space-y-4 animate-in fade-in duration-200">
+                          <div>
+                            <h2 className="text-xl sm:text-2xl font-bold text-slate-900">
+                              Cuenta Administradora
+                            </h2>
+                            <p className="text-sm text-slate-500 mt-1 mb-4">
+                              Tus datos de acceso y contacto
+                            </p>
+                          </div>
+
+                          {/* Campo 1: Nombre Completo */}
+                          <div className="space-y-1.5">
+                            <label className="text-xs font-semibold text-slate-700">
+                              Nombre Completo *
+                            </label>
+                            <div className="relative">
+                              <User className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400 pointer-events-none" />
+                              <Input
+                                type="text"
+                                required
+                                placeholder="Ej. Sofía Valderrama"
+                                value={nombreAdmin}
+                                onChange={(e) => setNombreAdmin(e.target.value)}
+                                className="bg-slate-50 border border-slate-200 focus:border-[#C8102E] focus:bg-white focus-visible:ring-0 rounded-xl h-12 text-sm pl-10"
+                              />
+                            </div>
+                          </div>
+
+                          {/* Campo 2: Teléfono / WhatsApp con prefijo visual +57 */}
+                          <div className="space-y-1.5">
+                            <label className="text-xs font-semibold text-slate-700">
+                              Teléfono / WhatsApp
+                            </label>
+                            <div className="relative flex items-center">
+                              <div className="absolute left-3.5 top-1/2 -translate-y-1/2 flex items-center gap-1.5 text-xs font-bold text-slate-600 pointer-events-none border-r border-slate-200 pr-2.5">
+                                <Phone className="w-3.5 h-3.5 text-slate-400" />
+                                <span>+57</span>
+                              </div>
+                              <Input
+                                type="tel"
+                                placeholder="300 123 4567"
+                                value={telefono}
+                                onChange={(e) => setTelefono(e.target.value)}
+                                className="bg-slate-50 border border-slate-200 focus:border-[#C8102E] focus:bg-white focus-visible:ring-0 rounded-xl h-12 text-sm pl-20"
+                              />
+                            </div>
+                          </div>
+
+                          {/* Campo 3: Correo Profesional */}
+                          <div className="space-y-1.5">
+                            <label className="text-xs font-semibold text-slate-700">
+                              Correo Profesional *
+                            </label>
+                            <div className="relative">
+                              <Mail className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400 pointer-events-none" />
+                              <Input
+                                type="email"
+                                required
+                                placeholder="admin@tuestudio.com"
+                                value={adminEmail}
+                                onChange={(e) => setAdminEmail(e.target.value)}
+                                className="bg-slate-50 border border-slate-200 focus:border-[#C8102E] focus:bg-white focus-visible:ring-0 rounded-xl h-12 text-sm pl-10"
+                              />
+                            </div>
+                          </div>
+
+                          {/* Campo 4: Contraseña Segura */}
+                          <div className="space-y-1.5">
+                            <label className="text-xs font-semibold text-slate-700">
+                              Contraseña Segura *
+                            </label>
+                            <div className="relative">
+                              <Lock className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400 pointer-events-none" />
+                              <Input
+                                type={showAdminPassword ? 'text' : 'password'}
+                                required
+                                placeholder="Mínimo 6 caracteres"
+                                value={adminPassword}
+                                onChange={(e) => setAdminPassword(e.target.value)}
+                                className="bg-slate-50 border border-slate-200 focus:border-[#C8102E] focus:bg-white focus-visible:ring-0 rounded-xl h-12 text-sm pl-10 pr-10"
+                              />
+                              <button
+                                type="button"
+                                onClick={() => setShowAdminPassword(!showAdminPassword)}
+                                className="absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 transition-colors cursor-pointer"
+                              >
+                                {showAdminPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                              </button>
+                            </div>
+                          </div>
+
+                          {/* Banner: Incluye 30 días de prueba gratis */}
+                          <div className="bg-amber-50 border border-amber-200 text-amber-800 rounded-xl p-3 text-xs flex items-center gap-2">
+                            <Gift className="w-4 h-4 text-amber-600 shrink-0" />
+                            <span>
+                              <strong>Incluye 30 días de prueba gratis.</strong> Sin cobros inmediatos ni tarjeta de crédito requerida.
+                            </span>
+                          </div>
+
+                          {/* Botón rojo píldora Lanzar mi Estudio */}
+                          <button
+                            type="submit"
+                            disabled={loading}
+                            className="w-full rounded-full py-3.5 bg-[#C8102E] hover:bg-[#a80d26] text-white font-semibold text-sm transition-colors shadow-sm cursor-pointer flex items-center justify-center gap-2 disabled:opacity-50 mt-1"
+                          >
+                            {loading ? (
+                              <>
+                                <Loader2 className="w-4 h-4 animate-spin" />
+                                <span>Lanzando tu estudio...</span>
+                              </>
+                            ) : (
+                              <span>Lanzar mi Estudio</span>
+                            )}
+                          </button>
+
+                          {/* Enlace para volver al paso 1 */}
+                          <div className="pt-2 text-center text-xs">
+                            <button
+                              type="button"
+                              onClick={() => setStudioStep(1)}
+                              className="text-slate-500 hover:text-slate-800 font-semibold cursor-pointer"
+                            >
+                              ← Volver al paso anterior
+                            </button>
+                          </div>
+                        </form>
+                      )}
                     </div>
-                  </div>
-
-                  {/* Campo 3: Correo Profesional */}
-                  <div className="space-y-1.5">
-                    <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
-                      Correo Profesional *
-                    </label>
-                    <div className="relative">
-                      <Mail className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400 pointer-events-none" />
-                      <Input
-                        type="email"
-                        required
-                        placeholder="admin@tuestudio.com"
-                        value={adminEmail}
-                        onChange={(e) => setAdminEmail(e.target.value)}
-                        className="bg-slate-50 border-slate-200 focus:border-[#C8102E] focus:bg-white focus-visible:ring-0 rounded-xl h-11 text-sm pl-10"
-                      />
-                    </div>
-                  </div>
-
-                  {/* Campo 4: Contraseña Segura */}
-                  <div className="space-y-1.5">
-                    <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
-                      Contraseña Segura *
-                    </label>
-                    <div className="relative">
-                      <Lock className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400 pointer-events-none" />
-                      <Input
-                        type={showAdminPassword ? 'text' : 'password'}
-                        required
-                        placeholder="Mínimo 6 caracteres"
-                        value={adminPassword}
-                        onChange={(e) => setAdminPassword(e.target.value)}
-                        className="bg-slate-50 border-slate-200 focus:border-[#C8102E] focus:bg-white focus-visible:ring-0 rounded-xl h-11 text-sm pl-10 pr-10"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => setShowAdminPassword(!showAdminPassword)}
-                        className="absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 transition-colors cursor-pointer"
-                      >
-                        {showAdminPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                      </button>
-                    </div>
-                  </div>
-
-                  {/* Banner de valor: 30 días de prueba gratis */}
-                  <div className="bg-amber-50 border border-amber-200 text-amber-800 rounded-xl p-3 text-xs flex items-center gap-2">
-                    <Gift className="w-4 h-4 text-amber-600 shrink-0" />
-                    <span>
-                      <strong>Incluye 30 días de prueba gratis.</strong> Sin cobros inmediatos ni tarjeta de crédito requerida.
-                    </span>
-                  </div>
-
-                  {/* Botón Lanzar mi Estudio */}
-                  <button
-                    type="submit"
-                    disabled={loading}
-                    className="w-full h-11 rounded-full bg-[#C8102E] hover:bg-[#a80d26] text-white font-semibold text-sm transition-colors shadow-sm cursor-pointer flex items-center justify-center gap-2 disabled:opacity-50 mt-1"
-                  >
-                    {loading ? (
-                      <>
-                        <Loader2 className="w-4 h-4 animate-spin" />
-                        <span>Lanzando tu estudio...</span>
-                      </>
-                    ) : (
-                      <span>Lanzar mi Estudio</span>
-                    )}
-                  </button>
-
-                  {/* Enlace para volver al paso 1 */}
-                  <div className="pt-2 text-center text-xs">
-                    <button
-                      type="button"
-                      onClick={() => setStudioStep(1)}
-                      className="text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 font-semibold cursor-pointer"
-                    >
-                      ← Volver al paso anterior
-                    </button>
-                  </div>
-                </form>
+                  )}
+                </div>
               )}
             </div>
           )}
@@ -1144,7 +1150,7 @@ export const AuthView: React.FC<AuthViewProps> = ({
           COLUMNA DERECHA: Vista Previa en Vivo y Beneficios Clave (Desktop únicamente)
       ========================================================================= */}
       {!isNative && (
-        <div className="hidden lg:flex flex-col justify-center items-center bg-slate-950 text-white p-10 border-l border-slate-800 relative overflow-hidden">
+        <div className="hidden lg:flex flex-col justify-center items-center bg-slate-950 text-white p-10 border-l border-slate-800 relative">
           {/* Glow de fondo decorativo */}
           <div
             className="absolute -top-24 -right-24 w-80 h-80 rounded-full blur-3xl opacity-20 pointer-events-none transition-colors duration-500"
@@ -1166,7 +1172,7 @@ export const AuthView: React.FC<AuthViewProps> = ({
               </p>
             </div>
 
-            {/* Mockup Realista de Smartphone Moderno (iPhone Style de Alta Fidelidad) */}
+            {/* Mockup Realista de Smartphone Moderno */}
             <div className="relative z-10 w-full max-w-sm mx-auto my-auto py-2">
               <div className="relative mx-auto w-[310px] sm:w-[325px] rounded-[42px] border-[8px] border-slate-900 bg-slate-950 p-3 shadow-2xl shadow-slate-900/60">
                 {/* Dynamic Island / Notch */}
