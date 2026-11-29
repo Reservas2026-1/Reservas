@@ -72,29 +72,6 @@ export function buildBicicletaInsertPayload(empresaId: string, numero: number): 
   }
 }
 
-/**
- * Crea un objeto en memoria que satisface Tables<'bicicletas'> para casos de fallback o contingencia.
- */
-function buildFallbackBicicleta(empresaId: string, numero: number): Tables<'bicicletas'> {
-  return {
-    id: `fallback-bici-${empresaId}-${numero}`,
-    empresa_id: empresaId,
-    numero,
-    codigo: `P-${String(numero).padStart(2, '0')}`,
-    modelo: 'Indoor Bike',
-    fila: Math.ceil(numero / 5),
-    columna: ((numero - 1) % 5) + 1,
-    tipo: 'indoor',
-    estado: 'disponible',
-    latitud: null,
-    longitud: null,
-    bateria_porcentaje: null,
-    tarifa_hora: null,
-    activo: true,
-    created_at: new Date().toISOString(),
-    updated_at: null,
-  }
-}
 
 interface ReservaMini {
   id: string
@@ -769,6 +746,7 @@ export async function getBicicletasParaClase(
           .from('clases')
           .select('capacidad')
           .eq('id', claseId)
+          .eq('empresa_id', cleanEmpresaId)
           .maybeSingle()
 
         if (claseInfo?.capacidad && claseInfo.capacidad > 0) {
@@ -803,7 +781,13 @@ export async function getBicicletasParaClase(
       console.warn('Excepción al consultar bicicletas:', err)
     }
 
-
+    // 3. Si no hay bicicletas configuradas para este estudio, retornar 0 recursos (estudio 100% limpio)
+    if (bicicletas.length === 0) {
+      return {
+        data: [],
+        error: null,
+      }
+    }
 
     // 4. Obtener reservas existentes para la clase
     let reservas: ReservaMini[] = []
@@ -813,6 +797,7 @@ export async function getBicicletasParaClase(
           .from('reservas')
           .select('id, bicicleta_id, cliente_nombre, estado, bicicleta:bicicletas(id, numero)')
           .eq('clase_id', claseId)
+          .eq('empresa_id', cleanEmpresaId)
           .neq('estado', 'cancelada')
 
         if (!reservasError && resData) {
@@ -823,43 +808,15 @@ export async function getBicicletasParaClase(
       }
     }
 
-    // 5. Garantizar que SIEMPRE exista la lista completa de 1 hasta targetCapacidad
-    // Si la BD falló, tiene problemas de conexión o no devuelve registros,
-    // o faltan puestos específicos, se completa con array de fallback.
-    const bicisPorNumero = new Map<number, Tables<'bicicletas'>>()
-    for (const b of bicicletas) {
-      if (b.numero && !bicisPorNumero.has(b.numero)) {
-        bicisPorNumero.set(b.numero, b)
-      }
-    }
-
-    const listaFinalBicis: Tables<'bicicletas'>[] = []
-    for (let i = 1; i <= targetCapacidad; i++) {
-      const biciExistente = bicisPorNumero.get(i)
-      if (biciExistente) {
-        listaFinalBicis.push(biciExistente)
-      } else {
-        listaFinalBicis.push(buildFallbackBicicleta(cleanEmpresaId, i))
-      }
-    }
-
-    const resultado = mapBicicletasConOcupacion(listaFinalBicis, reservas)
+    const resultado = mapBicicletasConOcupacion(bicicletas, reservas)
     return {
       data: resultado,
       error: null,
     }
   } catch (err) {
-    console.warn('Excepción general en getBicicletasParaClase, activando fallback total:', err)
-    // Fallback absoluto: NUNCA retornar lista vacía si hay capacidad definida
-    const cleanEmpresaId = empresaId?.trim() || 'empresa-default'
-    const fallbackCount =
-      capacidadObjetivo && capacidadObjetivo > 0 ? Math.floor(capacidadObjetivo) : 15
-    const fallbackBicis: Tables<'bicicletas'>[] = []
-    for (let i = 1; i <= fallbackCount; i++) {
-      fallbackBicis.push(buildFallbackBicicleta(cleanEmpresaId, i))
-    }
+    console.warn('Excepción general en getBicicletasParaClase:', err)
     return {
-      data: mapBicicletasConOcupacion(fallbackBicis, []),
+      data: [],
       error: null,
     }
   }
