@@ -22,7 +22,7 @@ DO $$ BEGIN
         CREATE TYPE public.estado_clase AS ENUM ('programada', 'en_curso', 'completada', 'cancelada');
     END IF;
     IF NOT EXISTS (SELECT 1 FROM pg_type WHERE typname = 'estado_tiquetera') THEN
-        CREATE TYPE public.estado_tiquetera AS ENUM ('activa', 'agotada', 'vencida', 'cancelada');
+        CREATE TYPE public.estado_tiquetera AS ENUM ('activa', 'agotada', 'vencida', 'cancelada', 'congelada');
     END IF;
     IF NOT EXISTS (SELECT 1 FROM pg_type WHERE typname = 'estado_reserva') THEN
         CREATE TYPE public.estado_reserva AS ENUM ('pendiente', 'confirmada', 'en_curso', 'finalizada', 'cancelada');

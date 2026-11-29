@@ -92,6 +92,9 @@ export type {
 export {
   adminService,
   obtenerMetricasDashboardEjecutivo,
+  obtenerBalanceFinancieroAnual,
+  obtenerTiqueterasSeguimiento,
+  alternarCongelamientoTiquetera,
   actualizarRolUsuario,
   getInstructoresEstudio,
 } from './adminService'
@@ -119,6 +122,9 @@ export type {
   DesgloseEstadosReservas,
   TopClienteItem,
   MetricasDashboardEjecutivo,
+  PuntoBalanceMensual,
+  BalanceFinancieroMensual,
+  TiqueteraSeguimientoItem,
 } from './adminService'
 
 export {

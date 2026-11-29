@@ -19,6 +19,7 @@ import type {
   TablesInsert,
   MetodoPago,
   EstadoPago,
+  EstadoTiquetera,
   TablesUpdate,
   TipoMovimiento,
   AprobarPagoYActivarPlanResponse,
@@ -162,7 +163,37 @@ export interface PagoFiltradoDetallado extends Tables<'pagos'> {
   reserva: Tables<'reservas'> | null
 }
 
-export type PeriodoDashboard = 'hoy' | '7dias' | '30dias' | '3meses' | 'anual'
+export type PeriodoDashboard = 'hoy' | 'semanal' | 'mensual' | '7dias' | '30dias' | '3meses' | 'anual'
+
+export interface PuntoBalanceMensual {
+  mes: string
+  label: string
+  ingresos: number
+  egresos: number
+  utilidadNeta: number
+}
+
+export interface BalanceFinancieroMensual {
+  anio: number
+  totalIngresos: number
+  totalEgresos: number
+  utilidadNeta: number
+  meses: PuntoBalanceMensual[]
+}
+
+export interface TiqueteraSeguimientoItem {
+  id: string
+  clienteId: string
+  clienteNombre: string
+  clienteTelefono: string | null
+  clienteEmail: string | null
+  planNombre: string
+  creditosDisponibles: number
+  creditosTotales: number
+  fechaVencimiento: string
+  estado: EstadoTiquetera
+  diasRestantes: number
+}
 
 export interface KpisDashboardEjecutivo {
   ingresosTotal: number
@@ -668,11 +699,13 @@ export interface CierreCajaResumen {
 /**
  * Obtiene las métricas integrales y estructuradas para el Dashboard Administrativo Ejecutivo.
  * @param empresaId ID de la empresa/estudio a consultar
- * @param periodo Ventana de tiempo: 'hoy' | '7dias' | '30dias' | '3meses'
+ * @param periodo Ventana de tiempo: 'hoy' | 'semanal' | 'mensual' | '7dias' | '30dias' | '3meses' | 'anual'
+ * @param fechaReferencia Fecha de referencia opcional en formato YYYY-MM-DD
  */
 export async function obtenerMetricasDashboardEjecutivo(
   empresaId: string,
-  periodo: PeriodoDashboard = '30dias'
+  periodo: PeriodoDashboard = 'semanal',
+  fechaReferencia?: string
 ): Promise<MetricasDashboardEjecutivo> {
   const defaultRespuesta: MetricasDashboardEjecutivo = {
     kpis: {
@@ -711,11 +744,24 @@ export async function obtenerMetricasDashboardEjecutivo(
     }
 
     const ahora = new Date()
-    const hoy = new Date(ahora.getFullYear(), ahora.getMonth(), ahora.getDate())
-    const hoyStr = formatLocalDate(hoy)
+    let refDate = new Date(ahora.getFullYear(), ahora.getMonth(), ahora.getDate())
+    if (fechaReferencia && /^\d{4}-\d{2}-\d{2}$/.test(fechaReferencia.trim())) {
+      const [y, m, d] = fechaReferencia.trim().split('-').map(Number)
+      const parsed = new Date(y, m - 1, d)
+      if (
+        !Number.isNaN(parsed.getTime()) &&
+        parsed.getFullYear() === y &&
+        parsed.getMonth() === m - 1 &&
+        parsed.getDate() === d
+      ) {
+        refDate = parsed
+      }
+    }
+
+    const refDateStr = formatLocalDate(refDate)
 
     let fechaInicioStr: string
-    let fechaFinStr = hoyStr
+    let fechaFinStr = refDateStr
     let inicioIso: string
     let finIso = toLocalBoundaryIso(fechaFinStr, true)
 
@@ -725,19 +771,21 @@ export async function obtenerMetricasDashboardEjecutivo(
     const buckets: PuntoGraficaIngresosReservas[] = []
 
     if (periodo === 'hoy') {
-      fechaInicioStr = hoyStr
-      inicioIso = toLocalBoundaryIso(hoyStr, false)
+      fechaInicioStr = refDateStr
+      fechaFinStr = refDateStr
+      inicioIso = toLocalBoundaryIso(fechaInicioStr, false)
+      finIso = toLocalBoundaryIso(fechaFinStr, true)
 
-      const ayer = new Date(ahora.getFullYear(), ahora.getMonth(), ahora.getDate() - 1)
+      const ayer = new Date(refDate.getFullYear(), refDate.getMonth(), refDate.getDate() - 1)
       const ayerStr = formatLocalDate(ayer)
       anteriorInicioIso = toLocalBoundaryIso(ayerStr, false)
       anteriorFinIso = toLocalBoundaryIso(ayerStr, true)
 
-      // Franjas de hoy de 06:00 a 22:00
+      // Franjas del día de 06:00 a 22:00
       for (let h = 6; h <= 22; h++) {
         const horaStr = `${String(h).padStart(2, '0')}:00`
         buckets.push({
-          fecha: `${hoyStr} ${horaStr}`,
+          fecha: `${refDateStr} ${horaStr}`,
           label: horaStr,
           ingresos: 0,
           ingresosEfectivo: 0,
@@ -746,24 +794,28 @@ export async function obtenerMetricasDashboardEjecutivo(
           reservas: 0,
         })
       }
-    } else if (periodo === '7dias') {
-      const hace6Dias = new Date(ahora.getFullYear(), ahora.getMonth(), ahora.getDate() - 6)
-      fechaInicioStr = formatLocalDate(hace6Dias)
+    } else if (periodo === 'semanal' || periodo === '7dias') {
+      const dayOfWeek = refDate.getDay()
+      const diffToMonday = dayOfWeek === 0 ? -6 : 1 - dayOfWeek
+      const lunes = new Date(refDate.getFullYear(), refDate.getMonth(), refDate.getDate() + diffToMonday)
+      const domingo = new Date(lunes.getFullYear(), lunes.getMonth(), lunes.getDate() + 6)
+
+      fechaInicioStr = formatLocalDate(lunes)
+      fechaFinStr = formatLocalDate(domingo)
       inicioIso = toLocalBoundaryIso(fechaInicioStr, false)
+      finIso = toLocalBoundaryIso(fechaFinStr, true)
 
-      const hace13Dias = new Date(ahora.getFullYear(), ahora.getMonth(), ahora.getDate() - 13)
-      const hace7Dias = new Date(ahora.getFullYear(), ahora.getMonth(), ahora.getDate() - 7)
-      anteriorInicioIso = toLocalBoundaryIso(formatLocalDate(hace13Dias), false)
-      anteriorFinIso = toLocalBoundaryIso(formatLocalDate(hace7Dias), true)
+      const lunesAnterior = new Date(lunes.getFullYear(), lunes.getMonth(), lunes.getDate() - 7)
+      const domingoAnterior = new Date(lunes.getFullYear(), lunes.getMonth(), lunes.getDate() - 1)
+      anteriorInicioIso = toLocalBoundaryIso(formatLocalDate(lunesAnterior), false)
+      anteriorFinIso = toLocalBoundaryIso(formatLocalDate(domingoAnterior), true)
 
-      for (let i = 6; i >= 0; i--) {
-        const d = new Date(ahora.getFullYear(), ahora.getMonth(), ahora.getDate() - i)
-        const fStr = formatLocalDate(d)
-        const rawLabel = d.toLocaleDateString('es-CO', { weekday: 'short', day: 'numeric' })
-        const label = rawLabel.charAt(0).toUpperCase() + rawLabel.slice(1)
+      const diasLabels = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom']
+      for (let i = 0; i < 7; i++) {
+        const d = new Date(lunes.getFullYear(), lunes.getMonth(), lunes.getDate() + i)
         buckets.push({
-          fecha: fStr,
-          label,
+          fecha: formatLocalDate(d),
+          label: diasLabels[i],
           ingresos: 0,
           ingresosEfectivo: 0,
           ingresosTransferencia: 0,
@@ -772,18 +824,18 @@ export async function obtenerMetricasDashboardEjecutivo(
         })
       }
     } else if (periodo === '3meses') {
-      const hace89Dias = new Date(ahora.getFullYear(), ahora.getMonth(), ahora.getDate() - 89)
+      const hace89Dias = new Date(refDate.getFullYear(), refDate.getMonth(), refDate.getDate() - 89)
       fechaInicioStr = formatLocalDate(hace89Dias)
       inicioIso = toLocalBoundaryIso(fechaInicioStr, false)
 
-      const hace179Dias = new Date(ahora.getFullYear(), ahora.getMonth(), ahora.getDate() - 179)
-      const hace90Dias = new Date(ahora.getFullYear(), ahora.getMonth(), ahora.getDate() - 90)
+      const hace179Dias = new Date(refDate.getFullYear(), refDate.getMonth(), refDate.getDate() - 179)
+      const hace90Dias = new Date(refDate.getFullYear(), refDate.getMonth(), refDate.getDate() - 90)
       anteriorInicioIso = toLocalBoundaryIso(formatLocalDate(hace179Dias), false)
       anteriorFinIso = toLocalBoundaryIso(formatLocalDate(hace90Dias), true)
 
       // 13 intervalos semanales de 7 días
       for (let w = 12; w >= 0; w--) {
-        const inicioSemana = new Date(ahora.getFullYear(), ahora.getMonth(), ahora.getDate() - (w * 7 + 6))
+        const inicioSemana = new Date(refDate.getFullYear(), refDate.getMonth(), refDate.getDate() - (w * 7 + 6))
         const fStr = formatLocalDate(inicioSemana)
         const rawLabel = inicioSemana.toLocaleDateString('es-CO', { day: 'numeric', month: 'short' })
         buckets.push({
@@ -796,8 +848,8 @@ export async function obtenerMetricasDashboardEjecutivo(
           reservas: 0,
         })
       }
-    } else if (periodo === 'anual') {
-      const year = ahora.getFullYear()
+    } else if (periodo === 'mensual' || periodo === 'anual') {
+      const year = refDate.getFullYear()
       fechaInicioStr = `${year}-01-01`
       fechaFinStr = `${year}-12-31`
       inicioIso = toLocalBoundaryIso(fechaInicioStr, false)
@@ -819,18 +871,18 @@ export async function obtenerMetricasDashboardEjecutivo(
         })
       }
     } else {
-      // '30dias' (predeterminado)
-      const hace29Dias = new Date(ahora.getFullYear(), ahora.getMonth(), ahora.getDate() - 29)
+      // '30dias'
+      const hace29Dias = new Date(refDate.getFullYear(), refDate.getMonth(), refDate.getDate() - 29)
       fechaInicioStr = formatLocalDate(hace29Dias)
       inicioIso = toLocalBoundaryIso(fechaInicioStr, false)
 
-      const hace59Dias = new Date(ahora.getFullYear(), ahora.getMonth(), ahora.getDate() - 59)
-      const hace30Dias = new Date(ahora.getFullYear(), ahora.getMonth(), ahora.getDate() - 30)
+      const hace59Dias = new Date(refDate.getFullYear(), refDate.getMonth(), refDate.getDate() - 59)
+      const hace30Dias = new Date(refDate.getFullYear(), refDate.getMonth(), refDate.getDate() - 30)
       anteriorInicioIso = toLocalBoundaryIso(formatLocalDate(hace59Dias), false)
       anteriorFinIso = toLocalBoundaryIso(formatLocalDate(hace30Dias), true)
 
       for (let i = 29; i >= 0; i--) {
-        const d = new Date(ahora.getFullYear(), ahora.getMonth(), ahora.getDate() - i)
+        const d = new Date(refDate.getFullYear(), refDate.getMonth(), refDate.getDate() - i)
         const fStr = formatLocalDate(d)
         const label = d.toLocaleDateString('es-CO', { day: '2-digit', month: 'short' })
         buckets.push({
@@ -987,7 +1039,7 @@ export async function obtenerMetricasDashboardEjecutivo(
             break
           }
         }
-      } else if (periodo === 'anual') {
+      } else if (periodo === 'mensual' || periodo === 'anual') {
         if (pago.fecha_pago) {
           const mesIdx = pago.fecha_pago.includes('T')
             ? new Date(pago.fecha_pago).getMonth()
@@ -1036,7 +1088,7 @@ export async function obtenerMetricasDashboardEjecutivo(
             break
           }
         }
-      } else if (periodo === 'anual') {
+      } else if (periodo === 'mensual' || periodo === 'anual') {
         const rawDate = res.fecha_reserva || (res.fecha_inicio ? res.fecha_inicio.split('T')[0] : '')
         if (rawDate) {
           const mesIdx = rawDate.includes('T')
@@ -1383,6 +1435,196 @@ export async function getInstructoresEstudio(
 }
 
 /**
+ * Obtiene el balance financiero anual (ingresos vs egresos por mes) desde `movimientos_caja`.
+ */
+export async function obtenerBalanceFinancieroAnual(
+  empresaId: string,
+  anio?: number
+): Promise<BalanceFinancieroMensual> {
+  const anioTarget = anio ?? new Date().getFullYear()
+  const mesesLabels = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic']
+  const mesesBase: PuntoBalanceMensual[] = mesesLabels.map((label, idx) => ({
+    mes: `${anioTarget}-${String(idx + 1).padStart(2, '0')}`,
+    label,
+    ingresos: 0,
+    egresos: 0,
+    utilidadNeta: 0,
+  }))
+
+  try {
+    const targetEmpresaId = (await resolveEmpresaId(empresaId)) || empresaId
+    if (!targetEmpresaId) {
+      return {
+        anio: anioTarget,
+        totalIngresos: 0,
+        totalEgresos: 0,
+        utilidadNeta: 0,
+        meses: mesesBase,
+      }
+    }
+
+    const inicioIso = toLocalBoundaryIso(`${anioTarget}-01-01`, false)
+    const finIso = toLocalBoundaryIso(`${anioTarget}-12-31`, true)
+
+    const { data, error } = await supabase
+      .from('movimientos_caja')
+      .select('id, tipo, monto, fecha')
+      .eq('empresa_id', targetEmpresaId)
+      .gte('fecha', inicioIso)
+      .lte('fecha', finIso)
+
+    if (error) {
+      throw error
+    }
+
+    for (const mov of data || []) {
+      if (!mov.fecha) continue
+      const mesIdx = mov.fecha.includes('T')
+        ? new Date(mov.fecha).getMonth()
+        : Number(mov.fecha.split('-')[1]) - 1
+      if (mesIdx < 0 || mesIdx >= 12) continue
+
+      const monto = Number(mov.monto || 0)
+      if (mov.tipo === 'ingreso') {
+        mesesBase[mesIdx].ingresos += monto
+      } else if (mov.tipo === 'egreso') {
+        mesesBase[mesIdx].egresos += monto
+      }
+    }
+
+    let totalIngresos = 0
+    let totalEgresos = 0
+
+    for (const punto of mesesBase) {
+      punto.ingresos = roundCurrency(punto.ingresos)
+      punto.egresos = roundCurrency(punto.egresos)
+      punto.utilidadNeta = roundCurrency(punto.ingresos - punto.egresos)
+      totalIngresos += punto.ingresos
+      totalEgresos += punto.egresos
+    }
+
+    totalIngresos = roundCurrency(totalIngresos)
+    totalEgresos = roundCurrency(totalEgresos)
+
+    return {
+      anio: anioTarget,
+      totalIngresos,
+      totalEgresos,
+      utilidadNeta: roundCurrency(totalIngresos - totalEgresos),
+      meses: mesesBase,
+    }
+  } catch (err) {
+    console.error('Error en obtenerBalanceFinancieroAnual:', err)
+    return {
+      anio: anioTarget,
+      totalIngresos: 0,
+      totalEgresos: 0,
+      utilidadNeta: 0,
+      meses: mesesBase,
+    }
+  }
+}
+
+/**
+ * Obtiene el listado de tiqueteras de la empresa con datos del cliente, plan y días restantes.
+ */
+export async function obtenerTiqueterasSeguimiento(
+  empresaId: string
+): Promise<ServiceResponse<TiqueteraSeguimientoItem[]>> {
+  try {
+    const targetEmpresaId = (await resolveEmpresaId(empresaId)) || empresaId
+    if (!targetEmpresaId) {
+      return { data: [], error: null }
+    }
+
+    const { data, error } = await supabase
+      .from('tiqueteras')
+      .select(`
+        id,
+        cliente_id,
+        creditos_disponibles,
+        creditos_totales,
+        fecha_vencimiento,
+        estado,
+        perfiles:cliente_id(nombre_completo, telefono, email),
+        planes:plan_id(nombre)
+      `)
+      .eq('empresa_id', targetEmpresaId)
+      .order('fecha_vencimiento', { ascending: true })
+
+    if (error) {
+      return { data: null, error: error.message }
+    }
+
+    const ahora = new Date()
+    const hoyLocal = new Date(ahora.getFullYear(), ahora.getMonth(), ahora.getDate())
+
+    const items: TiqueteraSeguimientoItem[] = (data || []).map((row: any) => {
+      const perfil = Array.isArray(row.perfiles) ? row.perfiles[0] : row.perfiles
+      const plan = Array.isArray(row.planes) ? row.planes[0] : row.planes
+
+      const rawVenc = (row.fecha_vencimiento || '').split('T')[0]
+      const [vy, vm, vd] = rawVenc.split('-').map(Number)
+      let diasRestantes = 0
+      if (vy && vm && vd) {
+        const vencDate = new Date(vy, vm - 1, vd)
+        diasRestantes = Math.ceil((vencDate.getTime() - hoyLocal.getTime()) / 86400000)
+      }
+
+      return {
+        id: row.id,
+        clienteId: row.cliente_id,
+        clienteNombre: perfil?.nombre_completo || 'Cliente',
+        clienteTelefono: perfil?.telefono ?? null,
+        clienteEmail: perfil?.email ?? null,
+        planNombre: plan?.nombre || 'Plan personalizado',
+        creditosDisponibles: Number(row.creditos_disponibles || 0),
+        creditosTotales: Number(row.creditos_totales || 0),
+        fechaVencimiento: rawVenc,
+        estado: row.estado as EstadoTiquetera,
+        diasRestantes,
+      }
+    })
+
+    return { data: items, error: null }
+  } catch (err) {
+    const message = err instanceof Error ? err.message : 'Error al obtener seguimiento de tiqueteras'
+    return { data: null, error: message }
+  }
+}
+
+/**
+ * Alterna el estado de una tiquetera entre 'activa' y 'congelada'.
+ */
+export async function alternarCongelamientoTiquetera(
+  tiqueteraId: string,
+  nuevoEstado: 'activa' | 'congelada',
+  empresaId: string
+): Promise<ServiceResponse<null>> {
+  try {
+    const targetEmpresaId = (await resolveEmpresaId(empresaId)) || empresaId
+    if (!targetEmpresaId) {
+      return { data: null, error: 'Empresa no identificada' }
+    }
+
+    const { error } = await supabase
+      .from('tiqueteras')
+      .update({ estado: nuevoEstado })
+      .eq('id', tiqueteraId)
+      .eq('empresa_id', targetEmpresaId)
+
+    if (error) {
+      return { data: null, error: error.message }
+    }
+
+    return { data: null, error: null }
+  } catch (err) {
+    const message = err instanceof Error ? err.message : 'Error al actualizar el estado de la tiquetera'
+    return { data: null, error: message }
+  }
+}
+
+/**
  * Servicio Backend para el Panel Administrativo (Métricas, Control de Clases, Caja y Clientes)
  */
 export const adminService = {
@@ -1390,6 +1632,21 @@ export const adminService = {
    * Obtiene las métricas consolidadas del Dashboard Administrativo Ejecutivo.
    */
   obtenerMetricasDashboardEjecutivo,
+
+  /**
+   * Obtiene el balance financiero anual (ingresos vs egresos por mes).
+   */
+  obtenerBalanceFinancieroAnual,
+
+  /**
+   * Obtiene el seguimiento de tiqueteras con días restantes.
+   */
+  obtenerTiqueterasSeguimiento,
+
+  /**
+   * Congela o reactiva una tiquetera.
+   */
+  alternarCongelamientoTiquetera,
 
   /**
    * Actualiza el rol de un usuario en el estudio.
