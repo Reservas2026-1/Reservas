@@ -39,7 +39,8 @@ import type { Tables } from '@/types'
 const IndoorBikeMap = lazy(() => import('@/components/cliente/IndoorBikeMap'))
 const PlanesPagosView = lazy(() => import('@/components/cliente/PlanesPagosView'))
 const AdminDashboard = lazy(() => import('@/components/admin/AdminDashboard'))
-const CalendarView = lazy(() => import('@/components/admin/CalendarView'))
+const CalendarView = lazy(() => import('@/components/admin/CalendarView'));
+const AsistenciasView = lazy(() => import('@/components/admin/AsistenciasView'))
 const PlanificacionesView = lazy(() => import('@/components/admin/PlanificacionesView'))
 const PlanesAdminView = lazy(() => import('@/components/admin/PlanesAdminView'))
 const PaymentValidation = lazy(() => import('@/components/admin/PaymentValidation'))
@@ -64,7 +65,7 @@ export type TabMode =
   | 'admin-asignar-planes'
   | 'admin-gamificacion'
   | 'admin-pagos'
-  | 'admin-asistencias'
+  | 'AsistenciasView'
   | 'admin-bicicletas'
   | 'admin-canchas'
   | 'admin-caja'
@@ -213,7 +214,7 @@ function MainApp() {
     if (activeTab === 'admin-planificaciones' && !verticalConfig.enablePlanificaciones) {
       return 'admin-dashboard'
     }
-    if (activeTab === 'admin-asistencias' && !verticalConfig.enableAsistenciasQR) {
+    if (activeTab === 'AsistenciasView' && !verticalConfig.enableAsistenciasQR) {
       return 'admin-dashboard'
     }
     return activeTab
@@ -340,7 +341,7 @@ function MainApp() {
       { id: 'admin-gamificacion', label: 'Gamificación y XP', icon: Trophy },
       { id: 'admin-pagos', label: 'Pagos', icon: CheckSquare },
       ...(verticalConfig.enableAsistenciasQR
-        ? [{ id: 'admin-asistencias', label: verticalConfig.navAsistenciasLabel, icon: QrCode }]
+        ? [{ id: 'AsistenciasView', label: verticalConfig.navAsistenciasLabel, icon: QrCode }]
         : []),
       ...(verticalConfig.showBicycleMap
         ? [{ id: 'admin-bicicletas', label: 'Bicicletas', icon: Bike }]
@@ -594,8 +595,8 @@ function MainApp() {
 
         {resolvedActiveTab === 'admin-pagos' && <PaymentValidation adminId={currentUser?.id} />}
 
-        {resolvedActiveTab === 'admin-asistencias' && verticalConfig.enableAsistenciasQR && (
-          <CalendarView />
+        {resolvedActiveTab === 'AsistenciasView' && verticalConfig.enableAsistenciasQR && (
+          <AsistenciasView />
         )}
 
         {resolvedActiveTab === 'admin-bicicletas' && verticalConfig.showBicycleMap && (

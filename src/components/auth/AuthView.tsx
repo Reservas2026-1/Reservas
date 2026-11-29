@@ -462,11 +462,11 @@ export const AuthView: React.FC<AuthViewProps> = ({
   }
 
   return (
-    <div className="min-h-screen w-full bg-background grid grid-cols-1 lg:grid-cols-12 selection:bg-red-500/20">
+    <div className="fixed inset-0 z-50 overflow-y-auto bg-black/60 backdrop-blur-xs flex items-start sm:items-center justify-center p-4 sm:p-6">
       {/* =========================================================================
           COLUMNA IZQUIERDA: Formulario, Pasos, Navegación y Bienvenida (7 cols en Desktop)
       ========================================================================= */}
-      <div className="col-span-12 lg:col-span-7 flex flex-col justify-between min-h-screen p-5 sm:p-8 lg:p-12 xl:p-16 overflow-y-auto">
+      <div className="w-full max-w-lg my-auto bg-card rounded-2xl shadow-2xl border max-h-[92vh] overflow-y-auto relative">
         <div className="w-full max-w-xl mx-auto space-y-6">
           {/* Cabecera superior con botón Volver y Logo */}
           <div className="flex items-center justify-between gap-4">
@@ -729,7 +729,7 @@ export const AuthView: React.FC<AuthViewProps> = ({
                   FORMULARIO 1: INICIAR SESIÓN
               ================================================================= */}
               {mode === 'signin' && (
-                <form onSubmit={handleSignIn} className="space-y-4">
+                <form onSubmit={handleSignIn} className="space-y-3">
                   <div className="space-y-1.5">
                     <label className="text-xs font-semibold text-foreground flex items-center gap-1.5">
                       <Mail className="w-3.5 h-3.5 text-muted-foreground" />
@@ -741,7 +741,7 @@ export const AuthView: React.FC<AuthViewProps> = ({
                       placeholder="admin@tuempresa.com o tu@correo.com"
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
-                      className="h-11 rounded-xl"
+                      className="h-10 rounded-xl"
                     />
                   </div>
 
@@ -756,7 +756,7 @@ export const AuthView: React.FC<AuthViewProps> = ({
                       placeholder="••••••••"
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
-                      className="h-11 rounded-xl"
+                      className="h-10 rounded-xl"
                     />
                   </div>
 
@@ -784,7 +784,7 @@ export const AuthView: React.FC<AuthViewProps> = ({
                   FORMULARIO 2: REGISTRO SIMPLIFICADO DE ALUMNO (3 Campos)
               ================================================================= */}
               {mode === 'signup' && (
-                <form onSubmit={handleSignUp} className="space-y-4">
+                <form onSubmit={handleSignUp} className="space-y-3">
                   {isSingleTenant && (
                     <div className="p-3 rounded-xl border bg-muted/40 text-xs flex items-center gap-2">
                       <Building2 className="w-4 h-4 text-red-600 shrink-0" />
@@ -808,7 +808,7 @@ export const AuthView: React.FC<AuthViewProps> = ({
                       placeholder="Ej. Sofía Valderrama"
                       value={nombreCompleto}
                       onChange={(e) => setNombreCompleto(e.target.value)}
-                      className="h-11 rounded-xl"
+                      className="h-10 rounded-xl"
                     />
                   </div>
 
@@ -823,7 +823,7 @@ export const AuthView: React.FC<AuthViewProps> = ({
                       placeholder="alumno@correo.com"
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
-                      className="h-11 rounded-xl"
+                      className="h-10 rounded-xl"
                     />
                   </div>
 
@@ -969,7 +969,7 @@ export const AuthView: React.FC<AuthViewProps> = ({
                         placeholder="admin@tuempresa.com"
                         value={adminEmail}
                         onChange={(e) => setAdminEmail(e.target.value)}
-                        className="h-11 rounded-xl"
+                        className="h-10 rounded-xl"
                       />
                     </div>
 

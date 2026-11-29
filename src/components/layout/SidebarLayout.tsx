@@ -95,7 +95,6 @@ export default function SidebarLayout({
   currentUser,
   onSignOut,
   onLogoClick,
-  onNewBooking,
   headerActions,
   footer,
   children,
@@ -209,14 +208,6 @@ export default function SidebarLayout({
     setMobileOpen(false)
   }
 
-  const handleOpenNewBooking = () => {
-    if (onNewBooking) {
-      onNewBooking()
-    } else {
-      setNewBookingModalOpen(true)
-    }
-  }
-
   return (
     <div className="min-h-screen bg-background text-foreground flex overflow-x-hidden">
       {/* Overlay oscuro para móvil */}
@@ -231,9 +222,8 @@ export default function SidebarLayout({
       {/* Sidebar fijo lateral */}
       <aside
         aria-label="Navegación principal"
-        className={`fixed inset-y-0 left-0 z-50 bg-card border-r border-border flex flex-col transition-all duration-200 ease-in-out shadow-sm ${
-          desktopCollapsed ? 'w-64 lg:w-20' : 'w-64 lg:w-64'
-        } ${mobileOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'}`}
+        className={`fixed inset-y-0 left-0 z-50 bg-card border-r border-border flex flex-col transition-all duration-200 ease-in-out shadow-sm ${desktopCollapsed ? 'w-64 lg:w-20' : 'w-64 lg:w-64'
+          } ${mobileOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'}`}
       >
         {/* Cabecera superior del Sidebar con Logo Oficial de Reserly */}
         <div className="h-16 px-3 border-b border-border flex items-center justify-between gap-2 shrink-0">
@@ -247,9 +237,8 @@ export default function SidebarLayout({
                 setMobileOpen(false)
               }
             }}
-            className={`flex items-center gap-2.5 min-w-0 rounded-lg p-1.5 hover:bg-muted/60 transition-colors text-left ${
-              desktopCollapsed ? 'lg:justify-center' : ''
-            }`}
+            className={`flex items-center gap-2.5 min-w-0 rounded-lg p-1.5 hover:bg-muted/60 transition-colors text-left ${desktopCollapsed ? 'lg:justify-center' : ''
+              }`}
             title={desktopCollapsed ? 'Expandir barra lateral' : 'Ir al inicio de Reserly'}
           >
             <img
@@ -307,13 +296,12 @@ export default function SidebarLayout({
           {!desktopCollapsed ? (
             <div className="rounded-xl border border-border/80 bg-white dark:bg-slate-900/90 overflow-hidden shadow-xs hover:border-primary/40 transition-colors">
               {/* Portada del estudio con gradiente suave */}
-              <div className="relative h-14 w-full overflow-hidden bg-slate-900">
+              <div className="relative h-28 w-full overflow-hidden bg-slate-900">
                 <img
                   src={portadaSrc}
                   alt={studioName}
-                  className="w-full h-full object-cover object-center filter brightness-90 contrast-105"
+                  className="w-full h-full object-cover object-top filter brightness-90 contrast-105"
                   onError={(e) => {
-                    // Fallback a imagen por defecto
                     const target = e.target as HTMLImageElement
                     target.src = '/Sppining.png'
                   }}
@@ -421,9 +409,8 @@ export default function SidebarLayout({
           {sections.map((section, idx) => (
             <div key={idx}>
               <p
-                className={`text-[11px] font-bold text-muted-foreground uppercase tracking-wider mb-1.5 px-2.5 ${
-                  desktopCollapsed ? 'lg:hidden' : ''
-                }`}
+                className={`text-[11px] font-bold text-muted-foreground uppercase tracking-wider mb-1.5 px-2.5 ${desktopCollapsed ? 'lg:hidden' : ''
+                  }`}
               >
                 {section.title}
               </p>
@@ -441,13 +428,11 @@ export default function SidebarLayout({
                         onSelectTab(item.id)
                         setMobileOpen(false)
                       }}
-                      className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-semibold transition-all ${
-                        desktopCollapsed ? 'lg:justify-center lg:px-2' : ''
-                      } ${
-                        isActive
+                      className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-semibold transition-all ${desktopCollapsed ? 'lg:justify-center lg:px-2' : ''
+                        } ${isActive
                           ? `${currentPalette.bgClass} text-white shadow-xs font-bold`
                           : 'hover:bg-muted text-muted-foreground hover:text-foreground'
-                      }`}
+                        }`}
                     >
                       {IconComponent && <IconComponent className="w-4 h-4 shrink-0" />}
                       <span className={`truncate ${desktopCollapsed ? 'lg:hidden' : ''}`}>
@@ -516,11 +501,10 @@ export default function SidebarLayout({
                             })
                             setStudioSelectorOpen(false)
                           }}
-                          className={`w-full flex items-center justify-between gap-2 px-2 py-1.5 rounded-lg text-xs transition-colors text-left ${
-                            isSelected
-                              ? 'bg-primary/10 text-primary font-bold'
-                              : 'hover:bg-muted text-foreground'
-                          }`}
+                          className={`w-full flex items-center justify-between gap-2 px-2 py-1.5 rounded-lg text-xs transition-colors text-left ${isSelected
+                            ? 'bg-primary/10 text-primary font-bold'
+                            : 'hover:bg-muted text-foreground'
+                            }`}
                         >
                           <div className="flex items-center gap-2 min-w-0">
                             {estudio.logo_url ? (
@@ -550,9 +534,8 @@ export default function SidebarLayout({
 
       {/* Área de contenido principal con margen izquierdo dinámico en escritorio (lg:) */}
       <div
-        className={`flex-1 flex flex-col min-w-0 transition-all duration-200 ${
-          desktopCollapsed ? 'lg:pl-20' : 'lg:pl-64'
-        }`}
+        className={`flex-1 flex flex-col min-w-0 transition-all duration-200 ${desktopCollapsed ? 'lg:pl-20' : 'lg:pl-64'
+          }`}
       >
         {/* Topbar Superior Enriquecido */}
         <header className="h-16 border-b border-border bg-card/95 backdrop-blur-md px-3 sm:px-6 flex items-center justify-between gap-2 sm:gap-4 sticky top-0 z-30 shadow-2xs">
@@ -582,20 +565,6 @@ export default function SidebarLayout({
           <div className="flex items-center gap-1.5 sm:gap-3 shrink-0">
             {/* Acciones adicionales heredadas (ej. botón Vista Previa Alumno) */}
             {headerActions}
-
-            {/* Botón rápido destacado + Nueva Reserva */}
-            <Button
-              type="button"
-              size="sm"
-              onClick={handleOpenNewBooking}
-              className="bg-red-600 hover:bg-red-700 text-white font-bold h-9 px-3 gap-1.5 shadow-sm text-xs sm:text-sm shrink-0 rounded-lg transition-transform active:scale-95"
-              title="Crear una nueva reserva rápida"
-            >
-              <Plus className="w-4 h-4 shrink-0 stroke-[3]" />
-              <span className="hidden sm:inline">Nueva Reserva</span>
-              <span className="sm:hidden">Reserva</span>
-            </Button>
-
             {/* Selector de tema Claro / Oscuro */}
             <Button
               type="button"

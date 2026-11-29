@@ -1,0 +1,549 @@
+import React, { useState, useEffect, useCallback, useMemo } from 'react'
+import {
+  QrCode,
+  CheckCircle2,
+  Clock,
+  XCircle,
+  Users,
+  ChevronLeft,
+  ChevronRight,
+  Calendar,
+  Loader2,
+  UserCheck,
+  Search,
+  X,
+} from 'lucide-react'
+import { Card, CardHeader, CardTitle, CardContent, CardDescription } from '@/components/ui/card'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { toast } from '@/components/ui/use-toast'
+import { useBranding, getConfiguracionVertical } from '@/context/BrandingContext'
+import {
+  attendanceService,
+  type ClaseAsistencia,
+  type AlumnoAsistencia,
+} from '@/services/attendanceService'
+
+function toIsoDate(d: Date): string {
+  const y = d.getFullYear()
+  const m = String(d.getMonth() + 1).padStart(2, '0')
+  const day = String(d.getDate()).padStart(2, '0')
+  return `${y}-${m}-${day}`
+}
+
+function formatFechaLarga(isoDate: string): string {
+  const [y, m, d] = isoDate.split('-').map(Number)
+  const local = new Date(y, (m || 1) - 1, d || 1)
+  const formatted = local.toLocaleDateString('es-CO', {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+  })
+  return formatted.charAt(0).toUpperCase() + formatted.slice(1)
+}
+
+export const AsistenciasView: React.FC = () => {
+  const { empresaId, studioName, estudioActivo, currentPalette } = useBranding()
+  const verticalConfig = getConfiguracionVertical(estudioActivo?.tipo_negocio)
+
+  const [fechaSeleccionada, setFechaSeleccionada] = useState<string>(() => toIsoDate(new Date()))
+  const [clases, setClases] = useState<ClaseAsistencia[]>([])
+  const [claseActivaId, setClaseActivaId] = useState<string>('')
+  const [loading, setLoading] = useState<boolean>(true)
+  const [confirmandoId, setConfirmandoId] = useState<string | null>(null)
+  const [filtroEstado, setFiltroEstado] = useState<'todos' | 'asistidos' | 'pendientes'>('todos')
+
+  // Modal de validación QR
+  const [qrModalOpen, setQrModalOpen] = useState<boolean>(false)
+  const [qrInput, setQrInput] = useState<string>('')
+  const [validandoQr, setValidandoQr] = useState<boolean>(false)
+
+  const cargarDatos = useCallback(async () => {
+    if (!empresaId) return
+    setLoading(true)
+    try {
+      const data = await attendanceService.getAttendanceByDate(empresaId, fechaSeleccionada)
+      setClases(data)
+      setClaseActivaId((prev) =>
+        data.some((c) => c.id === prev) ? prev : data[0]?.id || ''
+      )
+    } catch (err) {
+      console.error('Error cargando asistencias:', err)
+    } finally {
+      setLoading(false)
+    }
+  }, [empresaId, fechaSeleccionada])
+
+  useEffect(() => {
+    void cargarDatos()
+  }, [cargarDatos])
+
+  const cambiarDia = (delta: number) => {
+    const [y, m, d] = fechaSeleccionada.split('-').map(Number)
+    const next = new Date(y, (m || 1) - 1, (d || 1) + delta)
+    setFechaSeleccionada(toIsoDate(next))
+  }
+
+  const claseSeleccionada = useMemo(
+    () => clases.find((c) => c.id === claseActivaId) || clases[0] || null,
+    [clases, claseActivaId]
+  )
+
+  const resumenDia = useMemo(() => {
+    let totalInscritos = 0
+    let asistidos = 0
+    for (const c of clases) {
+      totalInscritos += c.alumnos.length
+      asistidos += c.alumnos.filter((a) => a.asistenciaConfirmada).length
+    }
+    const pendientes = Math.max(0, totalInscritos - asistidos)
+    const esFechaPasada = fechaSeleccionada < toIsoDate(new Date())
+    return {
+      totalInscritos,
+      asistidos,
+      pendientes: esFechaPasada ? 0 : pendientes,
+      faltaron: esFechaPasada ? pendientes : 0,
+    }
+  }, [clases, fechaSeleccionada])
+
+  const alumnosFiltrados = useMemo(() => {
+    if (!claseSeleccionada) return []
+    if (filtroEstado === 'asistidos') {
+      return claseSeleccionada.alumnos.filter((a) => a.asistenciaConfirmada)
+    }
+    if (filtroEstado === 'pendientes') {
+      return claseSeleccionada.alumnos.filter((a) => !a.asistenciaConfirmada)
+    }
+    return claseSeleccionada.alumnos
+  }, [claseSeleccionada, filtroEstado])
+
+  const handleConfirmarManual = async (alumno: AlumnoAsistencia) => {
+    setConfirmandoId(alumno.reservaId)
+    const res = await attendanceService.confirmAttendance(alumno.reservaId)
+    setConfirmandoId(null)
+
+    if (!res.success) {
+      toast({
+        variant: 'destructive',
+        title: 'Error al confirmar',
+        description: res.error || 'No se pudo registrar la asistencia.',
+      })
+      return
+    }
+
+    toast({
+      title: 'Asistencia confirmada',
+      description: `${alumno.clienteNombre} registrado como asistente.`,
+    })
+    void cargarDatos()
+  }
+
+  const handleValidarQr = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!empresaId || !qrInput.trim()) return
+    setValidandoQr(true)
+    const res = await attendanceService.confirmAttendanceByQr(empresaId, qrInput)
+    setValidandoQr(false)
+
+    if (!res.success) {
+      toast({
+        variant: 'destructive',
+        title: 'Código inválido',
+        description: res.error || 'No se pudo validar el pase QR.',
+      })
+      return
+    }
+
+    toast({
+      title: 'Check-in QR exitoso',
+      description: `Asistencia validada para ${res.clienteNombre || 'el alumno'}.`,
+    })
+    setQrInput('')
+    setQrModalOpen(false)
+    void cargarDatos()
+  }
+
+  const esFechaPasada = fechaSeleccionada < toIsoDate(new Date())
+
+  return (
+    <div className="space-y-6 w-full animate-in fade-in duration-200">
+      {/* Encabezado y controles de fecha */}
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-4 border-b border-border/80">
+        <div>
+          <div className="flex items-center gap-2.5 flex-wrap">
+            <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-foreground">
+              Control de Asistencias
+            </h1>
+            <Badge variant="secondary" className="text-xs font-semibold bg-primary/10 text-primary">
+              {studioName}
+            </Badge>
+          </div>
+          <p className="text-xs sm:text-sm text-muted-foreground mt-1 flex items-center gap-1.5">
+            <Calendar className="w-3.5 h-3.5 shrink-0" />
+            <span>{formatFechaLarga(fechaSeleccionada)}</span>
+            <span>•</span>
+            <span>Lista de llamado, validación QR y auditoría de inasistencias.</span>
+          </p>
+        </div>
+
+        <div className="flex items-center gap-2 flex-wrap">
+          <div className="flex items-center bg-muted/70 p-1 rounded-xl border border-border/70">
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              className="h-8 w-8 rounded-lg"
+              onClick={() => cambiarDia(-1)}
+              title="Día anterior"
+            >
+              <ChevronLeft className="w-4 h-4" />
+            </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="h-8 px-3 text-xs font-bold"
+              onClick={() => setFechaSeleccionada(toIsoDate(new Date()))}
+            >
+              Hoy
+            </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              className="h-8 w-8 rounded-lg"
+              onClick={() => cambiarDia(1)}
+              title="Día siguiente"
+            >
+              <ChevronRight className="w-4 h-4" />
+            </Button>
+          </div>
+
+          <Input
+            type="date"
+            value={fechaSeleccionada}
+            onChange={(e) => e.target.value && setFechaSeleccionada(e.target.value)}
+            className="h-9 w-40 text-xs font-semibold rounded-xl"
+          />
+
+          <Button
+            type="button"
+            onClick={() => setQrModalOpen(true)}
+            className={`h-9 px-3.5 text-xs font-bold gap-1.5 rounded-xl text-white ${currentPalette.bgClass}`}
+          >
+            <QrCode className="w-4 h-4" />
+            <span>Validar QR</span>
+          </Button>
+        </div>
+      </div>
+
+      {/* Tarjetas Resumen del Día */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <Card className="border-border/80 shadow-xs">
+          <CardHeader className="flex flex-row items-center justify-between pb-2 space-y-0">
+            <CardTitle className="text-xs font-bold uppercase text-muted-foreground">
+              Total Inscritos
+            </CardTitle>
+            <Users className="w-4 h-4 text-blue-500" />
+          </CardHeader>
+          <CardContent>
+            <div className="text-2xl font-black">{resumenDia.totalInscritos}</div>
+            <p className="text-[11px] text-muted-foreground">Cupos reservados del día</p>
+          </CardContent>
+        </Card>
+
+        <Card className="border-border/80 shadow-xs">
+          <CardHeader className="flex flex-row items-center justify-between pb-2 space-y-0">
+            <CardTitle className="text-xs font-bold uppercase text-muted-foreground">
+              Asistidos
+            </CardTitle>
+            <CheckCircle2 className="w-4 h-4 text-emerald-500" />
+          </CardHeader>
+          <CardContent>
+            <div className="text-2xl font-black text-emerald-600 dark:text-emerald-400">
+              {resumenDia.asistidos}
+            </div>
+            <p className="text-[11px] text-muted-foreground">Confirmados por QR o lista</p>
+          </CardContent>
+        </Card>
+
+        <Card className="border-border/80 shadow-xs">
+          <CardHeader className="flex flex-row items-center justify-between pb-2 space-y-0">
+            <CardTitle className="text-xs font-bold uppercase text-muted-foreground">
+              Pendientes
+            </CardTitle>
+            <Clock className="w-4 h-4 text-amber-500" />
+          </CardHeader>
+          <CardContent>
+            <div className="text-2xl font-black text-amber-600 dark:text-amber-400">
+              {resumenDia.pendientes}
+            </div>
+            <p className="text-[11px] text-muted-foreground">Por ingresar a sesión</p>
+          </CardContent>
+        </Card>
+
+        <Card className="border-border/80 shadow-xs">
+          <CardHeader className="flex flex-row items-center justify-between pb-2 space-y-0">
+            <CardTitle className="text-xs font-bold uppercase text-muted-foreground">
+              Faltaron (No-Show)
+            </CardTitle>
+            <XCircle className="w-4 h-4 text-rose-500" />
+          </CardHeader>
+          <CardContent>
+            <div className="text-2xl font-black text-rose-600 dark:text-rose-400">
+              {resumenDia.faltaron}
+            </div>
+            <p className="text-[11px] text-muted-foreground">Inasistencias sin cancelar</p>
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* Selector de Clases del Día + Planilla de Llamado */}
+      {loading ? (
+        <div className="h-60 flex items-center justify-center">
+          <Loader2 className="w-7 h-7 animate-spin text-primary" />
+        </div>
+      ) : clases.length === 0 ? (
+        <Card className="p-10 text-center border-dashed">
+          <p className="text-sm font-bold text-foreground">
+            No hay {verticalConfig.sesionPlural.toLowerCase()} programadas para esta fecha
+          </p>
+          <p className="text-xs text-muted-foreground mt-1">
+            Selecciona otro día en el calendario superior para revisar su lista de asistencia.
+          </p>
+        </Card>
+      ) : (
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+          {/* Lista de sesiones del día (4 cols) */}
+          <div className="lg:col-span-4 space-y-2.5">
+            <p className="text-xs font-bold uppercase tracking-wider text-muted-foreground px-1">
+              Sesiones del día ({clases.length})
+            </p>
+            {clases.map((c) => {
+              const asistieronClase = c.alumnos.filter((a) => a.asistenciaConfirmada).length
+              const isSelected = c.id === claseSeleccionada?.id
+              return (
+                <button
+                  key={c.id}
+                  type="button"
+                  onClick={() => setClaseActivaId(c.id)}
+                  className={`w-full text-left p-3.5 rounded-xl border transition-all cursor-pointer ${isSelected
+                    ? 'border-primary bg-primary/5 shadow-xs'
+                    : 'border-border/80 bg-card hover:bg-muted/50'
+                    }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-mono font-bold text-primary">
+                      {c.horaInicio?.slice(0, 5)} - {c.horaFin?.slice(0, 5)}
+                    </span>
+                    <Badge variant="secondary" className="text-[10px] font-bold">
+                      {asistieronClase} / {c.alumnos.length} asistieron
+                    </Badge>
+                  </div>
+                  <p className="font-extrabold text-sm text-foreground mt-1 truncate">
+                    {c.titulo}
+                  </p>
+                  <p className="text-[11px] text-muted-foreground truncate mt-0.5">
+                    Instructor: {c.instructorNombre}
+                  </p>
+                </button>
+              )
+            })}
+          </div>
+
+          {/* Tabla de Llamado a Lista (8 cols) */}
+          <Card className="lg:col-span-8 border-border/80 shadow-xs">
+            <CardHeader className="p-5 pb-3 border-b flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <CardTitle className="text-base font-extrabold">
+                  {claseSeleccionada?.titulo} ({claseSeleccionada?.horaInicio?.slice(0, 5)})
+                </CardTitle>
+                <CardDescription className="text-xs">
+                  {claseSeleccionada?.alumnos.length || 0} {verticalConfig.clientePlural.toLowerCase()} inscritos en esta sesión
+                </CardDescription>
+              </div>
+
+              <div className="flex items-center bg-muted p-1 rounded-lg gap-1 self-start">
+                {(
+                  [
+                    { id: 'todos', label: 'Todos' },
+                    { id: 'asistidos', label: 'Asistidos' },
+                    { id: 'pendientes', label: esFechaPasada ? 'Faltaron' : 'Pendientes' },
+                  ] as const
+                ).map((tab) => (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => setFiltroEstado(tab.id)}
+                    className={`px-2.5 py-1 text-xs font-semibold rounded-md transition-colors cursor-pointer ${filtroEstado === tab.id
+                      ? `${currentPalette.bgClass} text-white`
+                      : 'text-muted-foreground hover:text-foreground'
+                      }`}
+                  >
+                    {tab.label}
+                  </button>
+                ))}
+              </div>
+            </CardHeader>
+
+            <CardContent className="p-0">
+              {alumnosFiltrados.length === 0 ? (
+                <div className="p-10 text-center text-xs text-muted-foreground">
+                  No hay registros en esta categoría para la sesión seleccionada.
+                </div>
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="w-full text-xs">
+                    <thead>
+                      <tr className="border-b bg-muted/40 text-muted-foreground uppercase text-[10px]">
+                        <th className="py-3 px-4 text-left font-bold">
+                          {verticalConfig.recursoSingular}
+                        </th>
+                        <th className="py-3 px-4 text-left font-bold">Alumno</th>
+                        <th className="py-3 px-4 text-left font-bold hidden sm:table-cell">
+                          Contacto
+                        </th>
+                        <th className="py-3 px-4 text-center font-bold">Estado</th>
+                        <th className="py-3 px-4 text-right font-bold">Acción</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-border/60">
+                      {alumnosFiltrados.map((alumno) => (
+                        <tr key={alumno.reservaId} className="hover:bg-muted/30 transition-colors">
+                          <td className="py-3 px-4 font-mono font-bold">
+                            #{alumno.bicicletaNumero || '-'}
+                          </td>
+                          <td className="py-3 px-4">
+                            <p className="font-bold text-foreground">{alumno.clienteNombre}</p>
+                            {alumno.clienteDocumento && (
+                              <p className="text-[10px] text-muted-foreground font-mono">
+                                CC: {alumno.clienteDocumento}
+                              </p>
+                            )}
+                          </td>
+                          <td className="py-3 px-4 hidden sm:table-cell text-muted-foreground">
+                            {alumno.clienteTelefono || alumno.clienteEmail || '—'}
+                          </td>
+                          <td className="py-3 px-4 text-center">
+                            {alumno.asistenciaConfirmada ? (
+                              <Badge className="bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border-0 text-[10px] font-bold">
+                                Asistió
+                              </Badge>
+                            ) : esFechaPasada ? (
+                              <Badge variant="destructive" className="text-[10px] font-bold">
+                                Faltó
+                              </Badge>
+                            ) : (
+                              <Badge
+                                variant="secondary"
+                                className="bg-amber-500/15 text-amber-700 dark:text-amber-400 border-0 text-[10px] font-bold"
+                              >
+                                Pendiente
+                              </Badge>
+                            )}
+                          </td>
+                          <td className="py-3 px-4 text-right">
+                            {alumno.asistenciaConfirmada ? (
+                              <span className="text-[11px] font-semibold text-emerald-600 dark:text-emerald-400 inline-flex items-center gap-1">
+                                <UserCheck className="w-3.5 h-3.5" /> Validado
+                              </span>
+                            ) : (
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="outline"
+                                disabled={confirmandoId === alumno.reservaId}
+                                onClick={() => void handleConfirmarManual(alumno)}
+                                className="h-7 px-2.5 text-[11px] font-bold gap-1 cursor-pointer"
+                              >
+                                {confirmandoId === alumno.reservaId ? (
+                                  <Loader2 className="w-3 h-3 animate-spin" />
+                                ) : (
+                                  <CheckCircle2 className="w-3 h-3 text-emerald-600" />
+                                )}
+                                <span>Confirmar</span>
+                              </Button>
+                            )}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </CardContent>
+          </Card>
+        </div>
+      )}
+
+      {/* Modal de Validación QR */}
+      {qrModalOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4"
+        >
+          <div className="bg-card border border-border rounded-2xl p-6 max-w-sm w-full shadow-2xl relative space-y-4">
+            <button
+              type="button"
+              onClick={() => setQrModalOpen(false)}
+              className="absolute top-4 right-4 text-muted-foreground hover:text-foreground p-1"
+              aria-label="Cerrar modal"
+            >
+              <X className="w-4 h-4" />
+            </button>
+
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-xl bg-primary/10 text-primary flex items-center justify-center">
+                <QrCode className="w-5 h-5" />
+              </div>
+              <div>
+                <h3 className="font-extrabold text-base">Check-in con Pase QR</h3>
+                <p className="text-xs text-muted-foreground">
+                  Escanea o escribe el código QR de la reserva del alumno
+                </p>
+              </div>
+            </div>
+
+            <form onSubmit={handleValidarQr} className="space-y-3">
+              <div className="relative">
+                <Search className="w-4 h-4 text-muted-foreground absolute left-3 top-2.5" />
+                <Input
+                  autoFocus
+                  placeholder="Ej. RES-84920 o ID de reserva"
+                  value={qrInput}
+                  onChange={(e) => setQrInput(e.target.value)}
+                  className="pl-9 text-xs font-mono"
+                />
+              </div>
+              <div className="flex justify-end gap-2 pt-1">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => setQrModalOpen(false)}
+                  className="text-xs"
+                >
+                  Cancelar
+                </Button>
+                <Button
+                  type="submit"
+                  size="sm"
+                  disabled={validandoQr || !qrInput.trim()}
+                  className={`text-xs font-bold text-white ${currentPalette.bgClass}`}
+                >
+                  {validandoQr ? <Loader2 className="w-3.5 h-3.5 animate-spin mr-1" /> : null}
+                  Validar Asistencia
+                </Button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
+
+export default AsistenciasView

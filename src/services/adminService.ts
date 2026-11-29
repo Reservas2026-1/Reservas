@@ -171,6 +171,8 @@ export interface KpisDashboardEjecutivo {
   clientesActivos: number
   tiqueterasVigentes: number
   planesPorVencer: number
+  clasesProgramadas: number
+  planesActivos: number
 }
 
 export interface PuntoGraficaIngresosReservas {
@@ -672,6 +674,8 @@ export async function obtenerMetricasDashboardEjecutivo(
       clientesActivos: 0,
       tiqueterasVigentes: 0,
       planesPorVencer: 0,
+      clasesProgramadas: 0,
+      planesActivos: 0,
     },
     graficaIngresosReservas: [],
     horasPico: [],
@@ -860,7 +864,7 @@ export async function obtenerMetricasDashboardEjecutivo(
       // 6. Planes configurados del estudio
       supabase
         .from('planes')
-        .select('id, nombre, precio, creditos')
+        .select('id, nombre, precio, creditos, activo')
         .eq('empresa_id', targetEmpresaId),
 
       // 7. Perfiles de clientes del estudio
@@ -1007,6 +1011,10 @@ export async function obtenerMetricasDashboardEjecutivo(
       return creditos <= 2 || vencePronto
     }).length
 
+
+    const clasesProgramadas = clasesPeriodo.length
+    const planesActivos = planes.filter((p) => (p as { activo?: boolean }).activo !== false).length
+
     const kpis: KpisDashboardEjecutivo = {
       ingresosTotal,
       ingresosVariacion,
@@ -1016,8 +1024,9 @@ export async function obtenerMetricasDashboardEjecutivo(
       clientesActivos,
       tiqueterasVigentes,
       planesPorVencer,
+      clasesProgramadas,
+      planesActivos,
     }
-
     // 4. Franjas Horas Pico
     const franjasHorariasBase = [
       '06:00', '07:00', '08:00', '09:00', '10:00', '11:00',
