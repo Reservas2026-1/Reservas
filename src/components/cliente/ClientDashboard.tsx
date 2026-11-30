@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react'
+import React, { useState, useEffect, useCallback, useMemo } from 'react'
 import {
   Home,
   Bike,
@@ -108,6 +108,11 @@ export const ClientDashboard: React.FC<ClientDashboardProps> = ({
   // Modales y UI
   const [showQrModal, setShowQrModal] = useState<boolean>(false)
   const [refreshing, setRefreshing] = useState<boolean>(false)
+  const [avatarError, setAvatarError] = useState<boolean>(false)
+
+  useEffect(() => {
+    setAvatarError(false)
+  }, [currentUser?.avatar_url])
 
   // Soporte Offline
   const [offlinePass, setOfflinePass] = useState<ReservaPaseOffline | null>(null)
@@ -236,25 +241,28 @@ export const ClientDashboard: React.FC<ClientDashboardProps> = ({
   const infoNivel = calcularNivelUsuario(puntosAcumulados)
   const nombreNivel = NOMBRES_NIVELES[Math.min(infoNivel.nivel - 1, NOMBRES_NIVELES.length - 1)] || 'Potencia'
 
-  // Métricas de salud / ejercicio
-  const totalClasesCompletadas = historialAsistencias.length || progresoGami?.dias_cumplidos || 0
-  const caloriasQuemadas = totalClasesCompletadas > 0 ? totalClasesCompletadas * 385 : 385
-  const fcPromedio = 142 // Ritmo cardíaco promedio adaptado
-  const diasCumplidos = progresoGami?.dias_cumplidos || totalClasesCompletadas
-  const diasProgramados = progresoGami?.dias_programados || (tiqueteraActiva?.plan?.creditos ? tiqueteraActiva.plan.creditos : 12)
+  // Métricas de salud / ejercicio basadas en asistencias reales confirmadas
+  const asistenciasConfirmadas = historialAsistencias.length
+  const caloriasQuemadas = asistenciasConfirmadas * 385
+  const fcPromedio = asistenciasConfirmadas > 0 ? 142 : '--'
+  const diasProgramados = tiqueteraActiva?.plan?.creditos ? tiqueteraActiva.plan.creditos : 0
+  const diasCumplidos = tiqueteraActiva ? Math.min(asistenciasConfirmadas, diasProgramados) : 0
   const porcentajePlan = diasProgramados > 0 ? Math.min(100, Math.round((diasCumplidos / diasProgramados) * 100)) : 0
-  const rachaSemanas = Math.max(1, Math.floor(diasCumplidos / 3))
+  const rachaSemanas = asistenciasConfirmadas === 0 ? 0 : Math.max(1, Math.floor(asistenciasConfirmadas / 3))
 
   // Nombre de pila para saludo
   const primerNombre = (currentUser?.nombre_completo || 'Alejandro').trim().split(' ')[0]
 
-  // Avatar e iniciales
-  const avatarIniciales = (currentUser?.nombre_completo || 'Usuario')
-    .split(' ')
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((p) => p[0]?.toUpperCase())
-    .join('')
+  // Avatar e iniciales estrictamente 2 letras (ej. SA para Santiago Arroyave)
+  const avatarIniciales = useMemo(() => {
+    const partes = (currentUser?.nombre_completo || 'Usuario')
+      .trim()
+      .split(/\s+/)
+      .filter(Boolean)
+    if (partes.length === 0) return 'U'
+    if (partes.length === 1) return partes[0].slice(0, 2).toUpperCase()
+    return (partes[0][0] + partes[1][0]).toUpperCase()
+  }, [currentUser?.nombre_completo])
 
   // Soporte para botón físico "Atrás" de Android dentro de ClientDashboard
   useEffect(() => {
@@ -383,19 +391,20 @@ export const ClientDashboard: React.FC<ClientDashboardProps> = ({
                   <div className="flex items-center gap-4">
                     <div className="relative">
                       <div
-                        className={`w-16 h-16 sm:w-18 sm:h-18 rounded-full border-2 border-background overflow-hidden flex items-center justify-center bg-muted ring-3 ${currentPalette.ringClass} shadow-md`}
+                        className="w-18 h-18 sm:w-20 sm:h-20 rounded-full border-2 border-background overflow-hidden flex items-center justify-center shadow-md ring-3 ring-rose-500/40"
                       >
-                        {currentUser?.avatar_url ? (
+                        {currentUser?.avatar_url && !avatarError ? (
                           <img
                             src={currentUser.avatar_url}
-                            alt={currentUser.nombre_completo}
+                            alt=""
+                            onError={() => setAvatarError(true)}
                             className="w-full h-full object-cover"
                           />
                         ) : (
                           <div
-                            className={`w-full h-full flex items-center justify-center ${currentPalette.bgClass} text-white font-black text-xl`}
+                            className="w-full h-full rounded-full bg-gradient-to-br from-rose-600 to-red-700 text-white font-bold text-2xl flex items-center justify-center select-none"
                           >
-                            {avatarIniciales || <User className="w-8 h-8" />}
+                            {avatarIniciales}
                           </div>
                         )}
                       </div>
@@ -472,7 +481,7 @@ export const ClientDashboard: React.FC<ClientDashboardProps> = ({
                   <Heart className="w-4 h-4" />
                 </div>
                 <div className="text-base sm:text-xl font-black text-foreground tracking-tight">
-                  {fcPromedio} <span className="text-xs font-normal">BPM</span>
+                  {fcPromedio} {fcPromedio !== '--' && <span className="text-xs font-normal">BPM</span>}
                 </div>
                 <div className="text-[10px] sm:text-xs text-muted-foreground font-medium uppercase tracking-wider">
                   FC Promedio
@@ -485,7 +494,7 @@ export const ClientDashboard: React.FC<ClientDashboardProps> = ({
                   <Calendar className="w-4 h-4" />
                 </div>
                 <div className="text-base sm:text-xl font-black text-foreground tracking-tight">
-                  {diasCumplidos} / {diasProgramados}
+                  {tiqueteraActiva ? `${diasCumplidos} / ${diasProgramados}` : '0 / 0'}
                 </div>
                 <div className="text-[10px] sm:text-xs text-muted-foreground font-medium uppercase tracking-wider">
                   Clases Prog.
@@ -529,7 +538,7 @@ export const ClientDashboard: React.FC<ClientDashboardProps> = ({
                       Cumplimiento de Plan
                     </span>
                     <h4 className="text-sm font-black text-foreground mt-0.5">
-                      {tiqueteraActiva?.plan?.nombre || 'Plan Personal'}
+                      {tiqueteraActiva?.plan?.nombre || 'Sin plan activo'}
                     </h4>
                     <p className="text-xs text-muted-foreground mt-1">
                       Cumplidos: <span className="font-bold text-foreground">{diasCumplidos}</span> de{' '}
@@ -552,7 +561,9 @@ export const ClientDashboard: React.FC<ClientDashboardProps> = ({
                       <Sparkles className="w-4 h-4 text-amber-500" />
                     </h4>
                     <p className="text-xs text-muted-foreground mt-1">
-                      ¡Mantén el ritmo! Cada asistencia consecutiva suma bonos de XP.
+                      {asistenciasConfirmadas === 0
+                        ? 'Reserva y asiste a tu primera clase para iniciar tu racha.'
+                        : '¡Mantén el ritmo! Cada asistencia consecutiva suma bonos de XP.'}
                     </p>
                   </div>
                 </div>

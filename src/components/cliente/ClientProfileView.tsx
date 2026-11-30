@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import React, { useState, useEffect, useMemo } from 'react'
 import {
   User,
   Camera,
@@ -64,8 +64,13 @@ export const ClientProfileView: React.FC<ClientProfileViewProps> = ({
   // Loading & UI states
   const [savingPerfil, setSavingPerfil] = useState(false)
   const [uploadingAvatar, setUploadingAvatar] = useState(false)
+  const [avatarError, setAvatarError] = useState(false)
   const [qrModalFullscreen, setQrModalFullscreen] = useState(false)
   const [copiedReferral, setCopiedReferral] = useState(false)
+
+  useEffect(() => {
+    setAvatarError(false)
+  }, [avatarUrl])
 
   // Referral code determinístico
   const referralCode = currentUser?.id
@@ -182,12 +187,15 @@ export const ClientProfileView: React.FC<ClientProfileViewProps> = ({
     }
   }
 
-  const iniciales = (currentUser?.nombre_completo || 'Usuario')
-    .split(' ')
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((p) => p[0]?.toUpperCase())
-    .join('')
+  const avatarIniciales = useMemo(() => {
+    const partes = (currentUser?.nombre_completo || 'Usuario')
+      .trim()
+      .split(/\s+/)
+      .filter(Boolean)
+    if (partes.length === 0) return 'U'
+    if (partes.length === 1) return partes[0].slice(0, 2).toUpperCase()
+    return (partes[0][0] + partes[1][0]).toUpperCase()
+  }, [currentUser?.nombre_completo])
 
   return (
     <div className="space-y-6 pb-20">
@@ -207,15 +215,16 @@ export const ClientProfileView: React.FC<ClientProfileViewProps> = ({
               <div
                 className={`w-24 h-24 sm:w-28 sm:h-28 rounded-full border-4 border-background overflow-hidden shadow-xl flex items-center justify-center bg-muted ring-4 ${currentPalette.ringClass}/40`}
               >
-                {avatarUrl ? (
+                {avatarUrl && !avatarError ? (
                   <img
                     src={avatarUrl}
-                    alt={currentUser?.nombre_completo || 'Avatar'}
+                    alt=""
+                    onError={() => setAvatarError(true)}
                     className="w-full h-full object-cover"
                   />
                 ) : (
-                  <div className={`w-full h-full flex items-center justify-center ${currentPalette.bgClass} text-white text-2xl font-black`}>
-                    {iniciales || <User className="w-10 h-10" />}
+                  <div className="w-full h-full rounded-full bg-gradient-to-br from-rose-600 to-red-700 text-white font-bold text-2xl sm:text-3xl flex items-center justify-center select-none">
+                    {avatarIniciales}
                   </div>
                 )}
 
