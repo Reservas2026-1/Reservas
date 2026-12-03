@@ -531,17 +531,29 @@ export const CalendarView: React.FC = () => {
     }
   }, [clasesDia, capacidadDefault])
 
+  const esClaseConfirmada = (c: ClaseAdminDetalle) =>
+    (c.estado === 'programada' || c.estado === 'en_curso') && (c.cuposOcupados || 0) > 0
+
+  const esClaseConCupos = (c: ClaseAdminDetalle) =>
+    (c.cuposDisponibles || 0) > 0 && c.estado !== 'cancelada'
+
+  const contadoresDia = useMemo(
+    () => ({
+      todas: clasesDia.length,
+      confirmadas: clasesDia.filter(esClaseConfirmada).length,
+      conCupos: clasesDia.filter(esClaseConCupos).length,
+    }),
+    [clasesDia]
+  )
+
   // Clases del día filtradas
   const clasesDiaFiltradas = useMemo(() => {
     if (filtroDia === 'todas') return clasesDia
     if (filtroDia === 'confirmadas') {
-      return clasesDia.filter(
-        (c) =>
-          (c.estado === 'programada' || c.estado === 'en_curso') && (c.cuposOcupados || 0) > 0
-      )
+      return clasesDia.filter(esClaseConfirmada)
     }
     if (filtroDia === 'pendientes') {
-      return clasesDia.filter((c) => (c.cuposDisponibles || 0) > 0 && c.estado !== 'cancelada')
+      return clasesDia.filter(esClaseConCupos)
     }
     return clasesDia
   }, [clasesDia, filtroDia])
@@ -1605,7 +1617,7 @@ export const CalendarView: React.FC = () => {
                         : 'bg-muted/50 text-muted-foreground hover:bg-muted'
                     }`}
                   >
-                    Todas ({clasesDia.length})
+                    Todas ({contadoresDia.todas})
                   </button>
                   <button
                     type="button"
@@ -1616,15 +1628,7 @@ export const CalendarView: React.FC = () => {
                         : 'bg-muted/50 text-muted-foreground hover:bg-muted'
                     }`}
                   >
-                    Confirmadas (
-                    {
-                      clasesDia.filter(
-                        (c) =>
-                          (c.estado === 'programada' || c.estado === 'en_curso') &&
-                          (c.cuposOcupados || 0) > 0
-                      ).length
-                    }
-                    )
+                    Confirmadas ({contadoresDia.confirmadas})
                   </button>
                   <button
                     type="button"
@@ -1635,13 +1639,7 @@ export const CalendarView: React.FC = () => {
                         : 'bg-muted/50 text-muted-foreground hover:bg-muted'
                     }`}
                   >
-                    Con Cupos (
-                    {
-                      clasesDia.filter(
-                        (c) => (c.cuposDisponibles || 0) > 0 && c.estado !== 'cancelada'
-                      ).length
-                    }
-                    )
+                    Con Cupos ({contadoresDia.conCupos})
                   </button>
                 </div>
               </CardHeader>
@@ -1655,7 +1653,11 @@ export const CalendarView: React.FC = () => {
                   <div className="p-8 text-center text-xs text-muted-foreground space-y-3">
                     <CalendarIcon className="w-8 h-8 mx-auto opacity-30" />
                     <p>
-                      No hay {verticalConfig.sesionPlural.toLowerCase()} en este estado para la fecha seleccionada.
+                      {filtroDia === 'confirmadas'
+                        ? `No hay ${verticalConfig.sesionPlural.toLowerCase()} con reservas confirmadas para la fecha seleccionada.`
+                        : filtroDia === 'pendientes'
+                        ? `No hay ${verticalConfig.sesionPlural.toLowerCase()} con cupos disponibles para la fecha seleccionada.`
+                        : `No hay ${verticalConfig.sesionPlural.toLowerCase()} programadas para la fecha seleccionada.`}
                     </p>
                     <Button
                       type="button"

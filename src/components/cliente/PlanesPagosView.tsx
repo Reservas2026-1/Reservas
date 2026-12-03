@@ -178,8 +178,10 @@ export const PlanesPagosView: React.FC<PlanesPagosViewProps> = ({
       }
 
       const referenciaFinal =
-        referencia.trim() ||
-        `${metodoSeleccionado.toUpperCase()}-${Math.floor(100000 + Math.random() * 900000)}`
+        metodoSeleccionado === 'efectivo'
+          ? `EF-${Date.now().toString().slice(-6)}`
+          : referencia.trim() ||
+            `${metodoSeleccionado.toUpperCase()}-${Math.floor(100000 + Math.random() * 900000)}`
 
       const pagoRes = await pagosService.registrarPago({
         empresaId,
@@ -417,7 +419,10 @@ export const PlanesPagosView: React.FC<PlanesPagosViewProps> = ({
             <div className="grid grid-cols-3 gap-2">
               <button
                 type="button"
-                onClick={() => setMetodoSeleccionado('nequi')}
+                onClick={() => {
+                  setMetodoSeleccionado('nequi')
+                  setReferencia('')
+                }}
                 className={`p-3 rounded-xl border text-center transition-all flex flex-col items-center gap-1.5 ${
                   metodoSeleccionado === 'nequi' || metodoSeleccionado === 'bancolombia'
                     ? `border-2 ${currentPalette.borderClass} bg-muted/40 font-bold`
@@ -430,7 +435,10 @@ export const PlanesPagosView: React.FC<PlanesPagosViewProps> = ({
 
               <button
                 type="button"
-                onClick={() => setMetodoSeleccionado('wompi')}
+                onClick={() => {
+                  setMetodoSeleccionado('wompi')
+                  setReferencia('')
+                }}
                 className={`p-3 rounded-xl border text-center transition-all flex flex-col items-center gap-1.5 ${
                   metodoSeleccionado === 'wompi'
                     ? `border-2 ${currentPalette.borderClass} bg-muted/40 font-bold`
@@ -443,7 +451,10 @@ export const PlanesPagosView: React.FC<PlanesPagosViewProps> = ({
 
               <button
                 type="button"
-                onClick={() => setMetodoSeleccionado('efectivo')}
+                onClick={() => {
+                  setMetodoSeleccionado('efectivo')
+                  setReferencia('')
+                }}
                 className={`p-3 rounded-xl border text-center transition-all flex flex-col items-center gap-1.5 ${
                   metodoSeleccionado === 'efectivo'
                     ? `border-2 ${currentPalette.borderClass} bg-muted/40 font-bold`
@@ -512,8 +523,8 @@ export const PlanesPagosView: React.FC<PlanesPagosViewProps> = ({
                           <div className="w-10 h-10 rounded-full bg-muted flex items-center justify-center text-muted-foreground">
                             <Upload className="w-5 h-5" />
                           </div>
-                          <div>
-                            <span className="text-xs font-bold text-primary hover:underline">
+                          <div className="w-full min-w-0">
+                            <span className="text-xs font-bold text-primary hover:underline truncate max-w-full block overflow-hidden text-ellipsis">
                               {archivoComprobante
                                 ? `Archivo: ${archivoComprobante.name}`
                                 : 'Haz clic para seleccionar comprobante'}
@@ -526,18 +537,18 @@ export const PlanesPagosView: React.FC<PlanesPagosViewProps> = ({
                       </div>
 
                       {previewComprobante && (
-                        <div className="mt-2 p-2 border rounded-lg flex items-center gap-3 bg-muted/20">
+                        <div className="mt-2 p-2 border rounded-lg flex items-center gap-3 bg-muted/20 min-w-0">
                           <img
                             src={previewComprobante}
                             alt="Previsualización"
-                            className="w-14 h-14 object-cover rounded border"
+                            className="w-14 h-14 object-cover rounded border shrink-0"
                           />
-                          <div className="text-xs">
-                            <span className="font-semibold block text-foreground">
+                          <div className="text-xs min-w-0 flex-1">
+                            <span className="font-semibold block text-foreground truncate max-w-full overflow-hidden text-ellipsis">
                               {archivoComprobante?.name}
                             </span>
                             <span className="text-emerald-600 text-[11px] flex items-center gap-1 font-medium">
-                              <CheckCircle2 className="w-3.5 h-3.5" /> Listo para enviar
+                              <CheckCircle2 className="w-3.5 h-3.5 shrink-0" /> Listo para enviar
                             </span>
                           </div>
                         </div>

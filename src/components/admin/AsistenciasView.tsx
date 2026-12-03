@@ -1,4 +1,5 @@
-import React, { useState, useEffect, useCallback, useMemo } from 'react'
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react'
+import { Html5Qrcode } from 'html5-qrcode'
 import {
   QrCode,
   CheckCircle2,
@@ -12,6 +13,9 @@ import {
   UserCheck,
   Search,
   X,
+  Camera,
+  CameraOff,
+  Keyboard,
 } from 'lucide-react'
 import { Card, CardHeader, CardTitle, CardContent, CardDescription } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
@@ -44,6 +48,32 @@ function formatFechaLarga(isoDate: string): string {
   return formatted.charAt(0).toUpperCase() + formatted.slice(1)
 }
 
+function extraerCodigoQr(rawText: string): string {
+  const clean = rawText.trim()
+  if (!clean) return ''
+
+  if (/^https?:\/\//i.test(clean) || clean.includes('://')) {
+    try {
+      const parsed = new URL(clean)
+      const paramKeys = ['code', 'codigo', 'qr', 'token', 'pass', 'id']
+      for (const key of paramKeys) {
+        const val = parsed.searchParams.get(key)
+        if (val && val.trim()) {
+          return val.trim()
+        }
+      }
+      const segments = parsed.pathname.split('/').filter(Boolean)
+      if (segments.length > 0) {
+        return decodeURIComponent(segments[segments.length - 1]).trim()
+      }
+    } catch {
+      return clean
+    }
+  }
+
+  return clean
+}
+
 export const AsistenciasView: React.FC = () => {
   const { empresaId, studioName, estudioActivo, currentPalette } = useBranding()
   const verticalConfig = getConfiguracionVertical(estudioActivo?.tipo_negocio)
@@ -57,8 +87,12 @@ export const AsistenciasView: React.FC = () => {
 
   // Modal de validación QR
   const [qrModalOpen, setQrModalOpen] = useState<boolean>(false)
+  const [qrModo, setQrModo] = useState<'camara' | 'manual'>('camara')
   const [qrInput, setQrInput] = useState<string>('')
   const [validandoQr, setValidandoQr] = useState<boolean>(false)
+  const [camaraError, setCamaraError] = useState<string | null>(null)
+  const qrScannerRef = useRef<Html5Qrcode | null>(null)
+  const procesandoScanRef = useRef<boolean>(false)
 
   const cargarDatos = useCallback(async () => {
     if (!empresaId) return
@@ -140,29 +174,111 @@ export const AsistenciasView: React.FC = () => {
     void cargarDatos()
   }
 
-  const handleValidarQr = async (e: React.FormEvent) => {
-    e.preventDefault()
-    if (!empresaId || !qrInput.trim()) return
-    setValidandoQr(true)
-    const res = await attendanceService.confirmAttendanceByQr(empresaId, qrInput)
-    setValidandoQr(false)
+  const validarCodigoQr = useCallback(
+    async (rawCode: string) => {
+      const codigo = extraerCodigoQr(rawCode)
+      if (!empresaId || !codigo) return
+      setValidandoQr(true)
+      const res = await attendanceService.confirmAttendanceByQr(empresaId, codigo)
+      setValidandoQr(false)
 
-    if (!res.success) {
+      if (!res.success) {
+        toast({
+          variant: 'destructive',
+          title: 'Código inválido',
+          description: res.error || 'No se pudo validar el pase QR.',
+        })
+        return
+      }
+
       toast({
-        variant: 'destructive',
-        title: 'Código inválido',
-        description: res.error || 'No se pudo validar el pase QR.',
+        title: 'Check-in QR exitoso',
+        description: `Asistencia validada para ${res.clienteNombre || 'el alumno'}.`,
       })
+      setQrInput('')
+      setQrModalOpen(false)
+      void cargarDatos()
+    },
+    [empresaId, cargarDatos]
+  )
+
+  const detenerScanner = useCallback(async () => {
+    const scanner = qrScannerRef.current
+    if (!scanner) return
+    qrScannerRef.current = null
+    try {
+      if (scanner.isScanning) {
+        await scanner.stop()
+      }
+    } catch {
+      // Ignorar si ya estaba detenido
+    }
+    try {
+      scanner.clear()
+    } catch {
+      // Ignorar errores de limpieza del DOM
+    }
+  }, [])
+
+  useEffect(() => {
+    if (!qrModalOpen || qrModo !== 'camara') {
+      void detenerScanner()
       return
     }
 
-    toast({
-      title: 'Check-in QR exitoso',
-      description: `Asistencia validada para ${res.clienteNombre || 'el alumno'}.`,
-    })
-    setQrInput('')
-    setQrModalOpen(false)
-    void cargarDatos()
+    let cancelled = false
+    setCamaraError(null)
+    procesandoScanRef.current = false
+
+    const iniciarScanner = async () => {
+      try {
+        const scanner = new Html5Qrcode('asistencias-qr-reader')
+        qrScannerRef.current = scanner
+
+        await scanner.start(
+          { facingMode: 'environment' },
+          {
+            fps: 15,
+            qrbox: { width: 240, height: 240 },
+          },
+          (decodedText) => {
+            if (cancelled || procesandoScanRef.current) return
+            const codigoLimpio = extraerCodigoQr(decodedText)
+            if (!codigoLimpio) return
+            procesandoScanRef.current = true
+            void detenerScanner().then(() => validarCodigoQr(codigoLimpio))
+          },
+          () => {
+            // Silenciar errores frame a frame cuando no hay QR en foco
+          }
+        )
+      } catch (err) {
+        if (!cancelled) {
+          const msg =
+            err instanceof Error
+              ? err.message
+              : 'No se pudo acceder a la cámara. Usa el ingreso manual.'
+          setCamaraError(msg)
+        }
+      }
+    }
+
+    const timer = window.setTimeout(() => {
+      if (!cancelled) {
+        void iniciarScanner()
+      }
+    }, 100)
+
+    return () => {
+      cancelled = true
+      window.clearTimeout(timer)
+      void detenerScanner()
+    }
+  }, [qrModalOpen, qrModo, detenerScanner, validarCodigoQr])
+
+  const handleValidarQr = async (e: React.FormEvent) => {
+    e.preventDefault()
+    await validarCodigoQr(qrInput)
   }
 
   const esFechaPasada = fechaSeleccionada < toIsoDate(new Date())
@@ -507,38 +623,91 @@ export const AsistenciasView: React.FC = () => {
               </div>
             </div>
 
-            <form onSubmit={handleValidarQr} className="space-y-3">
-              <div className="relative">
-                <Search className="w-4 h-4 text-muted-foreground absolute left-3 top-2.5" />
-                <Input
-                  autoFocus
-                  placeholder="Ej. RES-84920 o ID de reserva"
-                  value={qrInput}
-                  onChange={(e) => setQrInput(e.target.value)}
-                  className="pl-9 text-xs font-mono"
-                />
+            <div className="grid grid-cols-2 gap-1.5 bg-muted p-1 rounded-xl">
+              <button
+                type="button"
+                onClick={() => setQrModo('camara')}
+                className={`flex items-center justify-center gap-1.5 py-1.5 px-2 rounded-lg text-xs font-bold transition-colors ${
+                  qrModo === 'camara'
+                    ? `${currentPalette.bgClass} text-white shadow-xs`
+                    : 'text-muted-foreground hover:text-foreground'
+                }`}
+              >
+                <Camera className="w-3.5 h-3.5" />
+                <span>Cámara Viva</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setQrModo('manual')}
+                className={`flex items-center justify-center gap-1.5 py-1.5 px-2 rounded-lg text-xs font-bold transition-colors ${
+                  qrModo === 'manual'
+                    ? `${currentPalette.bgClass} text-white shadow-xs`
+                    : 'text-muted-foreground hover:text-foreground'
+                }`}
+              >
+                <Keyboard className="w-3.5 h-3.5" />
+                <span>Manual / Pistola</span>
+              </button>
+            </div>
+
+            {qrModo === 'camara' ? (
+              <div className="space-y-3">
+                <div className="rounded-xl overflow-hidden bg-black/95 border border-border min-h-[260px] flex items-center justify-center relative">
+                  <div id="asistencias-qr-reader" className="w-full" />
+                  {camaraError && (
+                    <div className="absolute inset-0 flex flex-col items-center justify-center p-4 text-center bg-background/95 space-y-2">
+                      <CameraOff className="w-8 h-8 text-rose-500" />
+                      <p className="text-xs font-semibold text-rose-500">{camaraError}</p>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        onClick={() => setQrModo('manual')}
+                        className="text-xs"
+                      >
+                        Cambiar a Ingreso Manual
+                      </Button>
+                    </div>
+                  )}
+                </div>
+                <p className="text-[11px] text-center text-muted-foreground">
+                  Apunta el pase QR del alumno dentro del recuadro para validar automáticamente.
+                </p>
               </div>
-              <div className="flex justify-end gap-2 pt-1">
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => setQrModalOpen(false)}
-                  className="text-xs"
-                >
-                  Cancelar
-                </Button>
-                <Button
-                  type="submit"
-                  size="sm"
-                  disabled={validandoQr || !qrInput.trim()}
-                  className={`text-xs font-bold text-white ${currentPalette.bgClass}`}
-                >
-                  {validandoQr ? <Loader2 className="w-3.5 h-3.5 animate-spin mr-1" /> : null}
-                  Validar Asistencia
-                </Button>
-              </div>
-            </form>
+            ) : (
+              <form onSubmit={handleValidarQr} className="space-y-3">
+                <div className="relative">
+                  <Search className="w-4 h-4 text-muted-foreground absolute left-3 top-2.5" />
+                  <Input
+                    autoFocus
+                    placeholder="Ej. RESERLY-5CA5684D o URL del pase"
+                    value={qrInput}
+                    onChange={(e) => setQrInput(e.target.value)}
+                    className="pl-9 text-xs font-mono"
+                  />
+                </div>
+                <div className="flex justify-end gap-2 pt-1">
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => setQrModalOpen(false)}
+                    className="text-xs"
+                  >
+                    Cancelar
+                  </Button>
+                  <Button
+                    type="submit"
+                    size="sm"
+                    disabled={validandoQr || !qrInput.trim()}
+                    className={`text-xs font-bold text-white ${currentPalette.bgClass}`}
+                  >
+                    {validandoQr ? <Loader2 className="w-3.5 h-3.5 animate-spin mr-1" /> : null}
+                    Validar Asistencia
+                  </Button>
+                </div>
+              </form>
+            )}
           </div>
         </div>
       )}

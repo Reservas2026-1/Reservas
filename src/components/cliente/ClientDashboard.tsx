@@ -22,6 +22,8 @@ import {
   RotateCw,
   Medal,
   WifiOff,
+  Copy,
+  Check,
 } from 'lucide-react'
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
@@ -107,6 +109,7 @@ export const ClientDashboard: React.FC<ClientDashboardProps> = ({
 
   // Modales y UI
   const [showQrModal, setShowQrModal] = useState<boolean>(false)
+  const [qrCopiado, setQrCopiado] = useState<boolean>(false)
   const [refreshing, setRefreshing] = useState<boolean>(false)
   const [avatarError, setAvatarError] = useState<boolean>(false)
 
@@ -1196,20 +1199,71 @@ export const ClientDashboard: React.FC<ClientDashboardProps> = ({
               {proximaReserva?.clase_titulo || offlinePass?.claseTitulo || 'Reserva Activa'}
             </p>
 
-            <div className="p-3 bg-white rounded-2xl border-2 border-slate-200 shadow-md mb-4">
-              <QRCode
-                value={
-                  proximaReserva?.codigo_qr ||
-                  offlinePass?.codigoQR ||
-                  currentUser?.codigo_qr ||
-                  currentUser?.id ||
-                  'RESERLY-QR-DEFAULT'
+            {(() => {
+              const qrCodeValue =
+                proximaReserva?.codigo_qr ||
+                offlinePass?.codigoQR ||
+                currentUser?.codigo_qr ||
+                currentUser?.id ||
+                'RESERLY-QR-DEFAULT'
+
+              const handleCopiarCodigoQr = async () => {
+                try {
+                  await navigator.clipboard.writeText(qrCodeValue)
+                  setQrCopiado(true)
+                  toast({
+                    variant: 'success',
+                    title: 'Código copiado',
+                    description: `${qrCodeValue} copiado al portapapeles.`,
+                  })
+                  window.setTimeout(() => setQrCopiado(false), 2000)
+                } catch {
+                  toast({
+                    variant: 'destructive',
+                    title: 'No se pudo copiar',
+                    description: 'Selecciona y copia el código manualmente.',
+                  })
                 }
-                size={200}
-                showValue={false}
-                showActions={false}
-              />
-            </div>
+              }
+
+              return (
+                <>
+                  <div className="p-3 bg-white rounded-2xl border-2 border-slate-200 shadow-md mb-3">
+                    <QRCode
+                      value={qrCodeValue}
+                      size={200}
+                      showValue={false}
+                      showActions={false}
+                    />
+                  </div>
+
+                  <div className="w-full flex items-center justify-between gap-2 bg-slate-100 border border-slate-200 rounded-xl px-3 py-2 mb-4">
+                    <span className="select-all font-mono text-xs font-bold text-slate-800 truncate">
+                      {qrCodeValue}
+                    </span>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      onClick={handleCopiarCodigoQr}
+                      className="h-7 px-2.5 text-[11px] font-bold shrink-0 bg-white border-slate-300 text-slate-800 hover:bg-slate-200 gap-1"
+                    >
+                      {qrCopiado ? (
+                        <>
+                          <Check className="w-3.5 h-3.5 text-emerald-600" />
+                          <span>Copiado</span>
+                        </>
+                      ) : (
+                        <>
+                          <Copy className="w-3.5 h-3.5" />
+                          <span>Copiar</span>
+                        </>
+                      )}
+                    </Button>
+                  </div>
+                </>
+              )
+            })()}
 
             <div className="bg-slate-100 rounded-xl p-3 w-full text-xs text-slate-700 space-y-1 mb-4">
               <div className="flex justify-between">
