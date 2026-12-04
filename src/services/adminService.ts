@@ -2001,13 +2001,68 @@ export const adminService = {
         )
       }
 
-      const { data: clientes, error: clientesError } = await query
+      const { data: perfilesEmpresa, error: clientesError } = await query
 
       if (clientesError) {
         return { data: null, error: clientesError.message }
       }
 
-      if (!clientes || clientes.length === 0) {
+      const perfilesMap = new Map<string, Tables<'perfiles'>>()
+      for (const p of perfilesEmpresa || []) {
+        perfilesMap.set(p.id, p)
+      }
+
+      // 1b. Consultar cliente_id únicos presentes en reservas, tiqueteras y pagos de la empresa
+      const [resReservas, resTiqueterasIds, resPagos] = await Promise.all([
+        supabase.from('reservas').select('cliente_id').eq('empresa_id', empresaId),
+        supabase.from('tiqueteras').select('cliente_id').eq('empresa_id', empresaId),
+        supabase.from('pagos').select('cliente_id').eq('empresa_id', empresaId),
+      ])
+
+      const idsRelacionados = new Set<string>()
+      for (const row of resReservas.data || []) {
+        if (row.cliente_id) idsRelacionados.add(row.cliente_id)
+      }
+      for (const row of resTiqueterasIds.data || []) {
+        if (row.cliente_id) idsRelacionados.add(row.cliente_id)
+      }
+      for (const row of resPagos.data || []) {
+        if (row.cliente_id) idsRelacionados.add(row.cliente_id)
+      }
+
+      const idsFaltantes = Array.from(idsRelacionados).filter((id) => !perfilesMap.has(id))
+
+      if (idsFaltantes.length > 0) {
+        let faltantesQuery = supabase
+          .from('perfiles')
+          .select('*')
+          .in('id', idsFaltantes)
+          .eq('activo', true)
+
+        if (rolFiltro && rolFiltro.trim().length > 0 && rolFiltro !== 'todos') {
+          faltantesQuery = faltantesQuery.eq('rol', rolFiltro as any)
+        }
+
+        if (busqueda && busqueda.trim().length > 0) {
+          const termino = busqueda.trim()
+          faltantesQuery = faltantesQuery.or(
+            `nombre_completo.ilike.%${termino}%,email.ilike.%${termino}%,documento.ilike.%${termino}%`
+          )
+        }
+
+        const { data: perfilesFaltantes } = await faltantesQuery
+        for (const p of perfilesFaltantes || []) {
+          if (!perfilesMap.has(p.id)) {
+            perfilesMap.set(p.id, p)
+          }
+        }
+      }
+
+      const clientes = Array.from(perfilesMap.values()).sort((a, b) =>
+        (a.nombre_completo || '').localeCompare(b.nombre_completo || '')
+      )
+
+      if (clientes.length === 0) {
         return { data: [], error: null }
       }
 

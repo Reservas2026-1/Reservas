@@ -579,7 +579,7 @@ export const ClientsView: React.FC<ClientsViewProps> = ({ adminId = 'usr-admin-0
                 const tieneCreditos = item.totalCreditosDisponibles > 0
                 const tiquetera = item.tiqueteraActiva
                 const rolActual = (item.rol || item.cliente.rol || 'cliente').toLowerCase()
-                const esAdmin = rolActual === 'admin'
+                const esAdmin = rolActual === 'admin' || rolActual === 'superadmin'
                 const esUsuarioActual = item.cliente.id === adminId
                 const bloqueoRol = esAdmin || esUsuarioActual
 
@@ -667,7 +667,7 @@ export const ClientsView: React.FC<ClientsViewProps> = ({ adminId = 'usr-admin-0
                         </label>
                         <select
                           id={`rol-select-${item.cliente.id}`}
-                          value={rolActual === 'instructor' ? 'instructor' : 'cliente'}
+                          value={esAdmin ? 'admin' : rolActual === 'instructor' ? 'instructor' : 'cliente'}
                           disabled={bloqueoRol || cambiandoRolId === item.cliente.id}
                           onChange={(e) =>
                             handleCambiarRol(item.cliente.id, e.target.value as 'cliente' | 'instructor')
@@ -681,7 +681,7 @@ export const ClientsView: React.FC<ClientsViewProps> = ({ adminId = 'usr-admin-0
                         >
                           <option value="cliente">Alumno</option>
                           <option value="instructor">Instructor</option>
-                          {esAdmin && <option value="admin" disabled>Admin</option>}
+                          {esAdmin && <option value="admin">Administrador</option>}
                         </select>
                         {bloqueoRol && (
                           <span className="text-[10px] text-muted-foreground/80 italic hidden md:inline">

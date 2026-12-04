@@ -479,6 +479,75 @@ export const tiquetesService: TiquetesServiceContract = {
  * de créditos mediante `tiquetesService.deducirCreditos(userId, monto)`.
  * Si la RPC falla, revierte automáticamente los créditos deducidos.
  */
+/**
+ * Auto-repara un perfil faltante en public.perfiles antes de confirmar una reserva.
+ * Tolera errores silenciosamente para no bloquear por condiciones de carrera.
+ */
+async function ensurePerfilExiste(
+  clienteId: string,
+  empresaId?: string | null,
+  fallbackNombre?: string,
+  fallbackEmail?: string
+): Promise<void> {
+  try {
+    const cleanId = clienteId?.trim()
+    if (!cleanId) return
+
+    const { data: existing } = await supabase
+      .from('perfiles')
+      .select('id')
+      .eq('id', cleanId)
+      .maybeSingle()
+
+    if (existing?.id) return
+
+    let authEmail: string | undefined
+    let authNombre: string | undefined
+    let authTelefono: string | undefined
+
+    try {
+      const { data: authData } = await supabase.auth.getUser()
+      if (authData?.user && authData.user.id === cleanId) {
+        authEmail = authData.user.email || undefined
+        const meta = authData.user.user_metadata || {}
+        authNombre =
+          (typeof meta.nombre_completo === 'string' && meta.nombre_completo.trim()) ||
+          (typeof meta.full_name === 'string' && meta.full_name.trim()) ||
+          undefined
+        authTelefono = typeof meta.telefono === 'string' ? meta.telefono.trim() : undefined
+      }
+    } catch {
+      // Ignorar si no hay sesión activa o falla getUser
+    }
+
+    const emailFinal =
+      fallbackEmail?.trim() || authEmail || `${cleanId}@reservas.local`
+    const nombreFinal =
+      fallbackNombre?.trim() || authNombre || emailFinal.split('@')[0] || 'Usuario'
+    const codigoQr = `RESERLY-${cleanId.slice(0, 8).toUpperCase()}`
+
+    await supabase.from('perfiles').upsert(
+      {
+        id: cleanId,
+        email: emailFinal,
+        nombre_completo: nombreFinal,
+        telefono: authTelefono || null,
+        empresa_id: empresaId || null,
+        rol: 'cliente',
+        codigo_qr: codigoQr,
+        activo: true,
+      },
+      { onConflict: 'id' }
+    )
+  } catch {
+    // Tolerar errores silenciosamente para no bloquear si ya existe por concurrencia
+  }
+}
+
+/**
+ * Crea múltiples reservas en lote para un usuario y deduce los créditos equivalentes.
+ * Si la RPC falla, revierte automáticamente los créditos deducidos.
+ */
 export async function crearReservasLote(
   userId: string,
   claseIds: string[],
@@ -516,6 +585,9 @@ export async function crearReservasLote(
   let deduccionesAplicadas: DeduccionTiqueteraItem[] = []
 
   try {
+    // 0. Auto-reparar perfil si no existe en public.perfiles
+    await ensurePerfilExiste(userId)
+
     // 1. Deducir créditos del usuario en la tabla de tiqueteras/planes
     const deduccion = await tiquetesService.deducirCreditos(userId, montoCreditos)
 
@@ -940,6 +1012,15 @@ export async function crearReservaAdmin(
       }
     }
 
+    if (targetClienteId) {
+      await ensurePerfilExiste(
+        targetClienteId,
+        cleanEmpresaId,
+        cleanClienteNombre,
+        cleanClienteEmail
+      )
+    }
+
     // 4. Invocar función RPC transaccional anti-colisión
     const { data: rpcData, error: rpcError } = await supabase.rpc('crear_reserva_segura', {
       p_empresa_id: cleanEmpresaId,
@@ -1022,6 +1103,15 @@ export const reservasService = {
         clienteEmail = null,
         tiqueteraId = null,
       } = params
+
+      if (clienteId) {
+        await ensurePerfilExiste(
+          clienteId,
+          empresaId,
+          clienteNombre,
+          clienteEmail || undefined
+        )
+      }
 
       // Invocación a función RPC tipada en Supabase
       const { data, error } = await supabase.rpc('crear_reserva_segura', {

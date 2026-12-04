@@ -693,6 +693,24 @@ export const authService = {
         }
       }
 
+      // Si existe sesión activa o el perfil devuelto no tiene rol 'admin', forzar update de rol y empresa_id
+      if (authData.session || (perfil && perfil.rol !== 'admin')) {
+        const { data: forcedPerfil, error: forceErr } = await supabase
+          .from('perfiles')
+          .update({
+            rol: 'admin' as RolUsuario,
+            empresa_id: nuevaEmpresa.id,
+            updated_at: nowIso,
+          })
+          .eq('id', authData.user.id)
+          .select()
+          .maybeSingle()
+
+        if (!forceErr && forcedPerfil) {
+          perfil = forcedPerfil
+        }
+      }
+
       // Fallback en memoria si RLS bloquea acceso directo desde cliente (ej. confirmación de correo pendiente)
       if (!perfil) {
         perfil = {
@@ -1101,6 +1119,28 @@ export const authService = {
   },
 
   /**
+   * Actualiza la contraseña del usuario autenticado actualmente.
+   */
+  async cambiarContrasena(newPassword: string): Promise<AuthResponse<boolean>> {
+    try {
+      if (!newPassword || newPassword.length < 6) {
+        return { data: null, error: 'La contraseña debe tener al menos 6 caracteres' }
+      }
+
+      const { error } = await supabase.auth.updateUser({ password: newPassword })
+
+      if (error) {
+        return { data: null, error: error.message }
+      }
+
+      return { data: true, error: null }
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Error al actualizar la contraseña'
+      return { data: null, error: message }
+    }
+  },
+
+  /**
    * Suscribe a cambios en el estado de autenticación (login, logout, token refresh).
    */
   onAuthStateChange(callback: (event: AuthChangeEvent, session: Session | null) => void) {
@@ -1118,6 +1158,7 @@ export const subirAvatar = authService.subirAvatar.bind(authService)
 export const registerStudio = authService.registerStudio.bind(authService)
 export const crearEstudioConAdmin = authService.crearEstudioConAdmin.bind(authService)
 export const obtenerPerfilUsuario = authService.getProfileById.bind(authService)
+export const cambiarContrasena = authService.cambiarContrasena.bind(authService)
 
 export default authService
 

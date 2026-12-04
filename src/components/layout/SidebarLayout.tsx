@@ -19,11 +19,20 @@ import {
   MapPin,
   UserPlus,
   ExternalLink,
+  Lock,
+  Eye,
+  EyeOff,
+  CheckCircle2,
+  Loader2,
 } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
 import { QRCode } from '@/components/ui/qr-code'
+import { toast } from '@/components/ui/use-toast'
 import { useBranding } from '@/context/BrandingContext'
+import { authService } from '@/services/authService'
 import { empresasService, type EstudioActivo } from '@/services/empresasService'
 import { supabase } from '@/lib/supabase'
 import type { Tables } from '@/types/database'
@@ -119,6 +128,14 @@ export default function SidebarLayout({
   const [notificationsOpen, setNotificationsOpen] = useState(false)
   const [studioSelectorOpen, setStudioSelectorOpen] = useState(false)
   const [userMenuOpen, setUserMenuOpen] = useState(false)
+  const [passwordModalOpen, setPasswordModalOpen] = useState(false)
+  const [newPassword, setNewPassword] = useState('')
+  const [confirmPassword, setConfirmPassword] = useState('')
+  const [showNewPassword, setShowNewPassword] = useState(false)
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false)
+  const [changingPassword, setChangingPassword] = useState(false)
+  const [passwordError, setPasswordError] = useState<string | null>(null)
+  const [passwordSuccess, setPasswordSuccess] = useState<string | null>(null)
   const [copiedLink, setCopiedLink] = useState(false)
   const [estudiosDisponibles, setEstudiosDisponibles] = useState<EstudioActivo[]>([])
 
@@ -342,6 +359,11 @@ export default function SidebarLayout({
       if (userMenuOpen) {
         setUserMenuOpen(false)
         if (customEvent.detail) customEvent.detail.handled = true
+        return
+      }
+      if (passwordModalOpen) {
+        setPasswordModalOpen(false)
+        if (customEvent.detail) customEvent.detail.handled = true
       }
     }
 
@@ -356,7 +378,72 @@ export default function SidebarLayout({
     notificationsOpen,
     studioSelectorOpen,
     userMenuOpen,
+    passwordModalOpen,
   ])
+
+  const handleCambiarContrasena = async (e: React.FormEvent) => {
+    e.preventDefault()
+    setPasswordError(null)
+    setPasswordSuccess(null)
+
+    if (newPassword.length < 6) {
+      const msg = 'La nueva contraseña debe tener al menos 6 caracteres.'
+      setPasswordError(msg)
+      toast({
+        variant: 'destructive',
+        title: 'Contraseña demasiado corta',
+        description: msg,
+      })
+      return
+    }
+
+    if (newPassword !== confirmPassword) {
+      const msg = 'Las contraseñas no coinciden.'
+      setPasswordError(msg)
+      toast({
+        variant: 'destructive',
+        title: 'Error de confirmación',
+        description: msg,
+      })
+      return
+    }
+
+    setChangingPassword(true)
+    try {
+      const res = await authService.cambiarContrasena(newPassword)
+      if (res.error || !res.data) {
+        const msg = res.error || 'No se pudo actualizar la contraseña.'
+        setPasswordError(msg)
+        toast({
+          variant: 'destructive',
+          title: 'Error al cambiar contraseña',
+          description: msg,
+        })
+        return
+      }
+
+      const okMsg = 'Contraseña actualizada correctamente.'
+      setPasswordSuccess(okMsg)
+      setNewPassword('')
+      setConfirmPassword('')
+      setShowNewPassword(false)
+      setShowConfirmPassword(false)
+      toast({
+        title: '¡Contraseña actualizada!',
+        description: okMsg,
+      })
+    } catch {
+      const msg = 'Ocurrió un error inesperado al actualizar la contraseña.'
+      setPasswordError(msg)
+      toast({
+        variant: 'destructive',
+        title: 'Error inesperado',
+        description: msg,
+      })
+    } finally {
+      setChangingPassword(false)
+    }
+  }
 
   const getItemLabel = (item: SidebarNavSection['items'][number]): string => {
     if (item.id === 'cliente-mapa' || item.label === 'Mapa 15 Bicis') {
@@ -971,6 +1058,24 @@ export default function SidebarLayout({
                             : 'Mi Perfil'}
                         </span>
                       </button>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setPasswordError(null)
+                          setPasswordSuccess(null)
+                          setNewPassword('')
+                          setConfirmPassword('')
+                          setShowNewPassword(false)
+                          setShowConfirmPassword(false)
+                          setUserMenuOpen(false)
+                          setPasswordModalOpen(true)
+                        }}
+                        className="w-full flex items-center gap-2 px-2.5 py-2 rounded-lg text-xs font-medium hover:bg-muted transition-colors text-foreground text-left cursor-pointer"
+                      >
+                        <Lock className="w-3.5 h-3.5 text-primary" />
+                        <span>Seguridad / Cambiar Contraseña</span>
+                      </button>
                     </div>
 
                     {/* Cerrar Sesión Destacado */}
@@ -1198,6 +1303,139 @@ export default function SidebarLayout({
                 Cancelar
               </Button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal: Seguridad / Cambiar Contraseña */}
+      {passwordModalOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="modal-password-title"
+          className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 animate-in fade-in duration-200"
+        >
+          <div className="bg-card border border-border rounded-2xl p-6 max-w-md w-full shadow-2xl relative space-y-4">
+            <button
+              type="button"
+              onClick={() => setPasswordModalOpen(false)}
+              className="absolute top-4 right-4 text-muted-foreground hover:text-foreground rounded-full p-1"
+              aria-label="Cerrar modal"
+            >
+              <X className="w-4 h-4" />
+            </button>
+
+            <div className="space-y-1">
+              <div className="flex items-center gap-2">
+                <div className="w-9 h-9 rounded-full bg-primary/10 text-primary flex items-center justify-center shrink-0">
+                  <Lock className="w-4 h-4" />
+                </div>
+                <div>
+                  <h3 id="modal-password-title" className="font-extrabold text-base text-foreground">
+                    Seguridad / Cambiar Contraseña
+                  </h3>
+                  <p className="text-xs text-muted-foreground">
+                    Ingresa una nueva contraseña de al menos 6 caracteres.
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            <form onSubmit={handleCambiarContrasena} className="space-y-4">
+              <div className="space-y-1.5">
+                <Label htmlFor="sidebar-new-password" className="text-xs font-semibold">
+                  Nueva contraseña
+                </Label>
+                <div className="relative">
+                  <Input
+                    id="sidebar-new-password"
+                    type={showNewPassword ? 'text' : 'password'}
+                    value={newPassword}
+                    onChange={(e) => {
+                      setNewPassword(e.target.value)
+                      if (passwordError) setPasswordError(null)
+                      if (passwordSuccess) setPasswordSuccess(null)
+                    }}
+                    placeholder="Mínimo 6 caracteres"
+                    minLength={6}
+                    required
+                    className="pr-10"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowNewPassword((prev) => !prev)}
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground p-1"
+                    aria-label={showNewPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'}
+                  >
+                    {showNewPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
+                </div>
+              </div>
+
+              <div className="space-y-1.5">
+                <Label htmlFor="sidebar-confirm-password" className="text-xs font-semibold">
+                  Confirmar nueva contraseña
+                </Label>
+                <div className="relative">
+                  <Input
+                    id="sidebar-confirm-password"
+                    type={showConfirmPassword ? 'text' : 'password'}
+                    value={confirmPassword}
+                    onChange={(e) => {
+                      setConfirmPassword(e.target.value)
+                      if (passwordError) setPasswordError(null)
+                      if (passwordSuccess) setPasswordSuccess(null)
+                    }}
+                    placeholder="Repite tu nueva contraseña"
+                    minLength={6}
+                    required
+                    className="pr-10"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowConfirmPassword((prev) => !prev)}
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground p-1"
+                    aria-label={showConfirmPassword ? 'Ocultar confirmación' : 'Mostrar confirmación'}
+                  >
+                    {showConfirmPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
+                </div>
+              </div>
+
+              {passwordError && (
+                <div className="rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs font-medium text-destructive">
+                  {passwordError}
+                </div>
+              )}
+
+              {passwordSuccess && (
+                <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs font-medium text-emerald-700 dark:text-emerald-400 flex items-center gap-2">
+                  <CheckCircle2 className="w-4 h-4 shrink-0" />
+                  <span>{passwordSuccess}</span>
+                </div>
+              )}
+
+              <div className="pt-2 border-t border-border flex items-center justify-end gap-2">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => setPasswordModalOpen(false)}
+                  className="text-xs"
+                >
+                  Cerrar
+                </Button>
+                <Button
+                  type="submit"
+                  size="sm"
+                  disabled={changingPassword}
+                  className={`gap-2 text-xs font-bold ${currentPalette.bgClass} text-white hover:opacity-90`}
+                >
+                  {changingPassword ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Lock className="w-3.5 h-3.5" />}
+                  <span>{changingPassword ? 'Actualizando...' : 'Actualizar Contraseña'}</span>
+                </Button>
+              </div>
+            </form>
           </div>
         </div>
       )}
