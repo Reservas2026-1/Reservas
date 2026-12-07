@@ -177,6 +177,8 @@ export const AuthView: React.FC<AuthViewProps> = ({
 
   // Campos de formulario para Crear Estudio
   const [nombreNegocio, setNombreNegocio] = useState('')
+  const [studioNameError, setStudioNameError] = useState<string | null>(null)
+  const [checkingStudioName, setCheckingStudioName] = useState(false)
   const [selectedRubro, setSelectedRubro] = useState<RubroInfo>(() => mapInitialRubro(initialRubro))
   const [nombreAdmin, setNombreAdmin] = useState('')
   const [telefono, setTelefono] = useState('')
@@ -316,16 +318,34 @@ export const AuthView: React.FC<AuthViewProps> = ({
   }
 
   // Handler: Validación y avance al Paso 2 de Crear Estudio
-  const handleContinueToStep2 = (e: React.FormEvent) => {
+  const handleContinueToStep2 = async (e: React.FormEvent) => {
     e.preventDefault()
     setErrorMessage(null)
+    setStudioNameError(null)
 
     if (!nombreNegocio.trim()) {
+      setStudioNameError('Por favor ingresa el nombre de tu estudio o negocio')
       setErrorMessage('Por favor ingresa el nombre de tu estudio o negocio')
       return
     }
 
-    setStudioStep(2)
+    setCheckingStudioName(true)
+    try {
+      const res = await authService.verificarNombreEstudioDisponible(nombreNegocio.trim())
+      if (!res.data) {
+        setStudioNameError(
+          res.error || 'Ya existe un estudio registrado con ese nombre. Por favor elige otro.'
+        )
+        return
+      }
+      setStudioStep(2)
+    } catch (err) {
+      setStudioNameError(
+        err instanceof Error ? err.message : 'Error al verificar disponibilidad del nombre del estudio.'
+      )
+    } finally {
+      setCheckingStudioName(false)
+    }
   }
 
   // Handler: Lanzar Estudio con Administrador (Paso 2)
@@ -972,10 +992,23 @@ export const AuthView: React.FC<AuthViewProps> = ({
                                 required
                                 placeholder="Ej. Studio Velox"
                                 value={nombreNegocio}
-                                onChange={(e) => setNombreNegocio(e.target.value)}
-                                className="bg-slate-50 border border-slate-200 focus:border-[#C8102E] focus:bg-white focus-visible:ring-0 rounded-xl h-12 text-sm pl-10"
+                                onChange={(e) => {
+                                  setNombreNegocio(e.target.value)
+                                  if (studioNameError) setStudioNameError(null)
+                                }}
+                                className={`bg-slate-50 border ${
+                                  studioNameError
+                                    ? 'border-red-400 focus:border-red-500'
+                                    : 'border-slate-200 focus:border-[#C8102E]'
+                                } focus:bg-white focus-visible:ring-0 rounded-xl h-12 text-sm pl-10`}
                               />
                             </div>
+                            {studioNameError && (
+                              <p className="text-xs text-red-600 font-medium flex items-center gap-1.5 mt-1">
+                                <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                                <span>{studioNameError}</span>
+                              </p>
+                            )}
                           </div>
 
                           {/* Grid de tarjetas: Disciplina Principal */}
@@ -1019,9 +1052,17 @@ export const AuthView: React.FC<AuthViewProps> = ({
                           {/* Botón rojo píldora Siguiente paso */}
                           <button
                             type="submit"
-                            className="w-full rounded-full py-3.5 bg-[#C8102E] hover:bg-[#a80d26] text-white font-semibold text-sm transition-colors shadow-sm cursor-pointer flex items-center justify-center gap-1.5 mt-2"
+                            disabled={checkingStudioName}
+                            className="w-full rounded-full py-3.5 bg-[#C8102E] hover:bg-[#a80d26] text-white font-semibold text-sm transition-colors shadow-sm cursor-pointer flex items-center justify-center gap-1.5 mt-2 disabled:opacity-60 disabled:cursor-not-allowed"
                           >
-                            <span>Siguiente paso →</span>
+                            {checkingStudioName ? (
+                              <>
+                                <Loader2 className="w-4 h-4 animate-spin" />
+                                <span>Verificando disponibilidad...</span>
+                              </>
+                            ) : (
+                              <span>Siguiente paso →</span>
+                            )}
                           </button>
 
                           <div className="pt-2 text-center text-xs text-slate-500">

@@ -246,8 +246,36 @@ export const empresasService = {
     data: ActualizarConfiguracionEstudioParams
   ): Promise<ServiceResponse<Tables<'empresas'>>> {
     try {
+      let cleanNombre: string | undefined
+      if (data.nombre !== undefined && data.nombre.trim()) {
+        cleanNombre = data.nombre.trim().replace(/\s+/g, ' ')
+        const ilikePattern = cleanNombre.split(' ').join('%')
+
+        const { data: existentes, error: checkError } = await supabase
+          .from('empresas')
+          .select('id, nombre')
+          .neq('id', empresaId)
+          .ilike('nombre', ilikePattern)
+
+        if (checkError) {
+          return { data: null, error: checkError.message }
+        }
+
+        const normalizedTarget = cleanNombre.toLowerCase()
+        const hasDuplicate = (existentes || []).some(
+          (item) => item.nombre.trim().replace(/\s+/g, ' ').toLowerCase() === normalizedTarget
+        )
+
+        if (hasDuplicate) {
+          return {
+            data: null,
+            error: 'Ya existe un estudio registrado con ese nombre. Por favor elige otro.',
+          }
+        }
+      }
+
       const updatePayload: TablesUpdate<'empresas'> = {
-        ...(data.nombre !== undefined && { nombre: data.nombre.trim() }),
+        ...(data.nombre !== undefined && { nombre: cleanNombre ?? data.nombre.trim() }),
         ...(data.color_primario !== undefined && { color_primario: data.color_primario.trim() }),
         ...(data.color_secundario !== undefined && { color_secundario: data.color_secundario.trim() }),
         ...(data.capacidad_sala !== undefined && { capacidad_sala: data.capacidad_sala }),
@@ -267,7 +295,11 @@ export const empresasService = {
         .single()
 
       if (error) {
-        return { data: null, error: error.message }
+        const errorMessage =
+          error.code === '23505'
+            ? 'Ya existe un estudio registrado con ese nombre. Por favor elige otro.'
+            : error.message
+        return { data: null, error: errorMessage }
       }
 
       if (data.capacidad_sala !== undefined && data.capacidad_sala > 0) {

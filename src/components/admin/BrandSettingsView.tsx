@@ -27,6 +27,7 @@ import { Input } from '@/components/ui/input'
 import { Badge } from '@/components/ui/badge'
 import { useBranding, PALETTES, getConfiguracionVertical } from '@/context/BrandingContext'
 import { empresasService, type ActualizarConfiguracionEstudioParams } from '@/services/empresasService'
+import { authService } from '@/services/authService'
 
 export const BrandSettingsView: React.FC = () => {
   const {
@@ -199,6 +200,18 @@ export const BrandSettingsView: React.FC = () => {
     setFeedback(null)
 
     try {
+      if (nombre.trim()) {
+        const check = await authService.verificarNombreEstudioDisponible(nombre.trim(), empresaId)
+        if (!check.data) {
+          setFeedback({
+            type: 'error',
+            message: check.error || 'Ya existe un estudio registrado con ese nombre. Por favor elige otro.',
+          })
+          setSavingSettings(false)
+          return
+        }
+      }
+
       const updateData: ActualizarConfiguracionEstudioParams = {
         nombre: nombre.trim(),
         color_primario: colorPrimario,
@@ -211,6 +224,11 @@ export const BrandSettingsView: React.FC = () => {
       }
 
       const res = await empresasService.actualizarConfiguracionEstudio(empresaId, updateData)
+
+      if (res.error) {
+        setFeedback({ type: 'error', message: res.error })
+        return
+      }
 
       if (res.data) {
         // Actualizar BrandingContext inmediatamente

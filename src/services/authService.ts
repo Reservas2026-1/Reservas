@@ -545,6 +545,55 @@ export const authService = {
   },
 
   /**
+   * Verifica si un nombre de estudio está disponible en public.empresas
+   * (insensible a mayúsculas y espacios múltiples).
+   */
+  async verificarNombreEstudioDisponible(
+    nombre: string,
+    excludeEmpresaId?: string
+  ): Promise<AuthResponse<boolean>> {
+    try {
+      const clean = nombre.trim().replace(/\s+/g, ' ')
+      if (!clean) {
+        return { data: false, error: 'El nombre del estudio es obligatorio' }
+      }
+
+      const ilikePattern = clean.split(' ').join('%')
+      let query = supabase
+        .from('empresas')
+        .select('id, nombre')
+        .ilike('nombre', ilikePattern)
+
+      if (excludeEmpresaId) {
+        query = query.neq('id', excludeEmpresaId)
+      }
+
+      const { data, error } = await query
+
+      if (error) {
+        return { data: false, error: error.message }
+      }
+
+      const normalizedTarget = clean.toLowerCase()
+      const hasDuplicate = (data || []).some(
+        (item) => item.nombre.trim().replace(/\s+/g, ' ').toLowerCase() === normalizedTarget
+      )
+
+      if (hasDuplicate) {
+        return {
+          data: false,
+          error: 'Ya existe un estudio registrado con ese nombre. Por favor elige otro.',
+        }
+      }
+
+      return { data: true, error: null }
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Error al verificar el nombre del estudio'
+      return { data: false, error: message }
+    }
+  },
+
+  /**
    * Registro completo de un nuevo estudio / negocio y su administrador inicial.
    * Soporta identidad visual inmediata: color_primario, color_secundario, logo_url, portada_url, slug, tipo_negocio.
    * 1. Inserta la empresa en public.empresas con email, teléfono, slug, tipo_negocio y branding configurado.
@@ -553,7 +602,7 @@ export const authService = {
    */
   async registerStudio(params: RegisterStudioParams): Promise<AuthResponse<RegisterStudioResult>> {
     try {
-      const nombreNegocio = (params.nombreNegocio || params.nombre || '').trim()
+      const nombreNegocio = (params.nombreNegocio || params.nombre || '').trim().replace(/\s+/g, ' ')
       const tipoNegocio = (params.tipo_negocio || params.tipoNegocio)?.trim() || null
       const nombreAdmin = (params.adminNombre || params.nombreAdmin || '').trim()
       const email = params.email?.trim().toLowerCase()
@@ -578,6 +627,14 @@ export const authService = {
       }
       if (!nombreAdmin) {
         return { data: null, error: 'El nombre del administrador es obligatorio' }
+      }
+
+      const checkNombre = await this.verificarNombreEstudioDisponible(nombreNegocio)
+      if (!checkNombre.data) {
+        return {
+          data: null,
+          error: checkNombre.error || 'Ya existe un estudio registrado con ese nombre. Por favor elige otro.',
+        }
       }
 
       // a) Inserta en la tabla empresas el nuevo negocio con su identidad visual
@@ -620,9 +677,14 @@ export const authService = {
       }
 
       if (empresaError || !nuevaEmpresa) {
+        const errorMessage =
+          empresaError?.code === '23505'
+            ? 'Ya existe un estudio registrado con ese nombre. Por favor elige otro.'
+            : empresaError?.message || 'Error al crear la empresa en el sistema'
+
         return {
           data: null,
-          error: empresaError?.message || 'Error al crear la empresa en el sistema',
+          error: errorMessage,
         }
       }
 
@@ -1156,6 +1218,7 @@ export const vincularEstudio = authService.vincularEstudio.bind(authService)
 export const actualizarPerfil = authService.actualizarPerfil.bind(authService)
 export const subirAvatar = authService.subirAvatar.bind(authService)
 export const registerStudio = authService.registerStudio.bind(authService)
+export const verificarNombreEstudioDisponible = authService.verificarNombreEstudioDisponible.bind(authService)
 export const crearEstudioConAdmin = authService.crearEstudioConAdmin.bind(authService)
 export const obtenerPerfilUsuario = authService.getProfileById.bind(authService)
 export const cambiarContrasena = authService.cambiarContrasena.bind(authService)
