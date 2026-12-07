@@ -433,7 +433,7 @@ export const AuthView: React.FC<AuthViewProps> = ({
   }
 
   return (
-    <div className="min-h-screen w-full bg-white grid grid-cols-1 lg:grid-cols-2 overflow-x-hidden">
+    <div className="min-h-screen w-full bg-white grid grid-cols-1 lg:grid-cols-2">
       {/* =========================================================================
           COLUMNA IZQUIERDA: Formulario Centrado, Pasos y Autenticación
       ========================================================================= */}
@@ -1230,7 +1230,7 @@ export const AuthView: React.FC<AuthViewProps> = ({
           COLUMNA DERECHA: Vista Previa en Vivo y Beneficios Clave (Desktop únicamente)
       ========================================================================= */}
       {!isNative && (
-        <div className="hidden lg:flex flex-col justify-center items-center bg-slate-950 text-white p-10 border-l border-slate-800 relative">
+        <div className="hidden lg:flex flex-col justify-center items-center bg-slate-950 text-white p-10 border-l border-slate-800 relative overflow-x-clip">
           {/* Glow de fondo decorativo */}
           <div
             className="absolute -top-24 -right-24 w-80 h-80 rounded-full blur-3xl opacity-20 pointer-events-none transition-colors duration-500"
