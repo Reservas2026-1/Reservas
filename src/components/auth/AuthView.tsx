@@ -437,7 +437,7 @@ export const AuthView: React.FC<AuthViewProps> = ({
       {/* =========================================================================
           COLUMNA IZQUIERDA: Formulario Centrado, Pasos y Autenticación
       ========================================================================= */}
-      <div className="w-full flex flex-col justify-center px-6 sm:px-12 lg:px-16 py-10 relative bg-white">
+      <div className="w-full flex flex-col justify-center px-6 sm:px-12 lg:px-16 py-8 xl:py-10 relative bg-white">
         {/* Botón Volver discreto arriba a la izquierda (solo web) */}
         {!isNative && onClose && (
           <button
@@ -1230,7 +1230,7 @@ export const AuthView: React.FC<AuthViewProps> = ({
           COLUMNA DERECHA: Vista Previa en Vivo y Beneficios Clave (Desktop únicamente)
       ========================================================================= */}
       {!isNative && (
-        <div className="hidden lg:flex flex-col justify-center items-center bg-slate-950 text-white p-10 border-l border-slate-800 relative overflow-x-clip">
+        <div className="hidden lg:flex flex-col justify-center items-center bg-slate-950 text-white px-8 py-6 xl:py-10 border-l border-slate-800 relative overflow-x-clip">
           {/* Glow de fondo decorativo */}
           <div
             className="absolute -top-24 -right-24 w-80 h-80 rounded-full blur-3xl opacity-20 pointer-events-none transition-colors duration-500"
@@ -1239,7 +1239,7 @@ export const AuthView: React.FC<AuthViewProps> = ({
 
           <div className="w-full max-w-md mx-auto flex flex-col justify-between my-auto relative z-10">
             {/* Encabezado del Mockup */}
-            <div className="space-y-2 mb-6">
+            <div className="space-y-1.5 mb-3 xl:mb-5">
               <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/10 border border-white/15 text-[11px] font-semibold text-slate-200">
                 <Sparkles className="w-3.5 h-3.5 text-amber-400" />
                 <span>Vista Previa en Vivo</span>
@@ -1253,19 +1253,19 @@ export const AuthView: React.FC<AuthViewProps> = ({
             </div>
 
             {/* Mockup Realista de Smartphone Moderno */}
-            <div className="relative z-10 w-full max-w-sm mx-auto my-auto py-2">
-              <div className="relative mx-auto w-[310px] sm:w-[325px] rounded-[42px] border-[8px] border-slate-900 bg-slate-950 p-3 shadow-2xl shadow-slate-900/60">
+            <div className="relative z-10 w-full max-w-[300px] xl:max-w-[330px] mx-auto my-auto py-1">
+              <div className="relative mx-auto w-full rounded-[38px] border-[7px] border-slate-900 bg-slate-950 p-2.5 xl:p-3.5 shadow-2xl shadow-slate-900/60">
                 {/* Dynamic Island / Notch */}
                 <div className="absolute top-4.5 left-1/2 -translate-x-1/2 w-24 h-4 bg-slate-900 rounded-full z-30 flex items-center justify-end px-2">
                   <div className="w-2 h-2 rounded-full bg-slate-800" />
                 </div>
 
                 {/* Pantalla Interna del Celular */}
-                <div className="relative h-[540px] rounded-[30px] bg-slate-950 text-white overflow-hidden flex flex-col justify-between select-none border border-slate-800/80">
+                <div className="relative h-[450px] xl:h-[520px] rounded-[28px] bg-slate-950 text-white overflow-hidden flex flex-col justify-between select-none border border-slate-800/80">
                   {/* Sección Superior: Banner de Portada más amplio + Barra de Estado + Logo Superpuesto */}
                   <div className="relative">
                     {/* Banner de Portada Superior */}
-                    <div className="relative h-60 w-full bg-slate-900 overflow-hidden">
+                    <div className="relative h-44 xl:h-56 w-full bg-slate-900 overflow-hidden">
                       <img
                         src={previewPortada}
                         alt="Portada del estudio en móvil"
@@ -1397,7 +1397,7 @@ export const AuthView: React.FC<AuthViewProps> = ({
             </div>
 
             {/* 3 Píldoras de Beneficios Clave */}
-            <div className="relative z-10 space-y-2.5 pt-6 mt-6 border-t border-slate-800">
+            <div className="relative z-10 space-y-1.5 pt-3 mt-3 border-t border-slate-800 text-[11px] xl:text-xs">
               <div className="flex items-start gap-2.5">
                 <div className="p-1 rounded-md bg-amber-500/20 text-amber-400 shrink-0 mt-0.5">
                   <Zap className="w-3.5 h-3.5" />
