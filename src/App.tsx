@@ -19,6 +19,8 @@ import {
   QrCode,
   Eye,
   ArrowLeft,
+  ArrowRight,
+  Plus,
   Trophy,
 } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
@@ -31,7 +33,7 @@ import { LandingReserlyView } from '@/components/saas/LandingReserlyView'
 import { AuthView } from '@/components/auth/AuthView'
 import { ClientDashboard } from '@/components/cliente/ClientDashboard'
 import { authService } from '@/services/authService'
-import { empresasService } from '@/services/empresasService'
+import { empresasService, type EstudioActivo } from '@/services/empresasService'
 import type { Tables } from '@/types'
 
 // Carga diferida (React.lazy) para optimización del bundle
@@ -134,6 +136,7 @@ function AdminSectionBanner({ title, description }: { title: string; description
 
 const isNative = Capacitor.isNativePlatform()
 const ADMIN_TAB_STORAGE_KEY = 'reserly_admin_tab'
+const SELECTED_ESTUDIO_STORAGE_KEY = 'selected_estudio_id'
 
 const CLIENT_TABS: readonly TabMode[] = [
   'cliente-dashboard',
@@ -284,6 +287,8 @@ function MainApp() {
   // Estado de usuario y sesión (por defecto no autenticado para mostrar la Landing Page)
   const [currentUser, setCurrentUser] = useState<Tables<'perfiles'> | null>(null)
   const [isLoggedIn, setIsLoggedIn] = useState(false)
+  const [estudiosDisponiblesModal, setEstudiosDisponiblesModal] = useState<EstudioActivo[]>([])
+  const [creatingNewStudio, setCreatingNewStudio] = useState(false)
   const [activeTab, setActiveTab] = useState<TabMode>(() => {
     try {
       const saved = sessionStorage.getItem(ADMIN_TAB_STORAGE_KEY) as TabMode | null
@@ -339,6 +344,11 @@ function MainApp() {
               profile.empresa_id === estudioUrl.id
 
             if (perteneceAlUsuario) {
+              try {
+                sessionStorage.setItem(SELECTED_ESTUDIO_STORAGE_KEY, estudioUrl.id)
+              } catch {
+                // Ignorar errores de almacenamiento
+              }
               const metaMatch = metaList.find((m) => m.id === estudioUrl.id)
               if (estudioActivo?.id !== estudioUrl.id) {
                 setEstudioActivo({
@@ -358,14 +368,56 @@ function MainApp() {
           // Si el slug pertenece a otro usuario, se ignora y continúa con el estudio propio
         }
 
-        let targetEmpresaId = profile.empresa_id
+        let savedSelectedEstudioId: string | null = null
+        try {
+          savedSelectedEstudioId = sessionStorage.getItem(SELECTED_ESTUDIO_STORAGE_KEY)
+        } catch {
+          savedSelectedEstudioId = null
+        }
+
+        let estudiosPropios: EstudioActivo[] = []
+        if (esAdmin && !savedSelectedEstudioId) {
+          const propiosRes = await empresasService.getEstudiosUsuario(profile.id)
+          const rawList = propiosRes.data || []
+          const filtrados =
+            profile.rol === 'superadmin'
+              ? rawList
+              : rawList.filter((est) => {
+                  const ownerId = (est as { propietario_id?: string | null }).propietario_id
+                  const emailMatches =
+                    Boolean(profile.email) &&
+                    Boolean(est.email) &&
+                    est.email!.trim().toLowerCase() === profile.email.trim().toLowerCase()
+                  return (
+                    ownerId === profile.id ||
+                    emailMatches ||
+                    profile.empresa_id === est.id
+                  )
+                })
+          estudiosPropios = filtrados.map((est) => {
+            const metaMatch = metaList.find((m) => m.id === est.id)
+            return {
+              ...est,
+              tipo_negocio: metaMatch?.tipo_negocio ?? est.tipo_negocio ?? null,
+            }
+          })
+          if (estudiosPropios.length >= 2) {
+            setEstudiosDisponiblesModal(estudiosPropios)
+          }
+        }
+
+        let targetEmpresaId = (esAdmin && savedSelectedEstudioId) ? savedSelectedEstudioId : profile.empresa_id
         if (!targetEmpresaId || targetEmpresaId === 'emp-velo-001') {
           if (esAdmin) {
-            const propiosRes = await empresasService.getEstudiosUsuario(profile.id)
-            if (propiosRes.data && propiosRes.data.length > 0) {
-              targetEmpresaId = propiosRes.data[0].id
+            if (estudiosPropios.length > 0) {
+              targetEmpresaId = estudiosPropios[0].id
             } else {
-              return
+              const propiosRes = await empresasService.getEstudiosUsuario(profile.id)
+              if (propiosRes.data && propiosRes.data.length > 0) {
+                targetEmpresaId = propiosRes.data[0].id
+              } else {
+                return
+              }
             }
           } else {
             return
@@ -759,13 +811,50 @@ function MainApp() {
     void authService.signOut().catch(() => { })
     try {
       sessionStorage.removeItem(ADMIN_TAB_STORAGE_KEY)
+      sessionStorage.removeItem(SELECTED_ESTUDIO_STORAGE_KEY)
     } catch {
       // Ignorar errores de almacenamiento
     }
+    setEstudiosDisponiblesModal([])
+    setCreatingNewStudio(false)
     currentUserIdRef.current = null
     setCurrentUser(null)
     setIsLoggedIn(false)
     setActiveTab(defaultClientTab)
+  }
+
+  const handleSelectStudioFromModal = async (est: EstudioActivo) => {
+    try {
+      sessionStorage.setItem(SELECTED_ESTUDIO_STORAGE_KEY, est.id)
+    } catch {
+      // Ignorar errores de almacenamiento
+    }
+    setEstudioActivo({
+      id: est.id,
+      nombre: est.nombre,
+      slug: est.slug,
+      tipo_negocio: est.tipo_negocio,
+      logo_url: est.logo_url,
+      portada_url: est.portada_url,
+      color_primario: est.color_primario,
+      color_secundario: est.color_secundario,
+      capacidad_sala: est.capacidad_sala,
+      direccion: est.direccion,
+      telefono: est.telefono,
+      email: est.email,
+      activo: est.activo,
+    })
+    if (currentUser && currentUser.empresa_id !== est.id) {
+      try {
+        await authService.actualizarPerfil(currentUser.id, { empresa_id: est.id })
+        setCurrentUser((prev) =>
+          prev && prev.id === currentUser.id ? { ...prev, empresa_id: est.id } : prev
+        )
+      } catch {
+        // Ignorar errores de red al actualizar empresa_id
+      }
+    }
+    setEstudiosDisponiblesModal([])
   }
 
   // Si no está autenticado:
@@ -801,14 +890,41 @@ function MainApp() {
     )
   }
 
+  if (creatingNewStudio) {
+    return (
+      <AuthView
+        initialMode="register-studio"
+        onAuthSuccess={(perfil) => {
+          if (perfil?.empresa_id) {
+            try {
+              sessionStorage.setItem(SELECTED_ESTUDIO_STORAGE_KEY, perfil.empresa_id)
+            } catch {
+              // Ignorar errores de almacenamiento
+            }
+          }
+          setCreatingNewStudio(false)
+          setEstudiosDisponiblesModal([])
+          if (perfil) {
+            currentUserIdRef.current = perfil.id
+            setCurrentUser(perfil)
+          }
+          setActiveTab('admin-dashboard')
+        }}
+        onClose={() => setCreatingNewStudio(false)}
+      />
+    )
+  }
+
   return (
-    <SidebarLayout
-      sections={navigationSections}
-      activeTab={resolvedActiveTab}
-      onSelectTab={(tabId) => setActiveTab(tabId as TabMode)}
-      currentUser={currentUser}
-      onSignOut={handleSignOut}
-      onLogoClick={() => setActiveTab(userIsAdmin ? 'admin-dashboard' : defaultClientTab)}
+    <>
+      <SidebarLayout
+        sections={navigationSections}
+        activeTab={resolvedActiveTab}
+        onSelectTab={(tabId) => setActiveTab(tabId as TabMode)}
+        currentUser={currentUser}
+        onSignOut={handleSignOut}
+        onLogoClick={() => setActiveTab(userIsAdmin ? 'admin-dashboard' : defaultClientTab)}
+        onCreateStudio={() => setCreatingNewStudio(true)}
       headerActions={
         <div className="flex items-center gap-2">
           {userIsAdmin ? (
@@ -981,6 +1097,101 @@ function MainApp() {
         {resolvedActiveTab === 'admin-branding' && userIsAdmin && <BrandSettingsView />}
       </Suspense>
     </SidebarLayout>
+
+    {/* Modal de selección de estudio al iniciar sesión para propietarios con 2+ negocios */}
+    {estudiosDisponiblesModal.length >= 2 && (
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="studio-picker-title"
+        className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/75 backdrop-blur-sm p-4 animate-in fade-in duration-200"
+      >
+        <div className="w-full max-w-2xl rounded-2xl border border-border bg-card text-card-foreground shadow-2xl overflow-hidden animate-in zoom-in-95 duration-200">
+          <div className="px-6 pt-6 pb-4 border-b border-border bg-muted/30">
+            <div className="flex items-center gap-2.5 mb-1.5">
+              <div className="w-9 h-9 rounded-xl bg-primary/10 text-primary flex items-center justify-center shrink-0">
+                <Building2 className="w-5 h-5" />
+              </div>
+              <div>
+                <h2 id="studio-picker-title" className="text-lg sm:text-xl font-extrabold tracking-tight">
+                  Tus Estudios y Negocios
+                </h2>
+              </div>
+            </div>
+            <p className="text-xs sm:text-sm text-muted-foreground">
+              Tienes {estudiosDisponiblesModal.length} estudios registrados con esta cuenta. Elige cuál deseas administrar ahora:
+            </p>
+          </div>
+
+          <div className="p-6 max-h-[60vh] overflow-y-auto grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+            {estudiosDisponiblesModal.map((est) => {
+              const verticalBadge = getVerticalConfig(est.tipo_negocio).label
+              const primaryColor = est.color_primario || '#e11d48'
+              return (
+                <button
+                  key={est.id}
+                  type="button"
+                  onClick={() => void handleSelectStudioFromModal(est)}
+                  className="group flex flex-col justify-between gap-4 p-4 rounded-xl border border-border bg-background hover:border-primary/60 hover:bg-primary/[0.03] hover:shadow-md transition-all text-left"
+                >
+                  <div className="flex items-start gap-3">
+                    {est.logo_url ? (
+                      <img
+                        src={est.logo_url}
+                        alt={est.nombre}
+                        className="w-12 h-12 rounded-xl object-contain bg-white border border-border/70 p-1 shrink-0"
+                      />
+                    ) : (
+                      <div
+                        className="w-12 h-12 rounded-xl flex items-center justify-center text-lg font-extrabold text-white shrink-0 shadow-xs"
+                        style={{ backgroundColor: primaryColor }}
+                      >
+                        {est.nombre.charAt(0).toUpperCase()}
+                      </div>
+                    )}
+                    <div className="min-w-0 flex-1">
+                      <h3 className="font-bold text-sm sm:text-base text-foreground truncate group-hover:text-primary transition-colors">
+                        {est.nombre}
+                      </h3>
+                      <Badge variant="secondary" className="mt-1 text-[10px] font-semibold">
+                        {verticalBadge}
+                      </Badge>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center justify-end pt-2 border-t border-border/60">
+                    <span className="inline-flex items-center gap-1.5 text-xs font-bold text-primary group-hover:translate-x-0.5 transition-transform">
+                      <span>Administrar</span>
+                      <ArrowRight className="w-3.5 h-3.5" />
+                    </span>
+                  </div>
+                </button>
+              )
+            })}
+          </div>
+
+          <div className="px-6 py-4 border-t border-border bg-muted/20 flex flex-col sm:flex-row items-center justify-between gap-3">
+            <p className="text-[11px] text-muted-foreground">
+              Podrás cambiar entre tus estudios en cualquier momento desde la barra superior.
+            </p>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                setEstudiosDisponiblesModal([])
+                setCreatingNewStudio(true)
+              }}
+              className="w-full sm:w-auto gap-1.5 font-semibold"
+            >
+              <Plus className="w-4 h-4" />
+              <span>Crear nuevo estudio</span>
+            </Button>
+          </div>
+        </div>
+      </div>
+    )}
+    </>
   )
 }
 

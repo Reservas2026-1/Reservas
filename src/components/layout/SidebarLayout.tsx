@@ -13,6 +13,7 @@ import {
   Sliders,
   Building2,
   ChevronsUpDown,
+  ChevronDown,
   Check,
   Copy,
   CalendarCheck,
@@ -106,6 +107,7 @@ export type SidebarLayoutProps = {
   onSignOut: () => void
   onLogoClick?: () => void
   onNewBooking?: () => void
+  onCreateStudio?: () => void
   headerActions?: ReactNode
   footer?: ReactNode
   children: ReactNode
@@ -118,6 +120,7 @@ export default function SidebarLayout({
   currentUser,
   onSignOut,
   onLogoClick,
+  onCreateStudio,
   headerActions,
   footer,
   children,
@@ -128,6 +131,7 @@ export default function SidebarLayout({
   const [newBookingModalOpen, setNewBookingModalOpen] = useState(false)
   const [notificationsOpen, setNotificationsOpen] = useState(false)
   const [studioSelectorOpen, setStudioSelectorOpen] = useState(false)
+  const [headerStudioSelectorOpen, setHeaderStudioSelectorOpen] = useState(false)
   const [userMenuOpen, setUserMenuOpen] = useState(false)
   const [passwordModalOpen, setPasswordModalOpen] = useState(false)
   const [newPassword, setNewPassword] = useState('')
@@ -149,6 +153,7 @@ export default function SidebarLayout({
 
   const notifRef = useRef<HTMLDivElement>(null)
   const studioRef = useRef<HTMLDivElement>(null)
+  const headerStudioRef = useRef<HTMLDivElement>(null)
   const userMenuRef = useRef<HTMLDivElement>(null)
 
   const {
@@ -326,7 +331,7 @@ export default function SidebarLayout({
     return () => {
       isMounted = false
     }
-  }, [currentUser?.id])
+  }, [currentUser?.id, currentUser?.empresa_id, estudioActivo?.id])
 
   // Cerrar popovers al hacer click fuera
   useEffect(() => {
@@ -336,6 +341,9 @@ export default function SidebarLayout({
       }
       if (studioRef.current && !studioRef.current.contains(event.target as Node)) {
         setStudioSelectorOpen(false)
+      }
+      if (headerStudioRef.current && !headerStudioRef.current.contains(event.target as Node)) {
+        setHeaderStudioSelectorOpen(false)
       }
       if (userMenuRef.current && !userMenuRef.current.contains(event.target as Node)) {
         setUserMenuOpen(false)
@@ -378,6 +386,11 @@ export default function SidebarLayout({
         if (customEvent.detail) customEvent.detail.handled = true
         return
       }
+      if (headerStudioSelectorOpen) {
+        setHeaderStudioSelectorOpen(false)
+        if (customEvent.detail) customEvent.detail.handled = true
+        return
+      }
       if (userMenuOpen) {
         setUserMenuOpen(false)
         if (customEvent.detail) customEvent.detail.handled = true
@@ -399,9 +412,41 @@ export default function SidebarLayout({
     newBookingModalOpen,
     notificationsOpen,
     studioSelectorOpen,
+    headerStudioSelectorOpen,
     userMenuOpen,
     passwordModalOpen,
   ])
+
+  const handleSelectEstudio = useCallback(
+    (estudio: EstudioActivo) => {
+      setEstudioActivo({
+        id: estudio.id,
+        nombre: estudio.nombre,
+        slug: estudio.slug,
+        tipo_negocio: estudio.tipo_negocio,
+        logo_url: estudio.logo_url,
+        portada_url: estudio.portada_url,
+        color_primario: estudio.color_primario,
+        color_secundario: estudio.color_secundario,
+        capacidad_sala: estudio.capacidad_sala,
+        direccion: estudio.direccion,
+        telefono: estudio.telefono,
+        email: estudio.email,
+        activo: estudio.activo,
+      })
+      try {
+        sessionStorage.setItem('selected_estudio_id', estudio.id)
+      } catch {
+        // Ignorar errores de almacenamiento
+      }
+      if (currentUser?.id && currentUser.empresa_id !== estudio.id) {
+        void authService.actualizarPerfil(currentUser.id, { empresa_id: estudio.id }).catch(() => {})
+      }
+      setStudioSelectorOpen(false)
+      setHeaderStudioSelectorOpen(false)
+    },
+    [currentUser?.id, currentUser?.empresa_id, setEstudioActivo]
+  )
 
   const handleCambiarContrasena = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -785,24 +830,7 @@ export default function SidebarLayout({
                         <button
                           key={estudio.id}
                           type="button"
-                          onClick={() => {
-                            setEstudioActivo({
-                              id: estudio.id,
-                              nombre: estudio.nombre,
-                              slug: estudio.slug,
-                              tipo_negocio: estudio.tipo_negocio,
-                              logo_url: estudio.logo_url,
-                              portada_url: estudio.portada_url,
-                              color_primario: estudio.color_primario,
-                              color_secundario: estudio.color_secundario,
-                              capacidad_sala: estudio.capacidad_sala,
-                              direccion: estudio.direccion,
-                              telefono: estudio.telefono,
-                              email: estudio.email,
-                              activo: estudio.activo,
-                            })
-                            setStudioSelectorOpen(false)
-                          }}
+                          onClick={() => handleSelectEstudio(estudio)}
                           className={`w-full flex items-center justify-between gap-2 px-2 py-1.5 rounded-lg text-xs transition-colors text-left ${isSelected
                             ? 'bg-primary/10 text-primary font-bold'
                             : 'hover:bg-muted text-foreground'
@@ -883,6 +911,101 @@ export default function SidebarLayout({
               <span className="hidden sm:inline text-muted-foreground/40">/</span>
               <span className="font-bold text-foreground truncate">{activeItemLabel}</span>
             </div>
+
+            {/* Selector rápido de estudio en barra superior para admins multi-negocio */}
+            {estudiosDisponibles.length > 1 &&
+              (currentUser?.rol === 'admin' || currentUser?.rol === 'superadmin') && (
+                <div className="relative" ref={headerStudioRef}>
+                  <button
+                    type="button"
+                    onClick={() => setHeaderStudioSelectorOpen((prev) => !prev)}
+                    className="flex items-center gap-2 h-8 px-2.5 rounded-lg border border-border bg-muted/40 hover:bg-muted/80 text-xs font-semibold text-foreground transition-colors max-w-[180px] sm:max-w-[230px]"
+                    title="Cambiar de estudio activo"
+                  >
+                    {logoUrl ? (
+                      <img
+                        src={logoUrl}
+                        alt={studioName}
+                        className="w-4 h-4 rounded object-contain bg-white border border-border/60 shrink-0"
+                      />
+                    ) : (
+                      <span
+                        className="w-4 h-4 rounded flex items-center justify-center text-[10px] font-bold text-white shrink-0"
+                        style={{ backgroundColor: estudioActivo?.color_primario || '#e11d48' }}
+                      >
+                        {studioName.charAt(0).toUpperCase()}
+                      </span>
+                    )}
+                    <span className="truncate">{studioName}</span>
+                    <ChevronDown className="w-3.5 h-3.5 text-muted-foreground shrink-0" />
+                  </button>
+
+                  {headerStudioSelectorOpen && (
+                    <div className="absolute left-0 top-full mt-1.5 w-72 rounded-xl border border-border bg-popover text-popover-foreground shadow-2xl p-1.5 z-50 animate-in fade-in zoom-in-95 duration-150">
+                      <p className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider px-2.5 py-1.5">
+                        Tus Estudios ({estudiosDisponibles.length})
+                      </p>
+                      <div className="space-y-0.5 max-h-64 overflow-y-auto">
+                        {estudiosDisponibles.map((estudio) => {
+                          const isSelected = estudio.id === estudioActivo?.id
+                          const verticalLabel = getVerticalConfig(estudio.tipo_negocio).label
+                          return (
+                            <button
+                              key={estudio.id}
+                              type="button"
+                              onClick={() => handleSelectEstudio(estudio)}
+                              className={`w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg text-xs transition-colors text-left ${
+                                isSelected
+                                  ? 'bg-primary/10 text-primary font-bold'
+                                  : 'hover:bg-muted text-foreground'
+                              }`}
+                            >
+                              <div className="flex items-center gap-2.5 min-w-0">
+                                {estudio.logo_url ? (
+                                  <img
+                                    src={estudio.logo_url}
+                                    alt={estudio.nombre}
+                                    className="w-6 h-6 rounded-md object-contain bg-white border border-border/60 shrink-0"
+                                  />
+                                ) : (
+                                  <span
+                                    className="w-6 h-6 rounded-md flex items-center justify-center text-[11px] font-bold text-white shrink-0"
+                                    style={{ backgroundColor: estudio.color_primario || '#e11d48' }}
+                                  >
+                                    {estudio.nombre.charAt(0).toUpperCase()}
+                                  </span>
+                                )}
+                                <div className="min-w-0">
+                                  <p className="truncate leading-tight">{estudio.nombre}</p>
+                                  <span className="inline-block mt-0.5 text-[10px] font-medium px-1.5 py-0.2 rounded bg-muted text-muted-foreground">
+                                    {verticalLabel}
+                                  </span>
+                                </div>
+                              </div>
+                              {isSelected && <Check className="w-4 h-4 text-primary shrink-0" />}
+                            </button>
+                          )
+                        })}
+                      </div>
+                      {onCreateStudio && (
+                        <div className="mt-1.5 pt-1.5 border-t border-border">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setHeaderStudioSelectorOpen(false)
+                              onCreateStudio()
+                            }}
+                            className="w-full flex items-center gap-2 px-2.5 py-2 rounded-lg text-xs font-semibold text-primary hover:bg-primary/10 transition-colors"
+                          >
+                            <Plus className="w-3.5 h-3.5 shrink-0" />
+                            <span>Crear otro estudio</span>
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              )}
           </div>
 
           {/* A la derecha: Botón Nueva Reserva + Claro/Oscuro + Notificaciones + Perfil de Usuario */}
