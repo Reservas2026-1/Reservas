@@ -172,6 +172,95 @@ function isAdminUser(profile: Tables<'perfiles'> | null): boolean {
   return profile?.rol === 'admin' || profile?.rol === 'superadmin'
 }
 
+function canUseBrowserHistory(): boolean {
+  if (typeof window === 'undefined' || isNative) return false
+  const proto = window.location.protocol
+  return proto !== 'capacitor:' && proto !== 'file:'
+}
+
+function getRouteForTab(tab: TabMode, verticalKey: string): string {
+  const verticalSlug = verticalKey.replace(/_/g, '-')
+  switch (tab) {
+    case 'admin-dashboard':
+      return '/dashboard'
+    case 'admin-reservas':
+    case 'admin-calendario':
+      return '/reservas-y-turnos'
+    case 'admin-clientes':
+      return '/usuarios'
+    case 'admin-planificaciones':
+      return '/turnos-recurrentes'
+    case 'admin-planes':
+      return '/tarifas-y-bonos'
+    case 'admin-asignar-planes':
+      return '/asignar-bonos'
+    case 'admin-gamificacion':
+      return '/gamificacion'
+    case 'admin-pagos':
+      return '/pagos'
+    case 'AsistenciasView':
+      return '/check-in'
+    case 'admin-bicicletas':
+    case 'admin-canchas':
+      return `/${verticalSlug}`
+    case 'admin-caja':
+      return '/caja'
+    case 'admin-branding':
+    case 'config-marca':
+      return '/marca-blanca'
+    case 'cliente-dashboard':
+      return '/mi-panel'
+    case 'cliente-mapa':
+      return '/reservar'
+    case 'cliente-planes':
+      return '/mis-planes'
+    case 'cliente-perfil':
+      return '/mi-perfil'
+    case 'saas-directorio':
+      return '/estudios'
+    default:
+      return '/dashboard'
+  }
+}
+
+function getTabFromPath(pathname: string, isAdmin: boolean): TabMode | null {
+  const clean = pathname.toLowerCase().replace(/\/+$/, '') || '/'
+  if (clean === '/' || clean === '') return null
+
+  const map: Record<string, TabMode> = {
+    '/dashboard': 'admin-dashboard',
+    '/reservas-y-turnos': 'admin-reservas',
+    '/reservas-y-clases': 'admin-reservas',
+    '/usuarios': 'admin-clientes',
+    '/turnos-recurrentes': 'admin-planificaciones',
+    '/planificaciones': 'admin-planificaciones',
+    '/tarifas-y-bonos': 'admin-planes',
+    '/planes': 'admin-planes',
+    '/asignar-bonos': 'admin-asignar-planes',
+    '/gamificacion': 'admin-gamificacion',
+    '/pagos': 'admin-pagos',
+    '/check-in': 'AsistenciasView',
+    '/canchas': 'admin-bicicletas',
+    '/spinning': 'admin-bicicletas',
+    '/pilates-yoga': 'admin-bicicletas',
+    '/gimnasio': 'admin-bicicletas',
+    '/belleza-spa': 'admin-bicicletas',
+    '/salud': 'admin-bicicletas',
+    '/servicios': 'admin-bicicletas',
+    '/bicicletas': 'admin-bicicletas',
+    '/caja': 'admin-caja',
+    '/marca-blanca': 'admin-branding',
+    '/mi-panel': 'cliente-dashboard',
+    '/reservar': 'cliente-mapa',
+    '/mis-planes': 'cliente-planes',
+    '/mi-perfil': 'cliente-perfil',
+    '/estudios': 'saas-directorio',
+  }
+
+  const candidate = map[clean] || null
+  return isValidTabForRole(candidate, isAdmin) ? candidate : null
+}
+
 function MainApp() {
   const {
     currentPalette,
@@ -221,20 +310,76 @@ function MainApp() {
 
   const syncEstudioForProfile = useCallback(
     async (profile: Tables<'perfiles'> | null) => {
-      const targetEmpresaId = profile?.empresa_id
-      if (!targetEmpresaId || targetEmpresaId === 'emp-velo-001') return
-      if (estudioActivo?.id === targetEmpresaId) return
+      if (!profile) return
+
+      const esAdmin = isAdminUser(profile)
+      let slugParam: string | null = null
+      if (typeof window !== 'undefined') {
+        slugParam = new URLSearchParams(window.location.search).get('estudio')?.trim() || null
+      }
 
       try {
-        const [estudioRes, empresasMetaRes] = await Promise.all([
-          empresasService.getEstudioById(targetEmpresaId),
-          authService.getActiveEmpresas(),
-        ])
+        const empresasMetaRes = await authService.getActiveEmpresas()
+        const metaList = empresasMetaRes.data || []
+
+        // Si el admin entra con ?estudio=<slug>, validar pertenencia antes de cargar
+        if (slugParam && esAdmin) {
+          const slugRes = await empresasService.getEstudioBySlug(slugParam)
+          if (slugRes.data) {
+            const estudioUrl = slugRes.data
+            const ownerId = (estudioUrl as { propietario_id?: string | null }).propietario_id
+            const emailMatches =
+              Boolean(profile.email) &&
+              Boolean(estudioUrl.email) &&
+              estudioUrl.email!.trim().toLowerCase() === profile.email.trim().toLowerCase()
+            const perteneceAlUsuario =
+              profile.rol === 'superadmin' ||
+              ownerId === profile.id ||
+              emailMatches ||
+              profile.empresa_id === estudioUrl.id
+
+            if (perteneceAlUsuario) {
+              const metaMatch = metaList.find((m) => m.id === estudioUrl.id)
+              if (estudioActivo?.id !== estudioUrl.id) {
+                setEstudioActivo({
+                  ...estudioUrl,
+                  tipo_negocio: metaMatch?.tipo_negocio ?? estudioUrl.tipo_negocio ?? null,
+                })
+              }
+              if (profile.empresa_id !== estudioUrl.id) {
+                await authService.actualizarPerfil(profile.id, { empresa_id: estudioUrl.id })
+                setCurrentUser((prev) =>
+                  prev && prev.id === profile.id ? { ...prev, empresa_id: estudioUrl.id } : prev
+                )
+              }
+              return
+            }
+          }
+          // Si el slug pertenece a otro usuario, se ignora y continúa con el estudio propio
+        }
+
+        let targetEmpresaId = profile.empresa_id
+        if (!targetEmpresaId || targetEmpresaId === 'emp-velo-001') {
+          if (esAdmin) {
+            const propiosRes = await empresasService.getEstudiosUsuario(profile.id)
+            if (propiosRes.data && propiosRes.data.length > 0) {
+              targetEmpresaId = propiosRes.data[0].id
+            } else {
+              return
+            }
+          } else {
+            return
+          }
+        }
+
+        if (estudioActivo?.id === targetEmpresaId) return
+
+        const estudioRes = await empresasService.getEstudioById(targetEmpresaId)
         if (estudioRes.data) {
-          const metaMatch = (empresasMetaRes.data || []).find((m) => m.id === targetEmpresaId)
+          const metaMatch = metaList.find((m) => m.id === targetEmpresaId)
           setEstudioActivo({
             ...estudioRes.data,
-            tipo_negocio: metaMatch?.tipo_negocio ?? null,
+            tipo_negocio: metaMatch?.tipo_negocio ?? estudioRes.data.tipo_negocio ?? null,
           })
         }
       } catch (err) {
@@ -264,11 +409,15 @@ function MainApp() {
     if (activeTab === 'admin-calendario') {
       return 'admin-reservas'
     }
-    if (activeTab === 'admin-bicicletas' && !verticalConfig.showBicycleMap) {
-      return verticalConfig.showCourtManagement ? 'admin-canchas' : 'admin-dashboard'
+    const hasResourcesModule =
+      verticalConfig.showBicycleMap ||
+      verticalConfig.showCourtManagement ||
+      verticalConfig.showResourceMap
+    if (activeTab === 'admin-canchas') {
+      return hasResourcesModule ? 'admin-bicicletas' : 'admin-dashboard'
     }
-    if (activeTab === 'admin-canchas' && !verticalConfig.showCourtManagement) {
-      return verticalConfig.showBicycleMap ? 'admin-bicicletas' : 'admin-dashboard'
+    if (activeTab === 'admin-bicicletas' && !hasResourcesModule) {
+      return 'admin-dashboard'
     }
     if (activeTab === 'admin-asignar-planes' && !verticalConfig.enableTiqueteras) {
       return 'admin-dashboard'
@@ -282,6 +431,30 @@ function MainApp() {
     return activeTab
   }, [activeTab, verticalConfig, isSingleTenant, currentUser])
 
+  // Sincronizar URL limpia con pushState y escuchar popstate (Atrás/Adelante del navegador)
+  useEffect(() => {
+    if (!isLoggedIn || !currentUser || !canUseBrowserHistory()) return
+    const targetPath = getRouteForTab(resolvedActiveTab, vertical.key)
+    if (window.location.pathname !== targetPath) {
+      window.history.pushState({ tab: resolvedActiveTab }, '', targetPath)
+    }
+  }, [resolvedActiveTab, vertical.key, isLoggedIn, currentUser])
+
+  useEffect(() => {
+    if (!canUseBrowserHistory()) return
+    const handlePopState = () => {
+      if (!isLoggedIn || !currentUser) return
+      const tabFromUrl = getTabFromPath(window.location.pathname, isAdminUser(currentUser))
+      if (tabFromUrl) {
+        setActiveTab(tabFromUrl)
+      }
+    }
+    window.addEventListener('popstate', handlePopState)
+    return () => {
+      window.removeEventListener('popstate', handlePopState)
+    }
+  }, [isLoggedIn, currentUser])
+
   // Verificación y carga de sesión de usuario y perfil
   const checkUserSession = useCallback(async () => {
     try {
@@ -293,13 +466,18 @@ function MainApp() {
           setCurrentUser(profileRes.data)
           setIsLoggedIn(true)
           const admin = isAdminUser(profileRes.data)
+          const tabFromUrl = canUseBrowserHistory()
+            ? getTabFromPath(window.location.pathname, admin)
+            : null
           let savedTab: TabMode | null = null
           try {
             savedTab = sessionStorage.getItem(ADMIN_TAB_STORAGE_KEY) as TabMode | null
           } catch {
             savedTab = null
           }
-          if (isValidTabForRole(savedTab, admin)) {
+          if (tabFromUrl) {
+            setActiveTab(tabFromUrl)
+          } else if (isValidTabForRole(savedTab, admin)) {
             setActiveTab((prev) => (prev === savedTab ? prev : savedTab))
           } else {
             setActiveTab(admin ? 'admin-dashboard' : defaultClientTab)
@@ -523,11 +701,10 @@ function MainApp() {
       ...(verticalConfig.enableAsistenciasQR
         ? [{ id: 'AsistenciasView', label: verticalConfig.navAsistenciasLabel, icon: QrCode }]
         : []),
-      ...(verticalConfig.showBicycleMap
+      ...(verticalConfig.showBicycleMap ||
+      verticalConfig.showCourtManagement ||
+      verticalConfig.showResourceMap
         ? [{ id: 'admin-bicicletas', label: vertical.recursoPlural, icon: VerticalRecursoIcon }]
-        : []),
-      ...(verticalConfig.showCourtManagement
-        ? [{ id: 'admin-canchas', label: vertical.recursoPlural, icon: VerticalRecursoIcon }]
         : []),
     ]
 
@@ -781,19 +958,18 @@ function MainApp() {
           <AsistenciasView />
         )}
 
-        {resolvedActiveTab === 'admin-bicicletas' && verticalConfig.showBicycleMap && (
-          <>
-            <AdminSectionBanner
-              title={`Gestión de ${vertical.recursoPlural}`}
-              description={`Monitorea y gestiona el inventario de ${vertical.recursoPlural.toLowerCase()}, estados de mantenimiento y capacidad activa en ${verticalConfig.espacio.toLowerCase()}.`}
-            />
-            <BicicletasAdminView />
-          </>
-        )}
-
-        {resolvedActiveTab === 'admin-canchas' && verticalConfig.showCourtManagement && (
-          <CalendarView />
-        )}
+        {resolvedActiveTab === 'admin-bicicletas' &&
+          (verticalConfig.showBicycleMap ||
+            verticalConfig.showCourtManagement ||
+            verticalConfig.showResourceMap) && (
+            <>
+              <AdminSectionBanner
+                title={`Gestión de ${vertical.recursoPlural}`}
+                description={`Monitorea y gestiona el inventario de ${vertical.recursoPlural.toLowerCase()}, estados de mantenimiento y capacidad activa en ${verticalConfig.espacio.toLowerCase()}.`}
+              />
+              <BicicletasAdminView />
+            </>
+          )}
 
         {resolvedActiveTab === 'admin-caja' && (
           <CashRegister

@@ -432,13 +432,34 @@ export const AuthView: React.FC<AuthViewProps> = ({
     }
   }
 
-  // Copiar link de estudio al portapapeles
-  const handleCopyStudioLink = () => {
+  // Copiar link de estudio al portapapeles con respaldo textarea para http://localhost
+  const handleCopyStudioLink = async () => {
     if (!createdStudioResult?.empresa?.slug) return
     const url = `${window.location.origin}/?estudio=${createdStudioResult.empresa.slug}`
-    navigator.clipboard.writeText(url)
+    try {
+      if (navigator.clipboard && window.isSecureContext) {
+        await navigator.clipboard.writeText(url)
+      } else {
+        throw new Error('Clipboard API unavailable')
+      }
+    } catch {
+      const textarea = document.createElement('textarea')
+      textarea.value = url
+      textarea.style.position = 'fixed'
+      textarea.style.left = '-9999px'
+      textarea.style.top = '0'
+      document.body.appendChild(textarea)
+      textarea.focus()
+      textarea.select()
+      try {
+        document.execCommand('copy')
+      } catch {
+        // Ignorar si el navegador bloquea execCommand
+      }
+      document.body.removeChild(textarea)
+    }
     setCopiedLink(true)
-    setTimeout(() => setCopiedLink(false), 2500)
+    setTimeout(() => setCopiedLink(false), 2000)
   }
 
   return (
@@ -512,7 +533,7 @@ export const AuthView: React.FC<AuthViewProps> = ({
                 </div>
                 <div className="flex items-center gap-2">
                   <div className="flex-1 px-3 py-2 rounded-xl bg-white border border-slate-200 font-mono text-xs text-slate-900 truncate select-all">
-                    reserly.app/?estudio={createdStudioResult.empresa.slug}
+                    {typeof window !== 'undefined' ? window.location.origin : 'https://reserly.app'}/?estudio={createdStudioResult.empresa.slug}
                   </div>
                   <button
                     type="button"
@@ -522,7 +543,7 @@ export const AuthView: React.FC<AuthViewProps> = ({
                     {copiedLink ? (
                       <>
                         <Check className="w-3.5 h-3.5 text-emerald-600" />
-                        <span className="text-emerald-600">Copiado</span>
+                        <span className="text-emerald-600">¡Copiado!</span>
                       </>
                     ) : (
                       <>

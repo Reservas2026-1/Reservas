@@ -780,7 +780,7 @@ export const BicicletasAdminView: React.FC = () => {
                         variant="secondary"
                         className="bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border-emerald-500/30 text-[10px] font-bold px-1.5 py-0"
                       >
-                        Disponible
+                        {vertical.key === 'canchas' ? 'Libre' : 'Disponible'}
                       </Badge>
                     )}
                   </div>
@@ -788,20 +788,22 @@ export const BicicletasAdminView: React.FC = () => {
 
                 <CardContent className="p-3.5 space-y-3">
                   {/* Cabecera / Ilustración visual adaptada por vertical */}
-                  {vertical.layoutMapa === 'canchas_cards' ? (
-                    <div className="relative h-16 rounded-lg border border-emerald-500/30 bg-emerald-600/10 overflow-hidden flex items-center justify-center">
+                  {vertical.layoutMapa === 'canchas_cards' || vertical.key === 'canchas' ? (
+                    <div className="relative h-18 rounded-lg border border-emerald-500/30 bg-emerald-600/10 overflow-hidden flex items-center justify-center">
                       <svg
                         viewBox="0 0 180 70"
-                        className="w-full h-full text-emerald-600/45 dark:text-emerald-400/40"
+                        className="w-full h-full text-emerald-600/50 dark:text-emerald-400/45"
                         fill="none"
                         stroke="currentColor"
                         strokeWidth="1.8"
                       >
                         <rect x="8" y="6" width="164" height="58" rx="3" />
-                        <line x1="90" y1="6" x2="90" y2="64" />
+                        <line x1="90" y1="6" x2="90" y2="64" strokeDasharray="3 2" />
                         <circle cx="90" cy="35" r="11" />
                         <rect x="8" y="19" width="20" height="32" />
                         <rect x="152" y="19" width="20" height="32" />
+                        <rect x="3" y="26" width="5" height="18" rx="1" />
+                        <rect x="172" y="26" width="5" height="18" rx="1" />
                       </svg>
                       <span className="absolute bottom-1 right-2 text-[9px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-300">
                         {vertical.recursoSingular} #{bici.numero}

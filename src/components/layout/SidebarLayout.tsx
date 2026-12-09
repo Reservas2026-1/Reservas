@@ -290,14 +290,31 @@ export default function SidebarLayout({
         if (currentUser?.id) {
           const resUser = await empresasService.getEstudiosUsuario(currentUser.id)
           if (isMounted && resUser.data && resUser.data.length > 0) {
-            setEstudiosDisponibles(resUser.data)
+            const lista =
+              currentUser.rol === 'superadmin'
+                ? resUser.data
+                : resUser.data.filter((est) => {
+                    const ownerId = (est as { propietario_id?: string | null }).propietario_id
+                    const emailMatch =
+                      Boolean(currentUser.email) &&
+                      Boolean(est.email) &&
+                      est.email!.trim().toLowerCase() === currentUser.email.trim().toLowerCase()
+                    return (
+                      ownerId === currentUser.id ||
+                      emailMatch ||
+                      currentUser.empresa_id === est.id
+                    )
+                  })
+            setEstudiosDisponibles(lista)
             return
           }
         }
-        // Fallback a estudios activos
-        const resActivos = await empresasService.getEstudiosActivos()
-        if (isMounted && resActivos.data) {
-          setEstudiosDisponibles(resActivos.data)
+        // Solo clientes sin estudio asignado pueden ver el fallback general
+        if (currentUser?.rol !== 'admin') {
+          const resActivos = await empresasService.getEstudiosActivos()
+          if (isMounted && resActivos.data) {
+            setEstudiosDisponibles(resActivos.data)
+          }
         }
       } catch (err) {
         console.warn('[SidebarLayout] Error al cargar lista de estudios:', err)

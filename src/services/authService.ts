@@ -637,8 +637,77 @@ export const authService = {
         }
       }
 
-      // a) Inserta en la tabla empresas el nuevo negocio con su identidad visual
+      // a) Si existe una sesión activa con otro correo, cerrarla antes de continuar
+      const {
+        data: { session: activeSession },
+      } = await supabase.auth.getSession()
+      if (
+        activeSession?.user?.email &&
+        activeSession.user.email.trim().toLowerCase() !== email
+      ) {
+        await supabase.auth.signOut()
+      }
+
+      // b) Registrar o autenticar al dueño antes de crear la empresa
       const baseSlug = customSlug ? generateSlug(customSlug) : generateSlug(nombreNegocio)
+      let authUser: User | null = null
+      let authSession: Session | null = null
+
+      const { data: signUpData, error: signUpError } = await supabase.auth.signUp({
+        email,
+        password,
+        options: {
+          data: {
+            nombre_completo: nombreAdmin,
+            rol: 'admin',
+            telefono,
+          },
+        },
+      })
+
+      if (signUpError) {
+        const errMsg = signUpError.message?.toLowerCase() || ''
+        const isAlreadyRegistered =
+          errMsg.includes('already registered') ||
+          errMsg.includes('already exists') ||
+          errMsg.includes('user already') ||
+          signUpError.status === 422
+
+        if (isAlreadyRegistered) {
+          const { data: signInData, error: signInError } = await supabase.auth.signInWithPassword({
+            email,
+            password,
+          })
+
+          if (signInError || !signInData.user) {
+            return {
+              data: null,
+              error:
+                'Este correo ya está registrado. Ingresa tu contraseña actual para vincular el nuevo estudio.',
+            }
+          }
+
+          authUser = signInData.user
+          authSession = signInData.session
+        } else {
+          return {
+            data: null,
+            error: signUpError.message || 'Error al registrar el usuario administrador',
+          }
+        }
+      } else {
+        authUser = signUpData.user
+        authSession = signUpData.session
+      }
+
+      if (!authUser) {
+        return {
+          data: null,
+          error: 'No se pudo obtener o autenticar al usuario administrador',
+        }
+      }
+
+      // c) Inserta en la tabla empresas el nuevo negocio con su identidad visual
       const capacidadInicial = capacidad > 0 ? Math.floor(capacidad) : 15
       const empresaPayload: TablesInsert<'empresas'> = {
         nombre: nombreNegocio,
@@ -688,32 +757,9 @@ export const authService = {
         }
       }
 
-      // b) Con el nuevaEmpresa.id resultante, realiza supabase.auth.signUp
-      const { data: authData, error: authError } = await supabase.auth.signUp({
-        email,
-        password,
-        options: {
-          data: {
-            nombre_completo: nombreAdmin,
-            empresa_id: nuevaEmpresa.id,
-            rol: 'admin',
-            telefono,
-          },
-        },
-      })
-
-      if (authError || !authData.user) {
-        // Rollback defensivo: limpiar empresa creada si el registro auth falla
-        await supabase.from('empresas').delete().eq('id', nuevaEmpresa.id)
-        return {
-          data: null,
-          error: authError?.message || 'Error al registrar el usuario administrador',
-        }
-      }
-
-      // c) Crea o actualiza el perfil administrador en public.perfiles
+      // d) Crea o actualiza el perfil administrador en public.perfiles vinculado al nuevo estudio
       const nowIso = new Date().toISOString()
-      const codigoQrAdmin = `RESERLY-${authData.user.id.slice(0, 8).toUpperCase()}`
+      const codigoQrAdmin = `RESERLY-${authUser.id.slice(0, 8).toUpperCase()}`
       const perfilDatos = {
         empresa_id: nuevaEmpresa.id,
         nombre_completo: nombreAdmin,
@@ -726,7 +772,7 @@ export const authService = {
       }
 
       const perfilInsertPayload: TablesInsert<'perfiles'> = {
-        id: authData.user.id,
+        id: authUser.id,
         ...perfilDatos,
       }
 
@@ -742,12 +788,12 @@ export const authService = {
         perfil = upsertedPerfil
       } else {
         // Si el upsert directo falló, intentamos consultar y actualizar el registro existente (ej. creado por trigger)
-        const perfilRes = await this.getProfileById(authData.user.id)
+        const perfilRes = await this.getProfileById(authUser.id)
         if (perfilRes.data) {
           const { data: updatedPerfil, error: perfilUpdateErr } = await supabase
             .from('perfiles')
             .update(perfilDatos)
-            .eq('id', authData.user.id)
+            .eq('id', authUser.id)
             .select()
             .maybeSingle()
 
@@ -755,8 +801,8 @@ export const authService = {
         }
       }
 
-      // Si existe sesión activa o el perfil devuelto no tiene rol 'admin', forzar update de rol y empresa_id
-      if (authData.session || (perfil && perfil.rol !== 'admin')) {
+      // Si existe sesión activa o el perfil devuelto no tiene rol 'admin' o empresa_id actualizado, forzar update
+      if (authSession || (perfil && (perfil.rol !== 'admin' || perfil.empresa_id !== nuevaEmpresa.id))) {
         const { data: forcedPerfil, error: forceErr } = await supabase
           .from('perfiles')
           .update({
@@ -764,7 +810,7 @@ export const authService = {
             empresa_id: nuevaEmpresa.id,
             updated_at: nowIso,
           })
-          .eq('id', authData.user.id)
+          .eq('id', authUser.id)
           .select()
           .maybeSingle()
 
@@ -776,10 +822,10 @@ export const authService = {
       // Fallback en memoria si RLS bloquea acceso directo desde cliente (ej. confirmación de correo pendiente)
       if (!perfil) {
         perfil = {
-          id: authData.user.id,
+          id: authUser.id,
           documento: null,
           avatar_url: null,
-          created_at: authData.user.created_at || nowIso,
+          created_at: authUser.created_at || nowIso,
           ...perfilDatos,
         }
       }
@@ -788,11 +834,11 @@ export const authService = {
         perfil.codigo_qr = codigoQrAdmin
       }
 
-      // d) Retorna datos estructurados con perfil, empresa y sesión
+      // e) Retorna datos estructurados con perfil, empresa y sesión
       return {
         data: {
-          user: authData.user,
-          session: authData.session,
+          user: authUser,
+          session: authSession,
           perfil,
           empresa: nuevaEmpresa,
         },
