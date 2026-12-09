@@ -30,6 +30,7 @@ import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { QRCode } from '@/components/ui/qr-code'
 import { useBranding } from '@/context/BrandingContext'
+import { getVerticalConfig, getVerticalIcon } from '@/config/verticalsConfig'
 import { toast } from '@/components/ui/use-toast'
 import {
   reservasService,
@@ -85,6 +86,11 @@ export const ClientDashboard: React.FC<ClientDashboardProps> = ({
   onSignOut,
 }) => {
   const { currentPalette, empresaId, studioName, estudioActivo, verticalConfig, isSingleTenant } = useBranding()
+  const vertical = useMemo(
+    () => getVerticalConfig(estudioActivo?.tipo_negocio),
+    [estudioActivo?.tipo_negocio]
+  )
+  const VerticalIcon = getVerticalIcon(vertical.iconName)
 
   // Estado del usuario activo
   const [currentUser, setCurrentUser] = useState<Tables<'perfiles'> | null>(initialUser || null)
@@ -428,8 +434,8 @@ export const ClientDashboard: React.FC<ClientDashboardProps> = ({
 
                     <div className="text-center sm:text-left">
                       <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground flex items-center justify-center sm:justify-start gap-1">
-                        <Bike className="w-3.5 h-3.5" />
-                        {verticalConfig.clienteSingular} {estudioActivo?.nombre || studioName}
+                        <VerticalIcon className="w-3.5 h-3.5" />
+                        {vertical.socioLabel} • {estudioActivo?.nombre || studioName}
                       </span>
                       <h2 className="text-xl sm:text-2xl font-black text-foreground tracking-tight">
                         Nivel {infoNivel.nivel} · {nombreNivel}
@@ -609,7 +615,7 @@ export const ClientDashboard: React.FC<ClientDashboardProps> = ({
                             {proximaReserva.clase_titulo}
                           </span>
                           <Badge variant="secondary" className="text-[11px] font-bold">
-                            {verticalConfig.recursoSingular} #{proximaReserva.bicicleta_numero || '1'}
+                            {vertical.recursoSingular} #{proximaReserva.bicicleta_numero || '1'}
                           </Badge>
                         </div>
                         <div className="text-xs text-muted-foreground flex flex-wrap items-center gap-y-1 gap-x-3">
@@ -636,12 +642,14 @@ export const ClientDashboard: React.FC<ClientDashboardProps> = ({
                 ) : (
                   <div className="text-center py-6 space-y-3">
                     <div className="w-12 h-12 rounded-full bg-muted flex items-center justify-center mx-auto text-muted-foreground">
-                      <Bike className="w-6 h-6" />
+                      <VerticalIcon className="w-6 h-6" />
                     </div>
                     <div>
-                      <h4 className="text-sm font-bold text-foreground">No tienes clases próximas agendadas</h4>
+                      <h4 className="text-sm font-bold text-foreground">
+                        No tienes {vertical.sesionPlural.toLowerCase()} próximas agendadas
+                      </h4>
                       <p className="text-xs text-muted-foreground mt-0.5">
-                        Elige tu horario y aparta tu bicicleta favorita ahora mismo
+                        Elige tu horario y aparta tu {vertical.recursoSingular.toLowerCase()} ahora mismo
                       </p>
                     </div>
                     <Button
@@ -669,7 +677,7 @@ export const ClientDashboard: React.FC<ClientDashboardProps> = ({
             <div className="flex items-center justify-between">
               <div>
                 <h2 className="text-xl sm:text-2xl font-black text-foreground tracking-tight">
-                  Horarios y Reserva de {verticalConfig.recursoPlural}
+                  Horarios y Reserva de {vertical.recursoPlural}
                 </h2>
                 <p className="text-xs sm:text-sm text-muted-foreground">
                   Selecciona tu sesión e interactúa directamente sobre el mapa de la sala
@@ -1075,7 +1083,7 @@ export const ClientDashboard: React.FC<ClientDashboardProps> = ({
                               <span>•</span>
                               <span>{h.hora_inicio}</span>
                               <span>•</span>
-                              <span>{verticalConfig.recursoSingular} #{h.bicicleta_numero || '1'}</span>
+                              <span>{vertical.recursoSingular} #{h.bicicleta_numero || '1'}</span>
                               <span>•</span>
                               <span>{h.instructor_nombre}</span>
                             </div>
@@ -1142,7 +1150,7 @@ export const ClientDashboard: React.FC<ClientDashboardProps> = ({
           }`}
         >
           <ClasesTabIcon className="w-5 h-5 mb-0.5" />
-          <span className="text-[10px] tracking-tight">{verticalConfig.sesionPlural}</span>
+          <span className="text-[10px] tracking-tight">{vertical.sesionPlural}</span>
         </button>
 
         {/* 3. Retos */}
@@ -1277,7 +1285,7 @@ export const ClientDashboard: React.FC<ClientDashboardProps> = ({
 
             <div className="bg-slate-100 rounded-xl p-3 w-full text-xs text-slate-700 space-y-1 mb-4">
               <div className="flex justify-between">
-                <span className="text-slate-500">{verticalConfig.recursoSingular}:</span>
+                <span className="text-slate-500">{vertical.recursoSingular}:</span>
                 <span className="font-bold">
                   #{proximaReserva?.bicicleta_numero || offlinePass?.bicicletaNumero || '1'}
                 </span>
@@ -1290,8 +1298,8 @@ export const ClientDashboard: React.FC<ClientDashboardProps> = ({
                 </span>
               </div>
               <div className="flex justify-between">
-                <span className="text-slate-500">Alumno:</span>
-                <span className="font-bold">{currentUser?.nombre_completo || offlinePass?.clienteNombre || 'Alumno'}</span>
+                <span className="text-slate-500">{vertical.socioLabel}:</span>
+                <span className="font-bold">{currentUser?.nombre_completo || offlinePass?.clienteNombre || vertical.socioLabel}</span>
               </div>
             </div>
 

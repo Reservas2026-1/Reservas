@@ -14,8 +14,6 @@ import {
   Award,
   Zap,
   Clock,
-  Bike,
-  LayoutGrid,
   Calendar,
   ChevronRight,
   MessageCircle,
@@ -29,6 +27,7 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { toast } from '@/components/ui/use-toast'
 import { useBranding, getConfiguracionVertical } from '@/context/BrandingContext'
+import { getVerticalConfig, getVerticalIcon } from '@/config/verticalsConfig'
 import {
   adminService,
   type PeriodoDashboard,
@@ -154,6 +153,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 }) => {
   const { currentPalette, empresaId, studioName, estudioActivo, customPrimaryHex } = useBranding()
   const verticalConfig = getConfiguracionVertical(estudioActivo?.tipo_negocio)
+  const vertical = getVerticalConfig(estudioActivo?.tipo_negocio)
+  const VerticalIcon = getVerticalIcon(vertical.iconName)
   const colorPrimarioHex = customPrimaryHex || estudioActivo?.color_primario || '#dc2626'
 
   const [periodo, setPeriodo] = useState<PeriodoDashboard>('semanal')
@@ -581,12 +582,12 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           </CardContent>
         </Card>
 
-        {/* KPI 3: Clases Programadas */}
+        {/* KPI 3: Clases / Sesiones Programadas */}
         <Card className="relative overflow-hidden border-border/80 shadow-xs hover:border-indigo-500/40 transition-colors">
           <div className="absolute top-0 left-0 right-0 h-1 bg-indigo-500" />
           <CardHeader className="flex flex-row items-center justify-between pb-2 space-y-0">
             <CardTitle className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
-              Clases Programadas
+              {vertical.sesionPlural} Programadas
             </CardTitle>
             <div className="w-9 h-9 rounded-xl bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 flex items-center justify-center font-bold">
               <Calendar className="w-4 h-4" />
@@ -600,11 +601,11 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 <div className="text-2xl font-black text-foreground">
                   {kpis.clasesProgramadas}{' '}
                   <span className="text-xs font-semibold text-muted-foreground">
-                    {verticalConfig.sesionPlural.toLowerCase()}
+                    {vertical.sesionPlural.toLowerCase()}
                   </span>
                 </div>
                 <p className="text-[11px] text-muted-foreground">
-                  Sesiones activas programadas en el período
+                  {vertical.sesionPlural} activas programadas en el período
                 </p>
               </>
             )}
@@ -619,11 +620,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               Ocupación de Capacidad
             </CardTitle>
             <div className="w-9 h-9 rounded-xl bg-purple-500/10 text-purple-600 dark:text-purple-400 flex items-center justify-center font-bold">
-              {verticalConfig.showBicycleMap ? (
-                <Bike className="w-4 h-4" />
-              ) : (
-                <LayoutGrid className="w-4 h-4" />
-              )}
+              <VerticalIcon className="w-4 h-4" />
             </div>
           </CardHeader>
           <CardContent className="space-y-1.5">
@@ -1609,7 +1606,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                             }
 
                     const telefonoLimpio = limpiarTelefonoWhatsApp(item.clienteTelefono)
-                    const mensajeWhatsApp = `Hola ${item.clienteNombre}, te saludamos de ${studioName}. Te recordamos que tu plan ${item.planNombre} tiene ${item.creditosDisponibles} clases disponibles y vence el ${item.fechaVencimiento}. ¡Te esperamos para renovar!`
+                    const mensajeWhatsApp = `Hola ${item.clienteNombre}, te saludamos de ${studioName}. Te recordamos que tu plan ${item.planNombre} tiene ${item.creditosDisponibles} ${vertical.sesionPlural.toLowerCase()} disponibles y vence el ${item.fechaVencimiento}. ¡Te esperamos para renovar!`
                     const whatsappHref = telefonoLimpio
                       ? `https://wa.me/${telefonoLimpio}?text=${encodeURIComponent(mensajeWhatsApp)}`
                       : undefined
@@ -1637,14 +1634,14 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                           </p>
                         </div>
 
-                        {/* Clases disponibles y vencimiento */}
+                        {/* Sesiones disponibles y vencimiento */}
                         <div className="flex items-center gap-4 text-xs shrink-0 flex-wrap">
                           <div className="flex flex-col">
                             <span className="text-[10px] uppercase font-bold text-muted-foreground">
-                              Clases
+                              {vertical.sesionPlural}
                             </span>
                             <span className="font-extrabold text-foreground tabular-nums">
-                              {item.creditosDisponibles} / {item.creditosTotales} clases
+                              {item.creditosDisponibles} / {item.creditosTotales} {vertical.sesionPlural.toLowerCase()}
                             </span>
                           </div>
 

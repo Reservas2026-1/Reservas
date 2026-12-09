@@ -32,6 +32,7 @@ import { Label } from '@/components/ui/label'
 import { QRCode } from '@/components/ui/qr-code'
 import { toast } from '@/components/ui/use-toast'
 import { useBranding } from '@/context/BrandingContext'
+import { getVerticalConfig } from '@/config/verticalsConfig'
 import { authService } from '@/services/authService'
 import { empresasService, type EstudioActivo } from '@/services/empresasService'
 import { supabase } from '@/lib/supabase'
@@ -162,7 +163,11 @@ export default function SidebarLayout({
     toggleDarkMode,
   } = useBranding()
 
-  const mapNavLabel = `Mapa de ${capitalizeLabel(verticalConfig.recursoCortoPlural)}`
+  const vertical = useMemo(
+    () => getVerticalConfig(estudioActivo?.tipo_negocio),
+    [estudioActivo?.tipo_negocio]
+  )
+  const mapNavLabel = `Mapa de ${capitalizeLabel(vertical.recursoPlural)}`
 
   // Fecha del día actual en zona horaria America/Bogota (YYYY-MM-DD)
   const hoyLocal = useMemo(() => {
@@ -448,6 +453,12 @@ export default function SidebarLayout({
   const getItemLabel = (item: SidebarNavSection['items'][number]): string => {
     if (item.id === 'cliente-mapa' || item.label === 'Mapa 15 Bicis') {
       return mapNavLabel
+    }
+    if (item.id === 'admin-bicicletas') {
+      return vertical.recursoPlural
+    }
+    if (item.id === 'admin-reservas' || item.id === 'admin-calendario') {
+      return `Reservas y ${vertical.sesionPlural}`
     }
     if (item.id === 'admin-clientes') {
       return 'Usuarios'

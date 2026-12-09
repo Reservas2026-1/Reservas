@@ -2,14 +2,11 @@
 import { Capacitor, type PluginListenerHandle } from '@capacitor/core'
 import { App as CapacitorApp } from '@capacitor/app'
 import {
-  Bike,
   LayoutDashboard,
-  LayoutGrid,
   CalendarCheck,
   CheckSquare,
   Wallet,
   Sparkles,
-  MapPin,
   Ticket,
   Users,
   ShoppingCart,
@@ -28,6 +25,7 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Toaster } from '@/components/ui/toaster'
 import { BrandingProvider, useBranding, getConfiguracionVertical } from '@/context/BrandingContext'
+import { getVerticalConfig, getVerticalIcon } from '@/config/verticalsConfig'
 import SidebarLayout, { type SidebarNavSection } from '@/components/layout/SidebarLayout'
 import { LandingReserlyView } from '@/components/saas/LandingReserlyView'
 import { AuthView } from '@/components/auth/AuthView'
@@ -186,6 +184,11 @@ function MainApp() {
     () => getConfiguracionVertical(estudioActivo?.tipo_negocio),
     [estudioActivo?.tipo_negocio]
   )
+  const vertical = useMemo(
+    () => getVerticalConfig(estudioActivo?.tipo_negocio),
+    [estudioActivo?.tipo_negocio]
+  )
+  const VerticalRecursoIcon = getVerticalIcon(vertical.iconName)
 
   const defaultClientTab: TabMode = isSingleTenant ? 'cliente-dashboard' : 'saas-directorio'
 
@@ -474,8 +477,8 @@ function MainApp() {
         ? [
           {
             id: 'cliente-mapa',
-            label: verticalConfig.navMapaLabel,
-            icon: verticalConfig.showBicycleMap ? Bike : MapPin,
+            label: `Mapa de ${vertical.recursoPlural}`,
+            icon: VerticalRecursoIcon,
           },
         ]
         : []),
@@ -492,10 +495,7 @@ function MainApp() {
       { id: 'admin-dashboard', label: 'Dashboard', icon: LayoutDashboard },
       {
         id: 'admin-reservas',
-        label:
-          verticalConfig.sesionSingular === 'Cita' || verticalConfig.sesionSingular === 'Consulta'
-            ? `Agenda de ${verticalConfig.sesionPlural}`
-            : `Reservas y ${verticalConfig.sesionPlural}`,
+        label: `Reservas y ${vertical.sesionPlural}`,
         icon: CalendarCheck,
       },
       { id: 'admin-clientes', label: 'Usuarios', icon: Users },
@@ -524,10 +524,10 @@ function MainApp() {
         ? [{ id: 'AsistenciasView', label: verticalConfig.navAsistenciasLabel, icon: QrCode }]
         : []),
       ...(verticalConfig.showBicycleMap
-        ? [{ id: 'admin-bicicletas', label: 'Bicicletas', icon: Bike }]
+        ? [{ id: 'admin-bicicletas', label: vertical.recursoPlural, icon: VerticalRecursoIcon }]
         : []),
       ...(verticalConfig.showCourtManagement
-        ? [{ id: 'admin-canchas', label: 'Gestión de Canchas', icon: LayoutGrid }]
+        ? [{ id: 'admin-canchas', label: vertical.recursoPlural, icon: VerticalRecursoIcon }]
         : []),
     ]
 
@@ -555,7 +555,7 @@ function MainApp() {
 
     // Si es un cliente regular
     return [{ title: 'Portal Cliente', items: portalClienteItems }]
-  }, [showClientMapTab, verticalConfig, userIsAdmin, isInClientPreview, isSingleTenant])
+  }, [showClientMapTab, verticalConfig, vertical, VerticalRecursoIcon, userIsAdmin, isInClientPreview, isSingleTenant])
 
   const handleAuthSuccess = (profile: Tables<'perfiles'> | null) => {
     currentUserIdRef.current = profile?.id ?? null
@@ -784,8 +784,8 @@ function MainApp() {
         {resolvedActiveTab === 'admin-bicicletas' && verticalConfig.showBicycleMap && (
           <>
             <AdminSectionBanner
-              title={`Flota de ${estudioActivo?.capacidad_sala || 15} ${verticalConfig.recursoPlural}`}
-              description={`Monitorea y gestiona el inventario de ${verticalConfig.recursoCortoPlural}, estados de mantenimiento y capacidad activa en ${verticalConfig.espacio.toLowerCase()}.`}
+              title={`Gestión de ${vertical.recursoPlural}`}
+              description={`Monitorea y gestiona el inventario de ${vertical.recursoPlural.toLowerCase()}, estados de mantenimiento y capacidad activa en ${verticalConfig.espacio.toLowerCase()}.`}
             />
             <BicicletasAdminView />
           </>

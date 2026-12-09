@@ -20,7 +20,6 @@ import {
   X,
   RotateCcw,
   Building2,
-  LayoutGrid,
 } from 'lucide-react'
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
@@ -28,6 +27,7 @@ import { Badge } from '@/components/ui/badge'
 import { Input } from '@/components/ui/input'
 import { QRCode } from '@/components/ui/qr-code'
 import { useBranding } from '@/context/BrandingContext'
+import { getVerticalConfig, getVerticalIcon } from '@/config/verticalsConfig'
 import { toast } from '@/components/ui/use-toast'
 import { clasesService, type ClaseConOcupacion, type BicicletaOcupacion } from '@/services/clasesService'
 import { reservasService, type CrearReservaParams } from '@/services/reservasService'
@@ -112,7 +112,12 @@ export const IndoorBikeMap: React.FC<IndoorBikeMapProps> = ({
   onVolverAlDashboard,
   onCambiarEstudio,
 }) => {
-  const { currentPalette, empresaId, studioName, verticalConfig, isSingleTenant } = useBranding()
+  const { currentPalette, empresaId, studioName, estudioActivo, verticalConfig, isSingleTenant } = useBranding()
+  const vertical = useMemo(
+    () => getVerticalConfig(estudioActivo?.tipo_negocio),
+    [estudioActivo?.tipo_negocio]
+  )
+  const VerticalIcon = getVerticalIcon(vertical.iconName)
   const sesionMasculina = ['Turno', 'WOD'].includes(verticalConfig.sesionSingular)
   const confirmClassId = useId()
   const confirmBikeId = useId()
@@ -1251,21 +1256,19 @@ export const IndoorBikeMap: React.FC<IndoorBikeMapProps> = ({
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                 <div>
                   <CardTitle className="text-base flex items-center gap-2">
-                    {verticalConfig.showBicycleMap ? (
-                      <Bike className={`w-5 h-5 ${currentPalette.textClass}`} />
-                    ) : (
-                      <LayoutGrid className={`w-5 h-5 ${currentPalette.textClass}`} />
-                    )}
+                    <VerticalIcon className={`w-5 h-5 ${currentPalette.textClass}`} />
                     {salaTitle}
                   </CardTitle>
                   <CardDescription className="text-xs">
                     {claseLleno
                       ? 'Todos los puestos están reservados para este horario.'
+                      : vertical.layoutMapa === 'aforo_libre'
+                      ? `Disponibilidad en tiempo real para esta ${vertical.sesionSingular.toLowerCase()}.`
                       : `Haz clic en ${
-                          ['Reformer', 'Sillón', 'Cupo', 'Consultorio', 'Puesto'].includes(verticalConfig.recursoSingular)
+                          ['Mat', 'Consultorio', 'Espacio'].includes(vertical.recursoSingular)
                             ? 'un'
                             : 'una'
-                        } ${verticalConfig.recursoSingular.toLowerCase()} libre para asignarte ese puesto durante la ${verticalConfig.sesionSingular.toLowerCase()}.`}
+                        } ${vertical.recursoSingular.toLowerCase()} libre para apartar tu ${vertical.sesionSingular.toLowerCase()}.`}
                   </CardDescription>
                 </div>
 
@@ -1288,40 +1291,217 @@ export const IndoorBikeMap: React.FC<IndoorBikeMapProps> = ({
             </CardHeader>
 
             <CardContent className="p-6 bg-slate-950/5 dark:bg-slate-950/30">
-              {/* Tarima del Instructor / Podium al frente */}
-              <div className="max-w-md mx-auto mb-8">
-                <div className="relative py-2.5 px-6 rounded-xl border border-dashed border-border bg-card/80 text-center shadow-sm">
-                  <div className="flex items-center justify-center gap-2 text-xs font-bold uppercase tracking-wider text-muted-foreground">
-                    <Sparkles className={`w-4 h-4 ${currentPalette.textClass}`} />
-                    <span>
-                      {verticalConfig.showBicycleMap
-                        ? 'TARIMA DEL INSTRUCTOR / PANTALLA RITMO'
-                        : `FRENTE DE ${verticalConfig.espacio.toUpperCase()} / RECEPCIÓN`}
-                    </span>
-                    <Sparkles className={`w-4 h-4 ${currentPalette.textClass}`} />
-                  </div>
-                  <div className="text-[10px] text-muted-foreground mt-0.5">
-                    Coach: {claseSeleccionada?.instructor?.nombre_completo || 'Coach Master'}
+              {/* Tarima frontal solo en grid_puestos */}
+              {vertical.layoutMapa === 'grid_puestos' && (
+                <div className="max-w-md mx-auto mb-8">
+                  <div className="relative py-2.5 px-6 rounded-xl border border-dashed border-border bg-card/80 text-center shadow-sm">
+                    <div className="flex items-center justify-center gap-2 text-xs font-bold uppercase tracking-wider text-muted-foreground">
+                      <Sparkles className={`w-4 h-4 ${currentPalette.textClass}`} />
+                      <span>
+                        {vertical.key === 'spinning'
+                          ? 'TARIMA DEL INSTRUCTOR / PANTALLA RITMO'
+                          : `FRENTE DE ${verticalConfig.espacio.toUpperCase()} / RECEPCIÓN`}
+                      </span>
+                      <Sparkles className={`w-4 h-4 ${currentPalette.textClass}`} />
+                    </div>
+                    <div className="text-[10px] text-muted-foreground mt-0.5">
+                      Coach: {claseSeleccionada?.instructor?.nombre_completo || 'Coach Master'}
+                    </div>
                   </div>
                 </div>
-              </div>
+              )}
 
               {loadingBicis ? (
                 <div className="h-64 flex items-center justify-center">
                   <Loader2 className="w-8 h-8 animate-spin text-muted-foreground" />
                 </div>
-              ) : filasBicicletas.length === 0 ? (
+              ) : bicicletas.length === 0 ? (
                 <div className="py-12 text-center text-xs text-muted-foreground border border-dashed rounded-xl bg-card/50 space-y-1.5 px-4">
                   <p className="font-semibold text-foreground">
-                    No hay {verticalConfig.recursoCortoPlural} disponibles para mostrar en este {verticalConfig.espacio.toLowerCase()}.
+                    No hay {vertical.recursoPlural.toLowerCase()} disponibles para mostrar en este {verticalConfig.espacio.toLowerCase()}.
                   </p>
                   <p>
                     {claseSeleccionada
                       ? `Verifica los puestos registrados para la capacidad (${capacidadActual}) de esta sesión.`
-                      : `Selecciona o programa una ${verticalConfig.sesionSingular.toLowerCase()} para visualizar la distribución de puestos.`}
+                      : `Selecciona o programa una ${vertical.sesionSingular.toLowerCase()} para visualizar la disponibilidad.`}
                   </p>
                 </div>
+              ) : vertical.layoutMapa === 'canchas_cards' ? (
+                /* LAYOUT 2: Tarjetas visuales con SVG de cancha deportiva */
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  {bicicletas.map((cancha) => {
+                    const isAvailable = cancha.activo && !cancha.ocupada && cancha.estado === 'disponible'
+                    const isSelected = selectedBici?.id === cancha.id
+                    return (
+                      <button
+                        key={cancha.id}
+                        type="button"
+                        disabled={!isAvailable}
+                        onClick={() => handleSelectBike(cancha)}
+                        className={`text-left rounded-2xl border p-4 transition-all ${
+                          isSelected
+                            ? `${currentPalette.borderClass} ring-2 ${currentPalette.ringClass} bg-card shadow-md`
+                            : isAvailable
+                            ? 'border-emerald-500/30 bg-card hover:border-emerald-500 hover:shadow-sm cursor-pointer'
+                            : 'border-border/50 bg-muted/40 opacity-60 cursor-not-allowed'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between mb-3">
+                          <div>
+                            <span className="text-sm font-black text-foreground">
+                              {vertical.recursoSingular} #{cancha.numero}
+                            </span>
+                            <p className="text-[11px] text-muted-foreground">{cancha.modelo || vertical.placeholderModelo}</p>
+                          </div>
+                          <Badge
+                            variant="secondary"
+                            className={`text-[10px] font-bold ${
+                              isSelected
+                                ? `${currentPalette.bgClass} text-white`
+                                : isAvailable
+                                ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-400'
+                                : 'bg-muted text-muted-foreground'
+                            }`}
+                          >
+                            {isSelected ? 'Seleccionada' : isAvailable ? 'Disponible' : 'Reservada'}
+                          </Badge>
+                        </div>
+
+                        <div className="relative h-24 rounded-xl border border-emerald-500/30 bg-emerald-600/10 flex items-center justify-center overflow-hidden">
+                          <svg
+                            viewBox="0 0 220 90"
+                            className="w-full h-full text-emerald-600/50 dark:text-emerald-400/45"
+                            fill="none"
+                            stroke="currentColor"
+                            strokeWidth="2"
+                          >
+                            <rect x="10" y="8" width="200" height="74" rx="4" />
+                            <line x1="110" y1="8" x2="110" y2="82" />
+                            <circle cx="110" cy="45" r="14" />
+                            <rect x="10" y="24" width="26" height="42" />
+                            <rect x="184" y="24" width="26" height="42" />
+                          </svg>
+                        </div>
+                      </button>
+                    )
+                  })}
+                </div>
+              ) : vertical.layoutMapa === 'aforo_libre' ? (
+                /* LAYOUT 3: Gimnasio - Indicador visual de aforo libre con selección automática */
+                (() => {
+                  const totalCupos = bicicletas.length
+                  const ocupadosCount = totalCupos - puestosLibres
+                  const porcentajeOcupacion = totalCupos > 0 ? Math.round((ocupadosCount / totalCupos) * 100) : 0
+                  const primerDisponible = bicicletas.find(
+                    (b) => b.activo && !b.ocupada && b.estado === 'disponible'
+                  )
+                  return (
+                    <div className="max-w-lg mx-auto rounded-2xl border bg-card p-6 space-y-5 text-center shadow-sm">
+                      <div className="w-12 h-12 rounded-2xl bg-primary/10 mx-auto flex items-center justify-center">
+                        <VerticalIcon className={`w-6 h-6 ${currentPalette.textClass}`} />
+                      </div>
+                      <div className="space-y-1">
+                        <h3 className="text-xl font-black text-foreground">
+                          {puestosLibres} cupos libres de {totalCupos}
+                        </h3>
+                        <p className="text-xs text-muted-foreground">
+                          {claseSeleccionada?.titulo || vertical.label} • Aforo controlado en tiempo real
+                        </p>
+                      </div>
+                      <div className="space-y-1.5 text-left">
+                        <div className="flex justify-between text-[11px] font-semibold text-muted-foreground">
+                          <span>Ocupación actual</span>
+                          <span>{porcentajeOcupacion}%</span>
+                        </div>
+                        <div className="w-full h-2.5 rounded-full bg-muted overflow-hidden">
+                          <div
+                            className={`h-full rounded-full transition-all ${currentPalette.bgClass}`}
+                            style={{ width: `${porcentajeOcupacion}%` }}
+                          />
+                        </div>
+                      </div>
+                      <Button
+                        type="button"
+                        disabled={!primerDisponible}
+                        onClick={() => {
+                          if (primerDisponible) handleSelectBike(primerDisponible)
+                        }}
+                        className={`w-full font-bold text-white ${currentPalette.bgClass} hover:opacity-90`}
+                      >
+                        {selectedBici
+                          ? `Cupo Apartado (${vertical.recursoSingular} #${selectedBici.numero})`
+                          : 'Apartar mi Cupo en esta Franja'}
+                      </Button>
+                    </div>
+                  )
+                })()
+              ) : vertical.layoutMapa === 'estaciones_cards' ? (
+                /* LAYOUT 4: Belleza & Spa / Salud - Tarjetas por estación o consultorio */
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                  {bicicletas.map((estacion) => {
+                    const isAvailable = estacion.activo && !estacion.ocupada && estacion.estado === 'disponible'
+                    const isSelected = selectedBici?.id === estacion.id
+                    const actionLabel =
+                      vertical.recursoSingular === 'Consultorio'
+                        ? 'Agendar en este Consultorio'
+                        : `Agendar en esta ${vertical.recursoSingular}`
+                    return (
+                      <div
+                        key={estacion.id}
+                        className={`rounded-2xl border p-4 flex flex-col justify-between gap-3 transition-all ${
+                          isSelected
+                            ? `${currentPalette.borderClass} ring-2 ${currentPalette.ringClass} bg-card shadow-md`
+                            : isAvailable
+                            ? 'border-border bg-card hover:border-primary/40'
+                            : 'border-border/50 bg-muted/40 opacity-60'
+                        }`}
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="flex items-center gap-2.5">
+                            <div className="w-10 h-10 rounded-xl bg-primary/10 flex items-center justify-center shrink-0">
+                              <VerticalIcon className={`w-5 h-5 ${currentPalette.textClass}`} />
+                            </div>
+                            <div>
+                              <h4 className="text-sm font-black text-foreground">
+                                {vertical.recursoSingular} #{estacion.numero}
+                              </h4>
+                              <p className="text-[11px] text-muted-foreground">
+                                {estacion.modelo || vertical.placeholderModelo}
+                              </p>
+                            </div>
+                          </div>
+                          <Badge
+                            variant="secondary"
+                            className={`text-[10px] font-bold ${
+                              isSelected
+                                ? `${currentPalette.bgClass} text-white`
+                                : isAvailable
+                                ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-400'
+                                : 'bg-muted text-muted-foreground'
+                            }`}
+                          >
+                            {isSelected ? 'Elegida' : isAvailable ? 'Libre' : 'Ocupada'}
+                          </Badge>
+                        </div>
+
+                        <Button
+                          type="button"
+                          size="sm"
+                          disabled={!isAvailable}
+                          onClick={() => handleSelectBike(estacion)}
+                          variant={isSelected ? 'default' : 'outline'}
+                          className={`w-full text-xs font-bold ${
+                            isSelected ? `${currentPalette.bgClass} text-white` : ''
+                          }`}
+                        >
+                          {isSelected ? 'Seleccionada' : actionLabel}
+                        </Button>
+                      </div>
+                    )
+                  })}
+                </div>
               ) : (
+                /* LAYOUT 1: Grid de Puestos */
                 <div className="space-y-4">
                   {filasBicicletas.map((filaItems, rowIndex) => {
                     const firstNum = String(filaItems[0]?.numero ?? rowIndex * 5 + 1).padStart(2, '0')
@@ -1342,7 +1522,7 @@ export const IndoorBikeMap: React.FC<IndoorBikeMapProps> = ({
                             Fila {rowIndex + 1} — {zonaLabel}
                           </span>
                           <span className="text-[10px] text-muted-foreground font-mono">
-                            {verticalConfig.recursoPlural}{' '}
+                            {vertical.recursoPlural}{' '}
                             {firstNum === lastNum ? firstNum : `${firstNum} - ${lastNum}`}
                           </span>
                         </div>
@@ -1354,8 +1534,8 @@ export const IndoorBikeMap: React.FC<IndoorBikeMapProps> = ({
                               isSelected={selectedBici?.id === bike.id}
                               onSelect={handleSelectBike}
                               palette={currentPalette}
-                              recursoLabel={verticalConfig.recursoSingular}
-                              showBikeIcon={verticalConfig.showBicycleMap}
+                              recursoLabel={vertical.recursoSingular}
+                              iconComponent={VerticalIcon}
                             />
                           ))}
                         </div>
@@ -1367,19 +1547,10 @@ export const IndoorBikeMap: React.FC<IndoorBikeMapProps> = ({
 
               {/* Indicador inferior */}
               <div className="mt-6 text-center text-xs text-muted-foreground flex items-center justify-center gap-1.5">
-                {verticalConfig.showBicycleMap ? (
-                  <>
-                    <Bike className="w-3.5 h-3.5" />
-                    <span>Stages SC3 Smart Bikes con medidor de potencia y resistencia magnética.</span>
-                  </>
-                ) : (
-                  <>
-                    <LayoutGrid className="w-3.5 h-3.5" />
-                    <span>
-                      Equipamiento verificado de {studioName} ({verticalConfig.recursoPlural}).
-                    </span>
-                  </>
-                )}
+                <VerticalIcon className="w-3.5 h-3.5" />
+                <span>
+                  Equipamiento verificado de {studioName} ({vertical.recursoPlural}).
+                </span>
               </div>
             </CardContent>
           </Card>
@@ -1390,17 +1561,13 @@ export const IndoorBikeMap: React.FC<IndoorBikeMapProps> = ({
           <Card className="border-border/80 shadow-md sticky top-6">
             <CardHeader className="p-4 border-b">
               <CardTitle className="text-base flex items-center gap-2">
-                {verticalConfig.showBicycleMap ? (
-                  <Bike className={`w-4 h-4 ${currentPalette.textClass}`} />
-                ) : (
-                  <LayoutGrid className={`w-4 h-4 ${currentPalette.textClass}`} />
-                )}
-                {claseLleno ? `Estado de ${sesionMasculina ? 'l' : 'la'} ${verticalConfig.sesionSingular}` : `${verticalConfig.recursoSingular} Seleccionada`}
+                <VerticalIcon className={`w-4 h-4 ${currentPalette.textClass}`} />
+                {claseLleno ? `Estado de ${sesionMasculina ? 'l' : 'la'} ${vertical.sesionSingular}` : `${vertical.recursoSingular} Seleccionada`}
               </CardTitle>
               <CardDescription className="text-xs">
                 {claseLleno
                   ? 'Gestiona tu turno en la lista de espera.'
-                  : `Verifica los detalles antes de apartar tu ${verticalConfig.recursoSingular.toLowerCase()}.`}
+                  : `Verifica los detalles antes de apartar tu ${vertical.recursoSingular.toLowerCase()}.`}
               </CardDescription>
             </CardHeader>
 
@@ -1430,7 +1597,7 @@ export const IndoorBikeMap: React.FC<IndoorBikeMapProps> = ({
                       </div>
 
                       <p className="text-[11px] text-muted-foreground leading-relaxed">
-                        Si un ciclista cancela con más de 2 horas de anticipación, serás asignado y
+                        Si otro usuario cancela con más de 2 horas de anticipación, serás asignado y
                         notificado automáticamente.
                       </p>
 
@@ -1488,10 +1655,10 @@ export const IndoorBikeMap: React.FC<IndoorBikeMapProps> = ({
                   <div className="flex items-center justify-between">
                     <div>
                       <span className="text-[10px] text-muted-foreground uppercase font-bold tracking-wider">
-                        {verticalConfig.recursoSingular}
+                        {vertical.recursoSingular}
                       </span>
                       <div className="text-2xl font-black flex items-center gap-2">
-                        <span>{verticalConfig.recursoSingular} #{selectedBici.numero}</span>
+                        <span>{vertical.recursoSingular} #{selectedBici.numero}</span>
                         <Badge variant="outline" className="text-xs font-mono">
                           {selectedBici.codigo}
                         </Badge>
@@ -1525,16 +1692,14 @@ export const IndoorBikeMap: React.FC<IndoorBikeMapProps> = ({
                 </div>
               ) : (
                 <div className="p-6 rounded-xl border border-dashed text-center text-muted-foreground space-y-2">
-                  {verticalConfig.showBicycleMap ? (
-                    <Bike className="w-8 h-8 mx-auto opacity-30" />
-                  ) : (
-                    <LayoutGrid className="w-8 h-8 mx-auto opacity-30" />
-                  )}
+                  <VerticalIcon className="w-8 h-8 mx-auto opacity-30" />
                   <p className="font-medium text-xs">
-                    Ningún {verticalConfig.recursoSingular.toLowerCase()} seleccionado
+                    Ningún {vertical.recursoSingular.toLowerCase()} seleccionado
                   </p>
                   <p className="text-[11px] text-muted-foreground">
-                    Toca uno de los puestos verdes disponibles en el mapa para continuar.
+                    {vertical.layoutMapa === 'aforo_libre'
+                      ? 'Presiona "Apartar mi Cupo en esta Franja" para continuar.'
+                      : 'Toca uno de los espacios disponibles para continuar.'}
                   </p>
                 </div>
               )}
@@ -1620,7 +1785,7 @@ export const IndoorBikeMap: React.FC<IndoorBikeMapProps> = ({
                   <span>
                     {selectedBloques.length > 1
                       ? `Confirmar ${selectedBloques.length} Reservas`
-                      : `Confirmar Reserva de ${verticalConfig.recursoSingular}`}
+                      : `Confirmar Reserva de ${vertical.recursoSingular}`}
                   </span>
                   <ChevronRight className="w-4 h-4 ml-1" />
                 </Button>
@@ -1649,7 +1814,7 @@ export const IndoorBikeMap: React.FC<IndoorBikeMapProps> = ({
                 </button>
               </div>
               <CardDescription className="text-xs">
-                Se apartará {verticalConfig.recursoSingular} #{selectedBici.numero} a tu nombre mediante la función RPC segura.
+                Se apartará {vertical.recursoSingular} #{selectedBici.numero} a tu nombre mediante la función RPC segura.
               </CardDescription>
             </CardHeader>
 
@@ -1909,7 +2074,7 @@ interface BikeSeatButtonProps {
   onSelect: (bike: BicicletaOcupacion) => void
   palette: { bgClass: string; borderClass: string; textClass: string; ringClass: string }
   recursoLabel?: string
-  showBikeIcon?: boolean
+  iconComponent?: React.ElementType
 }
 
 const BikeSeatButton: React.FC<BikeSeatButtonProps> = ({
@@ -1918,7 +2083,7 @@ const BikeSeatButton: React.FC<BikeSeatButtonProps> = ({
   onSelect,
   palette,
   recursoLabel = 'Recurso',
-  showBikeIcon = true,
+  iconComponent: IconComponent = Bike,
 }) => {
   const isAvailable = !bike.ocupada && bike.estado === 'disponible'
 
@@ -1966,11 +2131,7 @@ const BikeSeatButton: React.FC<BikeSeatButtonProps> = ({
 
       {/* Ícono central del recurso */}
       <div className="my-auto">
-        {showBikeIcon ? (
-          <Bike className={`w-5 h-5 sm:w-6 sm:h-6 ${isSelected ? 'text-white' : ''}`} />
-        ) : (
-          <LayoutGrid className={`w-5 h-5 sm:w-6 sm:h-6 ${isSelected ? 'text-white' : ''}`} />
-        )}
+        <IconComponent className={`w-5 h-5 sm:w-6 sm:h-6 ${isSelected ? 'text-white' : ''}`} />
       </div>
 
       {/* Pie con estado */}

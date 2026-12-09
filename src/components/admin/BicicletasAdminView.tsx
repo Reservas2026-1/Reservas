@@ -1,6 +1,5 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react'
 import {
-  Bike,
   LayoutGrid,
   PlusCircle,
   Layers,
@@ -29,6 +28,7 @@ import {
 } from '@/components/ui/select'
 import { toast } from '@/components/ui/use-toast'
 import { useBranding, getConfiguracionVertical } from '@/context/BrandingContext'
+import { getVerticalConfig, getVerticalIcon } from '@/config/verticalsConfig'
 import {
   bicicletasService,
   type MetricasBicicletas,
@@ -42,6 +42,8 @@ type FiltroEstado = 'todas' | 'activas' | 'mantenimiento' | 'inactivas'
 export const BicicletasAdminView: React.FC = () => {
   const { currentPalette, empresaId, estudioActivo } = useBranding()
   const verticalConfig = getConfiguracionVertical(estudioActivo?.tipo_negocio)
+  const vertical = getVerticalConfig(estudioActivo?.tipo_negocio)
+  const VerticalIcon = getVerticalIcon(vertical.iconName)
 
   // Datos principales
   const [bicicletas, setBicicletas] = useState<Tables<'bicicletas'>[]>([])
@@ -71,7 +73,7 @@ export const BicicletasAdminView: React.FC = () => {
   // Formularios
   const [formSingle, setFormSingle] = useState({
     numero: '1',
-    modelo: 'Stages SC3 Magnetic',
+    modelo: vertical.placeholderModelo,
     fila: '1',
     columna: '1',
     estado: 'disponible' as 'disponible' | 'mantenimiento',
@@ -80,7 +82,7 @@ export const BicicletasAdminView: React.FC = () => {
 
   const [formBatch, setFormBatch] = useState({
     cantidad: '5',
-    modelo: 'Stages SC3 Magnetic',
+    modelo: vertical.placeholderModelo,
     filaInicio: '1',
   })
 
@@ -176,7 +178,7 @@ export const BicicletasAdminView: React.FC = () => {
     setEditingBici(null)
     setFormSingle({
       numero: String(nextNum),
-      modelo: verticalConfig.showBicycleMap ? 'Stages SC3 Magnetic' : 'Estándar',
+      modelo: vertical.placeholderModelo,
       fila: String(fila),
       columna: String(columna),
       estado: 'disponible',
@@ -287,7 +289,7 @@ export const BicicletasAdminView: React.FC = () => {
   const abrirCrearLote = () => {
     setFormBatch({
       cantidad: '5',
-      modelo: verticalConfig.showBicycleMap ? 'Stages SC3 Magnetic' : 'Estándar',
+      modelo: vertical.placeholderModelo,
       filaInicio: '1',
     })
     setModalBatchOpen(true)
@@ -476,11 +478,7 @@ export const BicicletasAdminView: React.FC = () => {
               </p>
             </div>
             <div className="w-10 h-10 rounded-xl bg-primary/10 flex items-center justify-center shrink-0">
-              {verticalConfig.showBicycleMap ? (
-                <Bike className={`w-5 h-5 ${currentPalette.textClass}`} />
-              ) : (
-                <LayoutGrid className={`w-5 h-5 ${currentPalette.textClass}`} />
-              )}
+              <VerticalIcon className={`w-5 h-5 ${currentPalette.textClass}`} />
             </div>
           </CardContent>
         </Card>
@@ -554,7 +552,7 @@ export const BicicletasAdminView: React.FC = () => {
             <div className="relative flex-1 max-w-md">
               <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
               <Input
-                placeholder={`Buscar por número, código o modelo de ${verticalConfig.recursoSingular.toLowerCase()}...`}
+                placeholder={`Buscar por número, código o modelo de ${vertical.recursoSingular.toLowerCase()}...`}
                 value={busqueda}
                 onChange={(e) => setBusqueda(e.target.value)}
                 className="pl-9 h-9 text-xs"
@@ -603,7 +601,7 @@ export const BicicletasAdminView: React.FC = () => {
                 className={`h-9 text-xs font-bold gap-1.5 ${currentPalette.bgClass} text-white shadow-sm`}
               >
                 <PlusCircle className="w-4 h-4" />
-                <span>+ Agregar {verticalConfig.recursoSingular}</span>
+                <span>+ Agregar {vertical.recursoSingular}</span>
               </Button>
             </div>
           </div>
@@ -698,15 +696,11 @@ export const BicicletasAdminView: React.FC = () => {
       ) : bicicletasFiltradas.length === 0 ? (
         <Card className="border-dashed p-12 text-center text-muted-foreground space-y-3">
           <div className="w-12 h-12 rounded-full bg-muted mx-auto flex items-center justify-center">
-            {verticalConfig.showBicycleMap ? (
-              <Bike className="w-6 h-6" />
-            ) : (
-              <LayoutGrid className="w-6 h-6" />
-            )}
+            <VerticalIcon className="w-6 h-6" />
           </div>
           <div className="space-y-1">
             <h4 className="text-sm font-bold text-foreground">
-              No se encontraron {verticalConfig.recursoPlural.toLowerCase()}
+              No se encontraron {vertical.recursoPlural.toLowerCase()}
             </h4>
             <p className="text-xs">
               {busqueda
@@ -726,14 +720,14 @@ export const BicicletasAdminView: React.FC = () => {
                 Limpiar búsqueda
               </Button>
             )}
-            <Button
-              type="button"
-              size="sm"
-              onClick={abrirCrearSingle}
-              className={`text-xs font-bold ${currentPalette.bgClass} text-white`}
-            >
-              + Agregar {verticalConfig.recursoSingular}
-            </Button>
+              <Button
+                type="button"
+                size="sm"
+                onClick={abrirCrearSingle}
+                className={`text-xs font-bold ${currentPalette.bgClass} text-white`}
+              >
+                + Agregar {vertical.recursoSingular}
+              </Button>
           </div>
         </Card>
       ) : vistaModo === 'grid' ? (
@@ -793,6 +787,45 @@ export const BicicletasAdminView: React.FC = () => {
                 </CardHeader>
 
                 <CardContent className="p-3.5 space-y-3">
+                  {/* Cabecera / Ilustración visual adaptada por vertical */}
+                  {vertical.layoutMapa === 'canchas_cards' ? (
+                    <div className="relative h-16 rounded-lg border border-emerald-500/30 bg-emerald-600/10 overflow-hidden flex items-center justify-center">
+                      <svg
+                        viewBox="0 0 180 70"
+                        className="w-full h-full text-emerald-600/45 dark:text-emerald-400/40"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="1.8"
+                      >
+                        <rect x="8" y="6" width="164" height="58" rx="3" />
+                        <line x1="90" y1="6" x2="90" y2="64" />
+                        <circle cx="90" cy="35" r="11" />
+                        <rect x="8" y="19" width="20" height="32" />
+                        <rect x="152" y="19" width="20" height="32" />
+                      </svg>
+                      <span className="absolute bottom-1 right-2 text-[9px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-300">
+                        {vertical.recursoSingular} #{bici.numero}
+                      </span>
+                    </div>
+                  ) : vertical.key === 'pilates_yoga' ? (
+                    <div className="h-12 rounded-lg border border-purple-500/20 bg-purple-500/5 px-3 flex items-center justify-between">
+                      <div className="flex items-center gap-2">
+                        <div className="w-7 h-3 rounded-sm border-2 border-purple-500/60 bg-purple-500/20" />
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-purple-700 dark:text-purple-300">
+                          Mat / Reformer
+                        </span>
+                      </div>
+                      <VerticalIcon className="w-4 h-4 text-purple-600 dark:text-purple-400" />
+                    </div>
+                  ) : vertical.layoutMapa === 'estaciones_cards' ? (
+                    <div className="h-12 rounded-lg border border-primary/20 bg-primary/5 px-3 flex items-center justify-between">
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-foreground/80">
+                        {vertical.recursoSingular} #{bici.numero}
+                      </span>
+                      <VerticalIcon className={`w-4 h-4 ${currentPalette.textClass}`} />
+                    </div>
+                  ) : null}
+
                   {/* Icono central + Modelo */}
                   <div className="flex items-center gap-2.5">
                     <div
@@ -804,15 +837,11 @@ export const BicicletasAdminView: React.FC = () => {
                           : `bg-primary/10 ${currentPalette.textClass}`
                       }`}
                     >
-                      {verticalConfig.showBicycleMap ? (
-                        <Bike className="w-5 h-5" />
-                      ) : (
-                        <LayoutGrid className="w-5 h-5" />
-                      )}
+                      <VerticalIcon className="w-5 h-5" />
                     </div>
                     <div className="min-w-0">
                       <p className="text-xs font-bold text-foreground truncate" title={bici.modelo}>
-                        {bici.modelo || 'Estándar'}
+                        {bici.modelo || vertical.placeholderModelo}
                       </p>
                       <p className="text-[10px] text-muted-foreground">
                         Fila {bici.fila || 1} • {getZonaLabel(bici.fila)} (Col {bici.columna || 1})
@@ -1021,14 +1050,10 @@ export const BicicletasAdminView: React.FC = () => {
             <CardHeader className="p-5 pb-3 border-b">
               <div className="flex justify-between items-center">
                 <CardTitle className="text-base flex items-center gap-2">
-                  {verticalConfig.showBicycleMap ? (
-                    <Bike className={`w-4 h-4 ${currentPalette.textClass}`} />
-                  ) : (
-                    <LayoutGrid className={`w-4 h-4 ${currentPalette.textClass}`} />
-                  )}
+                  <VerticalIcon className={`w-4 h-4 ${currentPalette.textClass}`} />
                   {editingBici
-                    ? `Editar ${verticalConfig.recursoSingular} #${editingBici.numero}`
-                    : `Nueva ${verticalConfig.recursoSingular}`}
+                    ? `Editar ${vertical.recursoSingular} #${editingBici.numero}`
+                    : `Nueva ${vertical.recursoSingular}`}
                 </CardTitle>
                 <button
                   type="button"
@@ -1091,7 +1116,7 @@ export const BicicletasAdminView: React.FC = () => {
                 <div className="space-y-1">
                   <label className="font-bold text-foreground">Modelo o Referencia</label>
                   <Input
-                    placeholder="Ej: Stages SC3 Magnetic, Concept2 BikeErg"
+                    placeholder={`Ej: ${vertical.placeholderModelo}`}
                     value={formSingle.modelo}
                     onChange={(e) =>
                       setFormSingle((prev) => ({ ...prev, modelo: e.target.value }))
@@ -1176,7 +1201,7 @@ export const BicicletasAdminView: React.FC = () => {
               <div className="flex justify-between items-center">
                 <CardTitle className="text-base flex items-center gap-2">
                   <Layers className={`w-4 h-4 ${currentPalette.textClass}`} />
-                  Crear Lote de {verticalConfig.recursoPlural}
+                  Crear Lote de {vertical.recursoPlural}
                 </CardTitle>
                 <button
                   type="button"
@@ -1213,7 +1238,7 @@ export const BicicletasAdminView: React.FC = () => {
                 <div className="space-y-1">
                   <label className="font-bold text-foreground">Modelo / Referencia</label>
                   <Input
-                    placeholder="Ej: Stages SC3 Magnetic"
+                    placeholder={`Ej: ${vertical.placeholderModelo}`}
                     value={formBatch.modelo}
                     onChange={(e) =>
                       setFormBatch((prev) => ({ ...prev, modelo: e.target.value }))

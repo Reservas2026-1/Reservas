@@ -24,14 +24,15 @@ import {
   ExternalLink,
   Copy,
   MapPin,
-  Flame,
   Eye,
   EyeOff,
   Gift,
+  Search,
 } from 'lucide-react'
 import { Input } from '@/components/ui/input'
 import { Badge } from '@/components/ui/badge'
 import { useBranding } from '@/context/BrandingContext'
+import { getVerticalConfig, getVerticalIcon, matchVerticalBySearch } from '@/config/verticalsConfig'
 import { authService, type RegisterStudioResult } from '@/services/authService'
 import type { Tables } from '@/types/database'
 
@@ -62,7 +63,7 @@ export const RUBROS_CATALOG: RubroInfo[] = [
     icon: Activity,
     defaultImage: '/Sppining.png',
     sampleTitle: 'Velox Cycle Club',
-    sampleSubtitle: 'Sala indoor con 15 bicis de alta potencia',
+    sampleSubtitle: 'Sala indoor de alta potencia',
   },
   {
     id: 'Pilates / Yoga',
@@ -180,6 +181,7 @@ export const AuthView: React.FC<AuthViewProps> = ({
   const [studioNameError, setStudioNameError] = useState<string | null>(null)
   const [checkingStudioName, setCheckingStudioName] = useState(false)
   const [selectedRubro, setSelectedRubro] = useState<RubroInfo>(() => mapInitialRubro(initialRubro))
+  const [rubroSearch, setRubroSearch] = useState('')
   const [nombreAdmin, setNombreAdmin] = useState('')
   const [telefono, setTelefono] = useState('')
   const [adminEmail, setAdminEmail] = useState('')
@@ -208,6 +210,13 @@ export const AuthView: React.FC<AuthViewProps> = ({
   const previewPortada = useMemo(() => {
     return selectedRubro.defaultImage
   }, [selectedRubro])
+
+  const filteredRubros = useMemo(() => {
+    return RUBROS_CATALOG.filter((rubro) => matchVerticalBySearch(rubro.id, rubroSearch))
+  }, [rubroSearch])
+
+  const vertical = useMemo(() => getVerticalConfig(selectedRubro.id), [selectedRubro.id])
+  const VerticalIcon = getVerticalIcon(vertical.iconName)
 
   // Handler: Iniciar Sesión con Correo y Contraseña
   const handleSignIn = async (e: React.FormEvent) => {
@@ -1019,34 +1028,71 @@ export const AuthView: React.FC<AuthViewProps> = ({
                                 {selectedRubro.shortLabel}
                               </span>
                             </label>
-                            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-                              {RUBROS_CATALOG.map((rubro) => {
-                                const Icon = rubro.icon
-                                const isSelected = selectedRubro.id === rubro.id
-                                return (
-                                  <button
-                                    key={rubro.id}
-                                    type="button"
-                                    onClick={() => setSelectedRubro(rubro)}
-                                    className={`p-2.5 rounded-xl text-left transition-all cursor-pointer flex flex-col gap-1.5 ${isSelected
-                                      ? 'border-2 border-[#C8102E] bg-rose-50/60 text-[#C8102E] font-semibold'
-                                      : 'border border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:bg-slate-50'
-                                      }`}
-                                  >
-                                    <div className="flex items-center justify-between">
-                                      <Icon
-                                        className={`w-4 h-4 ${isSelected ? 'text-[#C8102E]' : 'text-slate-400'
-                                          }`}
-                                      />
-                                      {isSelected && (
-                                        <span className="w-2 h-2 rounded-full bg-[#C8102E]" />
-                                      )}
-                                    </div>
-                                    <span className="text-xs truncate">{rubro.shortLabel}</span>
-                                  </button>
-                                )
-                              })}
+                            <div className="relative">
+                              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-slate-400 pointer-events-none" />
+                              <Input
+                                type="text"
+                                value={rubroSearch}
+                                onChange={(e) => setRubroSearch(e.target.value)}
+                                placeholder="Filtra o busca tu negocio (ej. Pádel, CrossFit, Barbería, Fisio)..."
+                                className="bg-slate-50 border border-slate-200 focus:border-[#C8102E] focus:bg-white focus-visible:ring-0 rounded-xl h-9 text-xs pl-8 pr-7"
+                              />
+                              {rubroSearch && (
+                                <button
+                                  type="button"
+                                  onClick={() => setRubroSearch('')}
+                                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 text-xs cursor-pointer"
+                                  aria-label="Limpiar búsqueda"
+                                >
+                                  ✕
+                                </button>
+                              )}
                             </div>
+                            {filteredRubros.length === 0 ? (
+                              <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50 p-3 text-center text-xs text-slate-500">
+                                No encontramos coincidencias para "{rubroSearch}". Prueba con otro término o selecciona{' '}
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setSelectedRubro(RUBROS_CATALOG[6])
+                                    setRubroSearch('')
+                                  }}
+                                  className="font-semibold text-[#C8102E] underline cursor-pointer"
+                                >
+                                  Servicios
+                                </button>
+                                .
+                              </div>
+                            ) : (
+                              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                                {filteredRubros.map((rubro) => {
+                                  const Icon = rubro.icon
+                                  const isSelected = selectedRubro.id === rubro.id
+                                  return (
+                                    <button
+                                      key={rubro.id}
+                                      type="button"
+                                      onClick={() => setSelectedRubro(rubro)}
+                                      className={`p-2.5 rounded-xl text-left transition-all cursor-pointer flex flex-col gap-1.5 ${isSelected
+                                        ? 'border-2 border-[#C8102E] bg-rose-50/60 text-[#C8102E] font-semibold'
+                                        : 'border border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:bg-slate-50'
+                                        }`}
+                                    >
+                                      <div className="flex items-center justify-between">
+                                        <Icon
+                                          className={`w-4 h-4 ${isSelected ? 'text-[#C8102E]' : 'text-slate-400'
+                                            }`}
+                                        />
+                                        {isSelected && (
+                                          <span className="w-2 h-2 rounded-full bg-[#C8102E]" />
+                                        )}
+                                      </div>
+                                      <span className="text-xs truncate">{rubro.shortLabel}</span>
+                                    </button>
+                                  )
+                                })}
+                              </div>
+                            )}
                           </div>
 
                           {/* Botón rojo píldora Siguiente paso */}
@@ -1311,7 +1357,7 @@ export const AuthView: React.FC<AuthViewProps> = ({
                         </h3>
                         <div className="inline-flex items-center gap-1 text-[10px] text-slate-300 mt-0.5 truncate max-w-full">
                           <MapPin className="w-2.5 h-2.5 shrink-0 text-slate-400" />
-                          <span className="truncate">{selectedRubro.sampleSubtitle || 'Sede Principal • Abierto hoy'}</span>
+                          <span className="truncate">{vertical.previewSubtitulo}</span>
                         </div>
                       </div>
                     </div>
@@ -1322,8 +1368,8 @@ export const AuthView: React.FC<AuthViewProps> = ({
                     <div className="p-3 rounded-2xl bg-white/5 border border-white/10 backdrop-blur-sm space-y-2">
                       <div className="flex items-center justify-between text-[11px]">
                         <span className="font-bold text-white flex items-center gap-1.5">
-                          <Flame className="w-3.5 h-3.5 text-[#C8102E]" />
-                          <span className="truncate">{selectedRubro.label}</span>
+                          <VerticalIcon className="w-3.5 h-3.5 text-[#C8102E]" />
+                          <span className="truncate">{vertical.label}</span>
                         </span>
                         <span className="font-mono text-[10px] text-slate-300 bg-white/10 px-2 py-0.5 rounded-full shrink-0">
                           18:30 hrs
@@ -1331,7 +1377,7 @@ export const AuthView: React.FC<AuthViewProps> = ({
                       </div>
 
                       <p className="text-[10px] text-slate-300 truncate">
-                        Coach Certificado • Sesión guiada de alta intensidad
+                        {vertical.previewSubtitulo}
                       </p>
 
                       <div className="pt-1.5 border-t border-white/10 space-y-1.5">
@@ -1339,7 +1385,7 @@ export const AuthView: React.FC<AuthViewProps> = ({
                           <span className="text-slate-400">Disponibilidad en vivo</span>
                           <span className="font-bold text-emerald-400 flex items-center gap-1">
                             <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-                            Cupos Disponibles
+                            {vertical.sesionSingular} disponible
                           </span>
                         </div>
 
@@ -1351,7 +1397,7 @@ export const AuthView: React.FC<AuthViewProps> = ({
                         </div>
 
                         <div className="flex items-center justify-between text-[9px] text-slate-400">
-                          <span>Aforo Controlado</span>
+                          <span>{vertical.recursoPlural}</span>
                           <span className="text-amber-300">4.9 ★ (120+)</span>
                         </div>
                       </div>
@@ -1363,7 +1409,7 @@ export const AuthView: React.FC<AuthViewProps> = ({
                       className="w-full py-2.5 px-4 rounded-xl text-xs font-black text-white shadow-lg transition-transform active:scale-95 flex items-center justify-center gap-1.5 cursor-pointer bg-[#C8102E]"
                     >
                       <Sparkles className="w-3.5 h-3.5" />
-                      <span>Reservar Cupo Ahora</span>
+                      <span>Reservar {vertical.sesionSingular} Ahora</span>
                     </button>
                   </div>
 
@@ -1371,8 +1417,8 @@ export const AuthView: React.FC<AuthViewProps> = ({
                   <div className="px-3 pb-2.5">
                     <div className="pt-2 border-t border-white/10 flex items-center justify-around text-slate-400 text-[10px]">
                       <div className="flex flex-col items-center gap-0.5 font-bold text-[#C8102E]">
-                        <LayoutGrid className="w-3.5 h-3.5" />
-                        <span className="text-[9px]">Clases</span>
+                        <VerticalIcon className="w-3.5 h-3.5" />
+                        <span className="text-[9px]">{vertical.sesionPlural}</span>
                       </div>
                       <div className="flex flex-col items-center gap-0.5 text-slate-500">
                         <Sparkles className="w-3.5 h-3.5" />

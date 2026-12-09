@@ -36,6 +36,7 @@ import { Badge } from '@/components/ui/badge'
 import { Input } from '@/components/ui/input'
 import { toast } from '@/components/ui/use-toast'
 import { useBranding, getConfiguracionVertical } from '@/context/BrandingContext'
+import { getVerticalConfig } from '@/config/verticalsConfig'
 import { HybridHourSelector } from '@/components/admin/HybridHourSelector'
 import {
   adminService,
@@ -118,6 +119,7 @@ function formatHora12(horaStr?: string | null): string {
 export const CalendarView: React.FC = () => {
   const { currentPalette, empresaId, studioName, estudioActivo } = useBranding()
   const verticalConfig = getConfiguracionVertical(estudioActivo?.tipo_negocio)
+  const vertical = getVerticalConfig(estudioActivo?.tipo_negocio)
   const sesionMasculina = ['Turno', 'WOD'].includes(verticalConfig.sesionSingular)
   const capacidadDefault = estudioActivo?.capacidad_sala || 15
 
@@ -1095,18 +1097,18 @@ export const CalendarView: React.FC = () => {
           <div className="flex items-center gap-2 flex-wrap">
             <h1 className="text-2xl font-black tracking-tight text-foreground flex items-center gap-2">
               <CalendarIcon className={`w-6 h-6 ${currentPalette.textClass}`} />
-              Calendario de Reservas y {verticalConfig.sesionPlural}
+              Calendario de Reservas y {vertical.sesionPlural}
             </h1>
             <Badge variant="secondary" className="text-xs">
               {studioName}
             </Badge>
             <Badge variant="outline" className="text-xs font-semibold">
-              {verticalConfig.etiquetaNegocio}
+              {vertical.label}
             </Badge>
           </div>
           <p className="text-xs text-muted-foreground mt-0.5">
-            Gestión full-width interactiva de {verticalConfig.sesionPlural.toLowerCase()} mensuales/semanales,
-            control de cupos de {verticalConfig.recursoCortoPlural} y mesa de check-in QR.
+            Gestión full-width interactiva de {vertical.sesionPlural.toLowerCase()} mensuales/semanales,
+            control de cupos de {vertical.recursoPlural.toLowerCase()} y mesa de check-in QR.
           </p>
         </div>
 
