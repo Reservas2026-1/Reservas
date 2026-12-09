@@ -46,18 +46,19 @@ import type { Tables } from '@/types/database'
 
 const DIAS_SEMANA = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom']
 const DURACION_PRESETS = [30, 45, 60, 90, 120]
-const HORAS_RAPIDAS_MASIVAS = Array.from({ length: 18 }, (_, idx) => {
+const HORAS_RAPIDAS_MASIVAS = Array.from({ length: 19 }, (_, idx) => {
   const hour = idx + 5
   return `${String(hour).padStart(2, '0')}:00`
 })
 const HORAS_MANANA = ['05:00', '06:00', '07:00', '08:00', '09:00', '10:00', '11:00']
-const HORAS_TARDE_NOCHE = ['16:00', '17:00', '18:00', '19:00', '20:00', '21:00']
+const HORAS_TARDE_NOCHE = ['16:00', '17:00', '18:00', '19:00', '20:00', '21:00', '22:00', '23:00']
 
 function formatHora12h(hhmm: string): string {
   const [rawH, rawM] = hhmm.slice(0, 5).split(':').map((n) => Number.parseInt(n, 10))
   if (Number.isNaN(rawH) || Number.isNaN(rawM)) return hhmm
-  const period = rawH >= 12 ? 'PM' : 'AM'
-  const hour12 = rawH % 12 === 0 ? 12 : rawH % 12
+  const normalizedH = ((rawH % 24) + 24) % 24
+  const period = normalizedH >= 12 ? 'PM' : 'AM'
+  const hour12 = normalizedH % 12 === 0 ? 12 : normalizedH % 12
   return `${String(hour12).padStart(2, '0')}:${String(rawM).padStart(2, '0')} ${period}`
 }
 
@@ -286,7 +287,9 @@ export default function PlanificacionesView({ empresaId: propEmpresaId }: Planif
 
   const handleGenerarBloque = () => {
     const startMin = toMinutes(bloqueInicio)
-    const endMin = toMinutes(bloqueFin)
+    const rawEndMin = toMinutes(bloqueFin)
+    const endMin =
+      bloqueFin.slice(0, 5) === '00:00' && startMin >= 0 && startMin < 1440 ? 1440 : rawEndMin
     const step = Math.max(15, Math.min(240, duracionMinutos || vertical.duracionDefaultMinutos))
 
     if (startMin < 0 || endMin < 0 || startMin + step > endMin) {

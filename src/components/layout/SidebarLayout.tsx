@@ -11,7 +11,6 @@ import {
   Bell,
   Share2,
   Sliders,
-  Building2,
   ChevronsUpDown,
   ChevronDown,
   Check,
@@ -130,7 +129,6 @@ export default function SidebarLayout({
   const [shareModalOpen, setShareModalOpen] = useState(false)
   const [newBookingModalOpen, setNewBookingModalOpen] = useState(false)
   const [notificationsOpen, setNotificationsOpen] = useState(false)
-  const [studioSelectorOpen, setStudioSelectorOpen] = useState(false)
   const [headerStudioSelectorOpen, setHeaderStudioSelectorOpen] = useState(false)
   const [userMenuOpen, setUserMenuOpen] = useState(false)
   const [passwordModalOpen, setPasswordModalOpen] = useState(false)
@@ -152,7 +150,6 @@ export default function SidebarLayout({
   const touchCurrentXRef = useRef<number>(0)
 
   const notifRef = useRef<HTMLDivElement>(null)
-  const studioRef = useRef<HTMLDivElement>(null)
   const headerStudioRef = useRef<HTMLDivElement>(null)
   const userMenuRef = useRef<HTMLDivElement>(null)
 
@@ -339,9 +336,6 @@ export default function SidebarLayout({
       if (notifRef.current && !notifRef.current.contains(event.target as Node)) {
         setNotificationsOpen(false)
       }
-      if (studioRef.current && !studioRef.current.contains(event.target as Node)) {
-        setStudioSelectorOpen(false)
-      }
       if (headerStudioRef.current && !headerStudioRef.current.contains(event.target as Node)) {
         setHeaderStudioSelectorOpen(false)
       }
@@ -381,11 +375,6 @@ export default function SidebarLayout({
         if (customEvent.detail) customEvent.detail.handled = true
         return
       }
-      if (studioSelectorOpen) {
-        setStudioSelectorOpen(false)
-        if (customEvent.detail) customEvent.detail.handled = true
-        return
-      }
       if (headerStudioSelectorOpen) {
         setHeaderStudioSelectorOpen(false)
         if (customEvent.detail) customEvent.detail.handled = true
@@ -411,7 +400,6 @@ export default function SidebarLayout({
     shareModalOpen,
     newBookingModalOpen,
     notificationsOpen,
-    studioSelectorOpen,
     headerStudioSelectorOpen,
     userMenuOpen,
     passwordModalOpen,
@@ -442,7 +430,6 @@ export default function SidebarLayout({
       if (currentUser?.id && currentUser.empresa_id !== estudio.id) {
         void authService.actualizarPerfil(currentUser.id, { empresa_id: estudio.id }).catch(() => {})
       }
-      setStudioSelectorOpen(false)
       setHeaderStudioSelectorOpen(false)
     },
     [currentUser?.id, currentUser?.empresa_id, setEstudioActivo]
@@ -792,95 +779,6 @@ export default function SidebarLayout({
             </div>
           ))}
         </div>
-
-        {/* Parte Inferior del Sidebar: Selector de Sede si administra más de un estudio */}
-        {estudiosDisponibles.length > 1 && !desktopCollapsed && (
-          <div className="p-3 border-t border-border shrink-0 bg-card">
-            <div className="relative" ref={studioRef}>
-              <button
-                type="button"
-                onClick={() => setStudioSelectorOpen((prev) => !prev)}
-                className="w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg border border-border/80 hover:bg-muted/60 text-left transition-colors"
-                title="Cambiar de estudio o sede"
-              >
-                <div className="flex items-center gap-2 min-w-0">
-                  <Building2 className="w-3.5 h-3.5 text-primary shrink-0" />
-                  <div className="min-w-0">
-                    <p className="text-[10px] text-muted-foreground uppercase font-bold tracking-wider leading-none">
-                      Sede Activa
-                    </p>
-                    <p className="text-xs font-bold truncate text-foreground leading-tight mt-0.5">
-                      {studioName}
-                    </p>
-                  </div>
-                </div>
-                <ChevronsUpDown className="w-3.5 h-3.5 text-muted-foreground shrink-0" />
-              </button>
-
-              {/* Menú flotante de selector de sedes */}
-              {studioSelectorOpen && (
-                <div className="absolute bottom-full left-0 right-0 mb-1.5 p-1.5 rounded-xl border border-border bg-popover shadow-xl z-50 animate-in fade-in zoom-in-95 duration-150 max-h-56 overflow-y-auto">
-                  <p className="text-[10px] font-bold text-muted-foreground uppercase px-2 py-1">
-                    Seleccionar Estudio
-                  </p>
-                  <div className="space-y-0.5">
-                    {estudiosDisponibles.map((estudio) => {
-                      const isSelected = estudio.id === estudioActivo?.id
-                      return (
-                        <button
-                          key={estudio.id}
-                          type="button"
-                          onClick={() => handleSelectEstudio(estudio)}
-                          className={`w-full flex items-center justify-between gap-2 px-2 py-1.5 rounded-lg text-xs transition-colors text-left ${isSelected
-                            ? 'bg-primary/10 text-primary font-bold'
-                            : 'hover:bg-muted text-foreground'
-                            }`}
-                        >
-                          <div className="flex items-center gap-2 min-w-0">
-                            {estudio.logo_url ? (
-                              <img
-                                src={estudio.logo_url}
-                                alt={estudio.nombre}
-                                className="w-5 h-5 rounded-md object-contain bg-white border shrink-0"
-                              />
-                            ) : (
-                              <div className="w-5 h-5 rounded-md bg-muted flex items-center justify-center text-[10px] font-bold shrink-0">
-                                {estudio.nombre.charAt(0)}
-                              </div>
-                            )}
-                            <span className="truncate">{estudio.nombre}</span>
-                          </div>
-                          {isSelected && <Check className="w-3.5 h-3.5 text-primary shrink-0" />}
-                        </button>
-                      )
-                    })}
-                  </div>
-                </div>
-              )}
-            </div>
-          </div>
-        )}
-
-        {/* Botón de Cerrar Sesión en Sidebar / Drawer Móvil */}
-        {currentUser && (
-          <div className="p-3 border-t border-border shrink-0 bg-card">
-            <button
-              type="button"
-              onClick={() => {
-                setMobileOpen(false)
-                onSignOut()
-              }}
-              title="Cerrar Sesión"
-              className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-bold text-destructive hover:bg-destructive/10 transition-colors cursor-pointer ${desktopCollapsed ? 'lg:justify-center lg:px-2' : ''
-                }`}
-            >
-              <LogOut className="w-4 h-4 shrink-0" />
-              <span className={`truncate ${desktopCollapsed ? 'lg:hidden' : ''}`}>
-                Cerrar Sesión
-              </span>
-            </button>
-          </div>
-        )}
       </aside>
 
       {/* Área de contenido principal con margen izquierdo dinámico en escritorio (lg:) */}
