@@ -835,6 +835,7 @@ export async function generarProgramacionMasiva(params: {
   horarioBaseId?: string
   horaInicio?: string
   horaFin?: string
+  horarios?: Array<{ horaInicio: string; horaFin: string }>
   titulo?: string
   instructorId?: string | null
   capacidad?: number
@@ -872,6 +873,21 @@ export async function generarProgramacionMasiva(params: {
       if (!params.horaFin) horaFin = horarioBase.hora_fin
     }
 
+    const slots: Array<{ horaInicio: string; horaFin: string }> = []
+    if (params.horarios && params.horarios.length > 0) {
+      const seenHorarios = new Set<string>()
+      for (const item of params.horarios) {
+        const inicio = (item.horaInicio ?? '').trim().slice(0, 5)
+        const fin = (item.horaFin ?? '').trim().slice(0, 5)
+        if (!inicio || !fin) continue
+        if (seenHorarios.has(inicio)) continue
+        seenHorarios.add(inicio)
+        slots.push({ horaInicio: inicio, horaFin: fin })
+      }
+    } else {
+      slots.push({ horaInicio, horaFin })
+    }
+
     let numDias = dias
     if (!numDias || numDias <= 0) {
       if (tipo === 'diaria') numDias = 4
@@ -889,8 +905,7 @@ export async function generarProgramacionMasiva(params: {
       return { data: null, error: 'Fecha de inicio inválida' }
     }
 
-    const createdIds: string[] = []
-
+    const fechasValidas: string[] = []
     for (let i = 0; i < numDias; i++) {
       const current = new Date(startDate.getTime() + i * 24 * 60 * 60 * 1000)
       const dayOfWeek = current.getDay() // 0 = Domingo
@@ -902,44 +917,79 @@ export async function generarProgramacionMasiva(params: {
       const fechaStr = `${year}-${month}-${day}`
 
       if (holidays.includes(fechaStr)) continue
+      fechasValidas.push(fechaStr)
+    }
 
-      const payload: TablesInsert<'clases'> = {
-        empresa_id: empresaId,
-        titulo: titulo?.trim() || `Clase Programada (${tipo})`,
-        fecha: fechaStr,
-        hora_inicio: horaInicio,
-        hora_fin: horaFin,
-        instructor_id: instructorId,
-        capacidad,
-        estado: 'programada' as EstadoClase,
+    if (fechasValidas.length === 0 || slots.length === 0) {
+      return { data: [], error: null }
+    }
+
+    const { data: existentes, error: existentesError } = await supabase
+      .from('clases')
+      .select('fecha, hora_inicio')
+      .eq('empresa_id', empresaId)
+      .in('fecha', fechasValidas)
+      .neq('estado', 'cancelada')
+
+    if (existentesError) {
+      return { data: null, error: existentesError.message }
+    }
+
+    const existentesSet = new Set<string>(
+      (existentes || []).map((c) => `${c.fecha}|${String(c.hora_inicio).slice(0, 5)}`)
+    )
+
+    const lotePayloads: TablesInsert<'clases'>[] = []
+    const fechasConInsercion = new Set<string>()
+    const tituloClase = titulo?.trim() || `Clase Programada (${tipo})`
+
+    for (const fechaStr of fechasValidas) {
+      for (const slot of slots) {
+        const key = `${fechaStr}|${slot.horaInicio.slice(0, 5)}`
+        if (existentesSet.has(key)) continue
+        existentesSet.add(key)
+
+        lotePayloads.push({
+          empresa_id: empresaId,
+          titulo: tituloClase,
+          fecha: fechaStr,
+          hora_inicio: slot.horaInicio,
+          hora_fin: slot.horaFin,
+          instructor_id: instructorId,
+          capacidad,
+          estado: 'programada' as EstadoClase,
+        })
+        fechasConInsercion.add(fechaStr)
       }
+    }
 
-      const { data: inserted, error: insertError } = await supabase
+    const createdIds: string[] = []
+
+    if (lotePayloads.length > 0) {
+      const { data: insertedRows, error: insertError } = await supabase
         .from('clases')
-        .insert(payload)
+        .insert(lotePayloads)
         .select('id')
-        .single()
 
       if (insertError) {
         return { data: null, error: insertError.message }
       }
 
-      if (inserted && inserted.id) {
-        createdIds.push(inserted.id)
+      for (const row of insertedRows || []) {
+        if (row?.id) createdIds.push(row.id)
       }
 
-      if (horarioBaseId) {
+      if (horarioBaseId && fechasConInsercion.size > 0) {
+        const planifPayloads = Array.from(fechasConInsercion).map((fechaStr) => ({
+          empresa_id: empresaId,
+          horario_base_id: horarioBaseId,
+          fecha: fechaStr,
+          es_clase_especial: false,
+        }))
+
         const { error: planifError } = await supabase
           .from('planificaciones')
-          .upsert(
-            {
-              empresa_id: empresaId,
-              horario_base_id: horarioBaseId,
-              fecha: fechaStr,
-              es_clase_especial: false,
-            },
-            { onConflict: 'empresa_id,fecha,horario_base_id' }
-          )
+          .upsert(planifPayloads, { onConflict: 'empresa_id,fecha,horario_base_id' })
 
         if (planifError) {
           return { data: null, error: planifError.message }

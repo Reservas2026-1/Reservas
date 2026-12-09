@@ -37,7 +37,7 @@ import { Input } from '@/components/ui/input'
 import { toast } from '@/components/ui/use-toast'
 import { useBranding, getConfiguracionVertical } from '@/context/BrandingContext'
 import { getVerticalConfig } from '@/config/verticalsConfig'
-import { HybridHourSelector } from '@/components/admin/HybridHourSelector'
+import { HybridHourSelector, addMinutesToTime } from '@/components/admin/HybridHourSelector'
 import {
   adminService,
   type ClaseAdminDetalle,
@@ -171,7 +171,7 @@ export const CalendarView: React.FC = () => {
     nombre: '',
     fecha: fechaSeleccionada,
     horaInicio: '07:00',
-    horaFin: '07:45',
+    horaFin: addMinutesToTime('07:00', vertical.duracionDefaultMinutos),
     instructorId: '',
     descripcion: 'Sesión de alta intensidad y ritmo musical.',
     capacidad: 15,
@@ -750,7 +750,7 @@ export const CalendarView: React.FC = () => {
       nombre: '',
       fecha: fechaSeleccionada,
       horaInicio: '07:00',
-      horaFin: '07:45',
+      horaFin: addMinutesToTime('07:00', vertical.duracionDefaultMinutos),
       instructorId: '',
       descripcion: `${verticalConfig.sesionSingular} programada en ${verticalConfig.espacio.toLowerCase()}.`,
       capacidad: capacidadDefault,
@@ -2857,7 +2857,7 @@ export const CalendarView: React.FC = () => {
                 </button>
               </div>
               <CardDescription className="text-xs">
-                Usa las franjas rápidas (+45 min automáticos) o ajusta las horas manualmente.
+                {`Usa las franjas rápidas (+${vertical.duracionDefaultMinutos} min automáticos) o ajusta las horas manualmente.`}
               </CardDescription>
             </CardHeader>
 
@@ -2888,6 +2888,7 @@ export const CalendarView: React.FC = () => {
                 <HybridHourSelector
                   horaInicio={formDataClase.horaInicio}
                   horaFin={formDataClase.horaFin}
+                  duracionMinutos={vertical.duracionDefaultMinutos}
                   onChange={(horaInicio, horaFin) =>
                     setFormDataClase((prev) => ({ ...prev, horaInicio, horaFin }))
                   }
@@ -3102,6 +3103,7 @@ export const CalendarView: React.FC = () => {
                 <HybridHourSelector
                   horaInicio={formHorario.horaInicio}
                   horaFin={formHorario.horaFin}
+                  duracionMinutos={vertical.duracionDefaultMinutos}
                   onChange={(horaInicio, horaFin) =>
                     setFormHorario((prev) => ({ ...prev, horaInicio, horaFin }))
                   }

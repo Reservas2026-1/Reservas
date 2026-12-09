@@ -45,6 +45,7 @@ export interface VerticalConfig {
   placeholderModelo: string
   socioLabel: string
   previewSubtitulo: string
+  duracionDefaultMinutos: number
 }
 
 export const VERTICAL_CONFIGS: Record<VerticalConfigKey, VerticalConfig> = {
@@ -60,6 +61,7 @@ export const VERTICAL_CONFIGS: Record<VerticalConfigKey, VerticalConfig> = {
     placeholderModelo: 'Stages SC3',
     socioLabel: 'Socio Activo',
     previewSubtitulo: 'Sala Indoor • Reserva tu bici',
+    duracionDefaultMinutos: 45,
   },
   pilates_yoga: {
     key: 'pilates_yoga',
@@ -73,6 +75,7 @@ export const VERTICAL_CONFIGS: Record<VerticalConfigKey, VerticalConfig> = {
     placeholderModelo: 'Reformer Pro',
     socioLabel: 'Socio Activo',
     previewSubtitulo: 'Estudio Zen • Reserva tu mat',
+    duracionDefaultMinutos: 60,
   },
   canchas: {
     key: 'canchas',
@@ -86,6 +89,7 @@ export const VERTICAL_CONFIGS: Record<VerticalConfigKey, VerticalConfig> = {
     placeholderModelo: 'Cancha Sintética 5v5',
     socioLabel: 'Socio Activo',
     previewSubtitulo: 'Cancha Sintética • Reserva tu turno',
+    duracionDefaultMinutos: 60,
   },
   gimnasio: {
     key: 'gimnasio',
@@ -99,6 +103,7 @@ export const VERTICAL_CONFIGS: Record<VerticalConfigKey, VerticalConfig> = {
     placeholderModelo: 'Zona Pesas / Cardio',
     socioLabel: 'Socio Activo',
     previewSubtitulo: 'Zona Pesas / Cardio • Reserva tu franja',
+    duracionDefaultMinutos: 60,
   },
   belleza_spa: {
     key: 'belleza_spa',
@@ -112,6 +117,7 @@ export const VERTICAL_CONFIGS: Record<VerticalConfigKey, VerticalConfig> = {
     placeholderModelo: 'Estación Estilismo',
     socioLabel: 'Cliente VIP',
     previewSubtitulo: 'Estación Estilismo • Agenda tu cita',
+    duracionDefaultMinutos: 45,
   },
   salud: {
     key: 'salud',
@@ -125,6 +131,7 @@ export const VERTICAL_CONFIGS: Record<VerticalConfigKey, VerticalConfig> = {
     placeholderModelo: 'Consultorio 1',
     socioLabel: 'Paciente Activo',
     previewSubtitulo: 'Consultorio Clínico • Agenda tu consulta',
+    duracionDefaultMinutos: 30,
   },
   servicios: {
     key: 'servicios',
@@ -138,6 +145,7 @@ export const VERTICAL_CONFIGS: Record<VerticalConfigKey, VerticalConfig> = {
     placeholderModelo: 'Sala Ejecutiva',
     socioLabel: 'Socio Activo',
     previewSubtitulo: 'Espacio Privado • Agenda tu reserva',
+    duracionDefaultMinutos: 60,
   },
 }
 

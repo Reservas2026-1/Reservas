@@ -31,6 +31,8 @@ interface HybridHourSelectorProps {
   horaInicio: string
   horaFin: string
   onChange: (horaInicio: string, horaFin: string) => void
+  duracionMinutos?: number
+  onDurationChange?: (duracionMinutos: number) => void
   accentClass?: string
   disabled?: boolean
 }
@@ -39,6 +41,7 @@ export const HybridHourSelector: React.FC<HybridHourSelectorProps> = ({
   horaInicio,
   horaFin,
   onChange,
+  duracionMinutos = 45,
   accentClass = 'bg-primary text-primary-foreground',
   disabled = false,
 }) => {
@@ -46,7 +49,7 @@ export const HybridHourSelector: React.FC<HybridHourSelectorProps> = ({
   const normalizedEnd = horaFin.slice(0, 5)
 
   const handleQuickSelect = (slotValue: string) => {
-    const endCalculated = addMinutesToTime(slotValue, 45)
+    const endCalculated = addMinutesToTime(slotValue, duracionMinutos)
     onChange(slotValue, endCalculated)
   }
 
@@ -56,7 +59,7 @@ export const HybridHourSelector: React.FC<HybridHourSelectorProps> = ({
         <div className="flex items-center justify-between">
           <span className="text-[11px] font-bold text-foreground flex items-center gap-1.5">
             <Clock className="w-3.5 h-3.5 text-primary" />
-            <span>Franjas Rápidas (+45 min automáticos)</span>
+            <span>{`Franjas Rápidas (+${duracionMinutos} min automáticos)`}</span>
           </span>
           <span className="text-[10px] text-muted-foreground">Selección rápida o ajuste manual</span>
         </div>
@@ -91,7 +94,11 @@ export const HybridHourSelector: React.FC<HybridHourSelectorProps> = ({
             required
             disabled={disabled}
             value={normalizedStart}
-            onChange={(e) => onChange(e.target.value, normalizedEnd)}
+            onChange={(e) => {
+              const newStart = e.target.value
+              const newEnd = newStart ? addMinutesToTime(newStart, duracionMinutos) : normalizedEnd
+              onChange(newStart, newEnd)
+            }}
             className="text-xs font-mono"
           />
         </div>

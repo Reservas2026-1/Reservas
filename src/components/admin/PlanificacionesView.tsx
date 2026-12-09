@@ -34,7 +34,8 @@ import {
 } from '@/components/ui/table'
 import { toast } from '@/components/ui/use-toast'
 import { useBranding } from '@/context/BrandingContext'
-import { HybridHourSelector } from '@/components/admin/HybridHourSelector'
+import { getVerticalConfig } from '@/config/verticalsConfig'
+import { HybridHourSelector, addMinutesToTime } from '@/components/admin/HybridHourSelector'
 import {
   generarProgramacionMasiva,
   crearClaseEspecial,
@@ -44,6 +45,31 @@ import { adminService, type ClaseAdminDetalle } from '@/services/adminService'
 import type { Tables } from '@/types/database'
 
 const DIAS_SEMANA = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom']
+const DURACION_PRESETS = [30, 45, 60, 90, 120]
+const HORAS_RAPIDAS_MASIVAS = Array.from({ length: 18 }, (_, idx) => {
+  const hour = idx + 5
+  return `${String(hour).padStart(2, '0')}:00`
+})
+const HORAS_MANANA = ['05:00', '06:00', '07:00', '08:00', '09:00', '10:00', '11:00']
+const HORAS_TARDE_NOCHE = ['16:00', '17:00', '18:00', '19:00', '20:00', '21:00']
+
+function formatHora12h(hhmm: string): string {
+  const [rawH, rawM] = hhmm.slice(0, 5).split(':').map((n) => Number.parseInt(n, 10))
+  if (Number.isNaN(rawH) || Number.isNaN(rawM)) return hhmm
+  const period = rawH >= 12 ? 'PM' : 'AM'
+  const hour12 = rawH % 12 === 0 ? 12 : rawH % 12
+  return `${String(hour12).padStart(2, '0')}:${String(rawM).padStart(2, '0')} ${period}`
+}
+
+function toMinutes(hhmm: string): number {
+  const [h, m] = hhmm.slice(0, 5).split(':').map((n) => Number.parseInt(n, 10))
+  if (Number.isNaN(h) || Number.isNaN(m)) return -1
+  return h * 60 + m
+}
+
+function sortUniqueTimes(times: string[]): string[] {
+  return Array.from(new Set(times.map((t) => t.slice(0, 5)).filter(Boolean))).sort()
+}
 
 interface PlanificacionesViewProps {
   empresaId?: string
@@ -51,6 +77,7 @@ interface PlanificacionesViewProps {
 
 export default function PlanificacionesView({ empresaId: propEmpresaId }: PlanificacionesViewProps) {
   const { empresaId: ctxEmpresaId, currentPalette, studioName, estudioActivo, verticalConfig } = useBranding()
+  const vertical = getVerticalConfig(estudioActivo?.tipo_negocio)
   const sesionMasculina = ['Turno', 'WOD'].includes(verticalConfig.sesionSingular)
   const empresaId = propEmpresaId || ctxEmpresaId
 
@@ -61,8 +88,11 @@ export default function PlanificacionesView({ empresaId: propEmpresaId }: Planif
   const [tituloMasivo, setTituloMasivo] = useState<string>(verticalConfig.ejemploSesion)
   const [capacidadMasiva, setCapacidadMasiva] = useState<number>(estudioActivo?.capacidad_sala || 15)
   const [horarioBaseId, setHorarioBaseId] = useState<string>('manual')
-  const [horaInicioMasiva, setHoraInicioMasiva] = useState<string>('06:00')
-  const [horaFinMasiva, setHoraFinMasiva] = useState<string>('06:45')
+  const [duracionMinutos, setDuracionMinutos] = useState<number>(vertical.duracionDefaultMinutos)
+  const [selectedStartTimes, setSelectedStartTimes] = useState<string[]>(['06:00'])
+  const [customHoraInput, setCustomHoraInput] = useState<string>('08:30')
+  const [bloqueInicio, setBloqueInicio] = useState<string>('17:00')
+  const [bloqueFin, setBloqueFin] = useState<string>('21:00')
   const [generando, setGenerando] = useState<boolean>(false)
 
   // Form clase especial
@@ -189,8 +219,7 @@ export default function PlanificacionesView({ empresaId: propEmpresaId }: Planif
         setHorariosBase(list)
         if (list.length > 0) {
           setHorarioBaseId(list[0].id)
-          setHoraInicioMasiva(list[0].hora_inicio.slice(0, 5))
-          setHoraFinMasiva(list[0].hora_fin.slice(0, 5))
+          setSelectedStartTimes([list[0].hora_inicio.slice(0, 5)])
         } else {
           setHorarioBaseId('manual')
         }
@@ -222,6 +251,10 @@ export default function PlanificacionesView({ empresaId: propEmpresaId }: Planif
   }
 
   useEffect(() => {
+    setDuracionMinutos(vertical.duracionDefaultMinutos)
+  }, [vertical.key, vertical.duracionDefaultMinutos])
+
+  useEffect(() => {
     cargarHorariosYClases()
   }, [cargarHorariosYClases])
 
@@ -230,17 +263,74 @@ export default function PlanificacionesView({ empresaId: propEmpresaId }: Planif
     if (id !== 'manual') {
       const h = horariosBase.find((item) => item.id === id)
       if (h) {
-        setHoraInicioMasiva(h.hora_inicio.slice(0, 5))
-        setHoraFinMasiva(h.hora_fin.slice(0, 5))
+        setSelectedStartTimes([h.hora_inicio.slice(0, 5)])
       }
     }
   }
 
+  const toggleStartTime = (hhmm: string) => {
+    setHorarioBaseId('manual')
+    setSelectedStartTimes((prev) =>
+      prev.includes(hhmm)
+        ? prev.filter((item) => item !== hhmm)
+        : sortUniqueTimes([...prev, hhmm])
+    )
+  }
+
+  const handleAddCustomTime = () => {
+    const clean = customHoraInput.trim().slice(0, 5)
+    if (!clean) return
+    setHorarioBaseId('manual')
+    setSelectedStartTimes((prev) => sortUniqueTimes([...prev, clean]))
+  }
+
+  const handleGenerarBloque = () => {
+    const startMin = toMinutes(bloqueInicio)
+    const endMin = toMinutes(bloqueFin)
+    const step = Math.max(15, Math.min(240, duracionMinutos || vertical.duracionDefaultMinutos))
+
+    if (startMin < 0 || endMin < 0 || startMin + step > endMin) {
+      toast({
+        variant: 'destructive',
+        title: 'Rango de bloque inválido',
+        description: `Asegúrate de que la hora fin permita al menos una franja de ${step} min desde la hora inicio.`,
+      })
+      return
+    }
+
+    const generated: string[] = []
+    for (let current = startMin; current + step <= endMin; current += step) {
+      const hh = String(Math.floor(current / 60)).padStart(2, '0')
+      const mm = String(current % 60).padStart(2, '0')
+      generated.push(`${hh}:${mm}`)
+    }
+
+    setHorarioBaseId('manual')
+    setSelectedStartTimes((prev) => sortUniqueTimes([...prev, ...generated]))
+  }
+
   const handleGenerate = async () => {
+    if (selectedStartTimes.length === 0 && horarioBaseId === 'manual') {
+      toast({
+        variant: 'destructive',
+        title: 'Selecciona al menos una hora',
+        description: 'Marca una o más horas de inicio o genera un bloque continuo antes de continuar.',
+      })
+      return
+    }
+
     const fechaStr = fechaInicio
       ? fechaInicio.toISOString().split('T')[0]
       : new Date().toISOString().split('T')[0]
     const capacidadObjetivo = capacidadMasiva || estudioActivo?.capacidad_sala || 15
+    const duracionEfectiva = Math.max(15, Math.min(240, duracionMinutos || vertical.duracionDefaultMinutos))
+    const horariosPayload =
+      selectedStartTimes.length > 0
+        ? selectedStartTimes.map((h) => ({
+            horaInicio: h,
+            horaFin: addMinutesToTime(h, duracionEfectiva),
+          }))
+        : undefined
 
     setGenerando(true)
     try {
@@ -250,8 +340,7 @@ export default function PlanificacionesView({ empresaId: propEmpresaId }: Planif
         dias: numClases,
         fechaInicio: fechaStr,
         horarioBaseId: horarioBaseId !== 'manual' ? horarioBaseId : undefined,
-        horaInicio: `${horaInicioMasiva.slice(0, 5)}:00`,
-        horaFin: `${horaFinMasiva.slice(0, 5)}:00`,
+        horarios: horariosPayload,
         titulo: tituloMasivo.trim() || undefined,
         capacidad: capacidadObjetivo,
       })
@@ -403,7 +492,7 @@ export default function PlanificacionesView({ empresaId: propEmpresaId }: Planif
             <span>Generar Planificación Masiva</span>
           </CardTitle>
           <CardDescription className="text-xs">
-            Selecciona una plantilla de horario base o define un horario con el selector híbrido (+45 min).
+            Selecciona una plantilla de horario base o define múltiples horas con duración configurable (+{duracionMinutos} min).
           </CardDescription>
         </CardHeader>
 
@@ -498,17 +587,233 @@ export default function PlanificacionesView({ empresaId: propEmpresaId }: Planif
               </Select>
             </div>
 
-            <div className="p-3.5 rounded-xl border bg-muted/20">
-              <HybridHourSelector
-                horaInicio={horaInicioMasiva}
-                horaFin={horaFinMasiva}
-                onChange={(ini, fin) => {
-                  setHoraInicioMasiva(ini)
-                  setHoraFinMasiva(fin)
-                }}
-                accentClass={`${currentPalette.bgClass} text-white`}
-                disabled={generando}
-              />
+            <div className="p-3.5 rounded-xl border bg-muted/20 space-y-4">
+              {/* Duración por Sesión/Turno */}
+              <div className="space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <Label htmlFor="duracionMinutosInput" className="text-xs font-bold">
+                    Duración por {vertical.sesionSingular} (minutos)
+                  </Label>
+                  <span className="text-[11px] text-muted-foreground">
+                    Por defecto ({vertical.label}): {vertical.duracionDefaultMinutos} min
+                  </span>
+                </div>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {DURACION_PRESETS.map((preset) => {
+                    const active = duracionMinutos === preset
+                    return (
+                      <Button
+                        key={preset}
+                        type="button"
+                        size="sm"
+                        disabled={generando}
+                        variant={active ? 'default' : 'outline'}
+                        onClick={() => setDuracionMinutos(preset)}
+                        className={`h-7 px-2.5 text-[11px] font-semibold ${
+                          active ? `${currentPalette.bgClass} text-white border-transparent` : ''
+                        }`}
+                      >
+                        {preset} min
+                      </Button>
+                    )
+                  })}
+                  <div className="flex items-center gap-1.5 ml-auto">
+                    <Input
+                      id="duracionMinutosInput"
+                      type="number"
+                      min={15}
+                      max={240}
+                      disabled={generando}
+                      value={duracionMinutos}
+                      onChange={(e) => {
+                        const val = Number.parseInt(e.target.value, 10)
+                        if (!Number.isNaN(val)) {
+                          setDuracionMinutos(Math.max(15, Math.min(240, val)))
+                        }
+                      }}
+                      className="w-20 h-7 text-xs font-mono"
+                    />
+                    <span className="text-[11px] text-muted-foreground">min</span>
+                  </div>
+                </div>
+              </div>
+
+              {/* Franjas Rápidas Multi-selección */}
+              <div className="space-y-2 pt-2 border-t border-border/60">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-[11px] font-bold text-foreground">
+                    {`Franjas Rápidas (+${duracionMinutos} min automáticos)`}
+                  </span>
+                  <div className="flex flex-wrap gap-1.5">
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      disabled={generando}
+                      onClick={() => {
+                        setHorarioBaseId('manual')
+                        setSelectedStartTimes(HORAS_MANANA)
+                      }}
+                      className="h-6 px-2 text-[10px] font-semibold"
+                    >
+                      Mañana
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      disabled={generando}
+                      onClick={() => {
+                        setHorarioBaseId('manual')
+                        setSelectedStartTimes(HORAS_TARDE_NOCHE)
+                      }}
+                      className="h-6 px-2 text-[10px] font-semibold"
+                    >
+                      Tarde/Noche
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="ghost"
+                      disabled={generando || selectedStartTimes.length === 0}
+                      onClick={() => {
+                        setHorarioBaseId('manual')
+                        setSelectedStartTimes([])
+                      }}
+                      className="h-6 px-2 text-[10px] font-semibold text-destructive hover:text-destructive"
+                    >
+                      Limpiar
+                    </Button>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap gap-1.5">
+                  {HORAS_RAPIDAS_MASIVAS.map((hhmm) => {
+                    const isSelected = selectedStartTimes.includes(hhmm)
+                    return (
+                      <Button
+                        key={hhmm}
+                        type="button"
+                        size="sm"
+                        disabled={generando}
+                        variant={isSelected ? 'default' : 'outline'}
+                        onClick={() => toggleStartTime(hhmm)}
+                        className={`h-7 px-2.5 text-[11px] font-semibold transition-all ${
+                          isSelected
+                            ? `${currentPalette.bgClass} text-white border-transparent shadow-xs`
+                            : 'hover:bg-muted'
+                        }`}
+                      >
+                        {formatHora12h(hhmm)}
+                      </Button>
+                    )
+                  })}
+                </div>
+              </div>
+
+              {/* Agregar hora personalizada & Generador de bloque continuo */}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-2 border-t border-border/60">
+                <div className="space-y-1.5">
+                  <Label htmlFor="customHoraInput" className="text-[11px] font-bold">
+                    Agregar hora personalizada
+                  </Label>
+                  <div className="flex items-center gap-2">
+                    <Input
+                      id="customHoraInput"
+                      type="time"
+                      disabled={generando}
+                      value={customHoraInput}
+                      onChange={(e) => setCustomHoraInput(e.target.value)}
+                      className="h-8 text-xs font-mono"
+                    />
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      disabled={generando || !customHoraInput}
+                      onClick={handleAddCustomTime}
+                      className="h-8 text-xs font-semibold shrink-0"
+                    >
+                      + Agregar
+                    </Button>
+                  </div>
+                </div>
+
+                <div className="space-y-1.5">
+                  <Label className="text-[11px] font-bold">
+                    Generar franjas seguidas desde / hasta
+                  </Label>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <Input
+                      type="time"
+                      disabled={generando}
+                      value={bloqueInicio}
+                      onChange={(e) => setBloqueInicio(e.target.value)}
+                      className="h-8 w-26 text-xs font-mono"
+                    />
+                    <span className="text-[11px] text-muted-foreground">a</span>
+                    <Input
+                      type="time"
+                      disabled={generando}
+                      value={bloqueFin}
+                      onChange={(e) => setBloqueFin(e.target.value)}
+                      className="h-8 w-26 text-xs font-mono"
+                    />
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="secondary"
+                      disabled={generando}
+                      onClick={handleGenerarBloque}
+                      className="h-8 text-xs font-semibold"
+                    >
+                      Generar bloque
+                    </Button>
+                  </div>
+                </div>
+              </div>
+
+              {/* Vista previa de franjas calculadas */}
+              <div className="space-y-1.5 pt-2 border-t border-border/60">
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] font-bold text-foreground">
+                    Vista previa de franjas ({selectedStartTimes.length})
+                  </span>
+                  <span className="text-[10px] text-muted-foreground">
+                    Recálculo automático ({duracionMinutos} min)
+                  </span>
+                </div>
+                {selectedStartTimes.length === 0 ? (
+                  <p className="text-[11px] text-muted-foreground italic">
+                    No hay horas seleccionadas. Elige franjas rápidas o genera un bloque.
+                  </p>
+                ) : (
+                  <div className="flex flex-wrap gap-1.5">
+                    {selectedStartTimes.map((start) => {
+                      const end = addMinutesToTime(start, duracionMinutos)
+                      return (
+                        <Badge
+                          key={start}
+                          variant="secondary"
+                          className="text-[11px] font-mono py-1 px-2 flex items-center gap-1.5"
+                        >
+                          <span>
+                            {formatHora12h(start)} - {formatHora12h(end)}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => toggleStartTime(start)}
+                            className="hover:text-destructive focus:outline-none"
+                            aria-label={`Quitar ${start}`}
+                          >
+                            <X className="w-3 h-3" />
+                          </button>
+                        </Badge>
+                      )
+                    })}
+                  </div>
+                )}
+              </div>
             </div>
 
             <Button
@@ -600,6 +905,7 @@ export default function PlanificacionesView({ empresaId: propEmpresaId }: Planif
               <HybridHourSelector
                 horaInicio={especialHoraInicio}
                 horaFin={especialHoraFin}
+                duracionMinutos={duracionMinutos}
                 onChange={(ini, fin) => {
                   setEspecialHoraInicio(ini)
                   setEspecialHoraFin(fin)
