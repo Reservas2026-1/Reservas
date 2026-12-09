@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react'
+import React, { useState, useEffect, useCallback } from 'react'
 import {
   Ticket,
   CheckCircle2,
@@ -20,17 +20,22 @@ import { Badge } from '@/components/ui/badge'
 import { Input } from '@/components/ui/input'
 import { toast } from '@/components/ui/use-toast'
 import { useBranding, getConfiguracionVertical } from '@/context/BrandingContext'
-import { pagosService } from '@/services/pagosService'
+import { pagosService, type PagoClienteDetallado } from '@/services/pagosService'
+import { MisPagosPendientesSection } from './MisPagosPendientesSection'
 import type { Tables, MetodoPago } from '@/types/database'
+
+const TRANSFER_PLAN_STORAGE_KEY = 'reserly_cambiar_transferencia_plan'
 
 interface PlanesPagosViewProps {
   currentUser?: Tables<'perfiles'> | null
+  initialTransferPlanId?: string | null
   onVolver?: () => void
   onPagoCompletado?: () => void
 }
 
 export const PlanesPagosView: React.FC<PlanesPagosViewProps> = ({
   currentUser,
+  initialTransferPlanId,
   onVolver,
   onPagoCompletado,
 }) => {
@@ -41,6 +46,12 @@ export const PlanesPagosView: React.FC<PlanesPagosViewProps> = ({
   const [planes, setPlanes] = useState<Tables<'planes'>[]>([])
   const [loadingPlanes, setLoadingPlanes] = useState<boolean>(true)
   const [selectedPlan, setSelectedPlan] = useState<Tables<'planes'> | null>(null)
+  const [pagoAnteriorId, setPagoAnteriorId] = useState<string | null>(null)
+
+  // Estados de solicitudes/pagos del cliente
+  const [pagosCliente, setPagosCliente] = useState<PagoClienteDetallado[]>([])
+  const [loadingPagos, setLoadingPagos] = useState<boolean>(false)
+  const [eliminandoPagoId, setEliminandoPagoId] = useState<string | null>(null)
 
   // Estados de método de pago
   const [metodoSeleccionado, setMetodoSeleccionado] = useState<MetodoPago>('nequi')
@@ -62,9 +73,34 @@ export const PlanesPagosView: React.FC<PlanesPagosViewProps> = ({
 
   const clienteId = currentUser?.id || ''
 
-  // Cargar planes reales de la empresa
+  const cargarPagosCliente = useCallback(async () => {
+    if (!clienteId || !empresaId) {
+      setPagosCliente([])
+      return
+    }
+    setLoadingPagos(true)
+    try {
+      const res = await pagosService.getPagosCliente(clienteId, empresaId)
+      if (res.error) {
+        setPagosCliente([])
+      } else {
+        setPagosCliente(res.data || [])
+      }
+    } finally {
+      setLoadingPagos(false)
+    }
+  }, [clienteId, empresaId])
+
+  useEffect(() => {
+    cargarPagosCliente()
+  }, [cargarPagosCliente])
+
+  // Cargar planes reales de la empresa (resetea selectedPlan al cambiar empresaId)
   useEffect(() => {
     let isMounted = true
+    setSelectedPlan(null)
+    setPagoAnteriorId(null)
+
     const cargarPlanes = async () => {
       setLoadingPlanes(true)
       setErrorMessage(null)
@@ -83,7 +119,33 @@ export const PlanesPagosView: React.FC<PlanesPagosViewProps> = ({
           } else {
             const lista = res.data || []
             setPlanes(lista)
-            setSelectedPlan(lista.length > 0 ? lista[1] || lista[0] : null)
+
+            let transferPlanId = initialTransferPlanId || null
+            let anteriorId: string | null = null
+            try {
+              const raw = sessionStorage.getItem(TRANSFER_PLAN_STORAGE_KEY)
+              if (raw) {
+                const parsed = JSON.parse(raw) as { planId?: string; pagoAnteriorId?: string }
+                if (parsed.planId) transferPlanId = parsed.planId
+                if (parsed.pagoAnteriorId) anteriorId = parsed.pagoAnteriorId
+                sessionStorage.removeItem(TRANSFER_PLAN_STORAGE_KEY)
+              }
+            } catch {
+              // Ignorar errores de sessionStorage
+            }
+
+            if (transferPlanId) {
+              const matched = lista.find((p) => p.id === transferPlanId) || null
+              if (matched) {
+                setSelectedPlan(matched)
+                setMetodoSeleccionado('nequi')
+                setPagoAnteriorId(anteriorId)
+              } else {
+                setSelectedPlan(null)
+              }
+            } else {
+              setSelectedPlan(null)
+            }
           }
         }
       } catch (err) {
@@ -103,7 +165,7 @@ export const PlanesPagosView: React.FC<PlanesPagosViewProps> = ({
     return () => {
       isMounted = false
     }
-  }, [empresaId])
+  }, [empresaId, initialTransferPlanId])
 
   const formatCOP = (valor: number) => {
     return new Intl.NumberFormat('es-CO', {
@@ -200,6 +262,13 @@ export const PlanesPagosView: React.FC<PlanesPagosViewProps> = ({
         return
       }
 
+      if (pagoAnteriorId) {
+        await pagosService.eliminarPagoPendiente(pagoAnteriorId, clienteId)
+        setPagoAnteriorId(null)
+      }
+
+      await cargarPagosCliente()
+
       toast({
         variant: 'success',
         title: 'Solicitud de pago enviada',
@@ -246,6 +315,48 @@ export const PlanesPagosView: React.FC<PlanesPagosViewProps> = ({
       setProcesandoPago(false)
       setSubiendoArchivo(false)
     }
+  }
+
+  const handleEliminarSolicitud = async (pago: PagoClienteDetallado) => {
+    if (!clienteId) return
+    if (!window.confirm('¿Estás seguro de eliminar esta solicitud de pago pendiente?')) return
+    setEliminandoPagoId(pago.id)
+    try {
+      const res = await pagosService.eliminarPagoPendiente(pago.id, clienteId)
+      if (!res.success) {
+        toast({
+          variant: 'destructive',
+          title: 'No se pudo eliminar',
+          description: res.error || 'Inténtalo nuevamente.',
+        })
+        return
+      }
+      if (pagoAnteriorId === pago.id) {
+        setPagoAnteriorId(null)
+      }
+      toast({
+        variant: 'success',
+        title: 'Solicitud eliminada',
+        description: 'La solicitud pendiente ha sido eliminada.',
+      })
+      await cargarPagosCliente()
+    } finally {
+      setEliminandoPagoId(null)
+    }
+  }
+
+  const handleCambiarATransferencia = (pago: PagoClienteDetallado) => {
+    if (!pago.plan) return
+    setSelectedPlan(pago.plan)
+    setMetodoSeleccionado('nequi')
+    setPagoAnteriorId(pago.id)
+    setReferencia('')
+    setArchivoComprobante(null)
+    setPreviewComprobante(null)
+    toast({
+      title: 'Modo transferencia activado',
+      description: `Completa el pago por Nequi / Bancolombia para '${pago.plan.nombre}'. Al enviarlo se reemplazará tu solicitud en efectivo.`,
+    })
   }
 
   const handleCerrarModalYFinalizar = () => {
@@ -385,16 +496,29 @@ export const PlanesPagosView: React.FC<PlanesPagosViewProps> = ({
                     </div>
                   </div>
 
-                  <div className="mt-4 pt-3 border-t text-[11px] text-muted-foreground flex items-center justify-between">
-                    <span>Vigencia: {plan.dias_vigencia || 30} días</span>
-                    <Badge
+                  <div className="mt-4 pt-3 border-t space-y-3">
+                    <div className="text-[11px] text-muted-foreground flex items-center justify-between">
+                      <span>Vigencia: {plan.dias_vigencia || 30} días</span>
+                      {isSelected && (
+                        <Badge className={`text-[10px] ${currentPalette.bgClass} text-white`}>
+                          Seleccionado
+                        </Badge>
+                      )}
+                    </div>
+                    <Button
+                      type="button"
+                      size="sm"
                       variant={isSelected ? 'default' : 'outline'}
-                      className={`text-[10px] ${
+                      onClick={(e) => {
+                        e.stopPropagation()
+                        setSelectedPlan(plan)
+                      }}
+                      className={`w-full text-xs font-bold ${
                         isSelected ? `${currentPalette.bgClass} text-white` : ''
                       }`}
                     >
-                      {isSelected ? 'Seleccionado' : 'Elegir'}
-                    </Badge>
+                      {isSelected ? 'Plan Seleccionado' : 'Seleccionar Plan'}
+                    </Button>
                   </div>
                 </div>
               )
@@ -406,14 +530,29 @@ export const PlanesPagosView: React.FC<PlanesPagosViewProps> = ({
       {selectedPlan && (
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 pt-2">
           <div className="lg:col-span-2 space-y-5">
-            <div>
-              <h2 className="text-lg font-bold flex items-center gap-2">
-                <CreditCard className={`w-5 h-5 ${currentPalette.textClass}`} />
-                2. Elige tu Método de Pago
-              </h2>
-              <p className="text-xs text-muted-foreground">
-                Aceptamos transferencias móviles sin costo adicional, pasarela directa con tarjeta o efectivo en sede.
-              </p>
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div>
+                <h2 className="text-lg font-bold flex items-center gap-2">
+                  <CreditCard className={`w-5 h-5 ${currentPalette.textClass}`} />
+                  2. Elige tu Método de Pago
+                </h2>
+                <p className="text-xs text-muted-foreground">
+                  Aceptamos transferencias móviles sin costo adicional, pasarela directa con tarjeta o efectivo en sede.
+                </p>
+              </div>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={() => {
+                  setSelectedPlan(null)
+                  setPagoAnteriorId(null)
+                }}
+                className="text-xs self-start sm:self-auto"
+              >
+                <ArrowLeft className="w-3.5 h-3.5 mr-1.5" />
+                Cambiar plan
+              </Button>
             </div>
 
             <div className="grid grid-cols-3 gap-2">
@@ -424,7 +563,9 @@ export const PlanesPagosView: React.FC<PlanesPagosViewProps> = ({
                   setReferencia('')
                 }}
                 className={`p-3 rounded-xl border text-center transition-all flex flex-col items-center gap-1.5 ${
-                  metodoSeleccionado === 'nequi' || metodoSeleccionado === 'bancolombia'
+                  metodoSeleccionado === 'nequi' ||
+                  metodoSeleccionado === 'bancolombia' ||
+                  metodoSeleccionado === 'transferencia'
                     ? `border-2 ${currentPalette.borderClass} bg-muted/40 font-bold`
                     : 'border-border bg-card text-muted-foreground hover:bg-muted/20'
                 }`}
@@ -692,6 +833,14 @@ export const PlanesPagosView: React.FC<PlanesPagosViewProps> = ({
           </div>
         </div>
       )}
+
+      <MisPagosPendientesSection
+        pagos={pagosCliente}
+        loading={loadingPagos}
+        eliminandoId={eliminandoPagoId}
+        onEliminarSolicitud={handleEliminarSolicitud}
+        onCambiarATransferencia={handleCambiarATransferencia}
+      />
 
       {modalConfirmacion && (
         <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">

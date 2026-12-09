@@ -54,15 +54,18 @@ const IndoorBikeMapLazy = React.lazy(() =>
   import('./IndoorBikeMap').then((m) => ({ default: m.IndoorBikeMap }))
 )
 
+export type ClientDashboardTabKey = 'inicio' | 'clases' | 'retos' | 'progreso' | 'perfil'
+
 export interface ClientDashboardProps {
   currentUser?: Tables<'perfiles'> | null
+  initialTab?: ClientDashboardTabKey
   onNavigateToBooking: () => void
   onNavigateToPlanes?: () => void
   onNavigateToDirectory?: () => void
   onSignOut: () => void
 }
 
-type TabKey = 'inicio' | 'clases' | 'retos' | 'progreso' | 'perfil'
+type TabKey = ClientDashboardTabKey
 
 interface ReglaXPUI {
   id: string
@@ -75,6 +78,7 @@ const NOMBRES_NIVELES = ['Inicio', 'Constancia', 'Potencia', 'Élite', 'Leyenda'
 
 export const ClientDashboard: React.FC<ClientDashboardProps> = ({
   currentUser: initialUser,
+  initialTab,
   onNavigateToBooking,
   onNavigateToPlanes,
   onNavigateToDirectory,
@@ -89,7 +93,13 @@ export const ClientDashboard: React.FC<ClientDashboardProps> = ({
   }, [initialUser])
 
   // Pestaña activa de la barra móvil
-  const [activeTab, setActiveTab] = useState<TabKey>('inicio')
+  const [activeTab, setActiveTab] = useState<TabKey>(initialTab || 'inicio')
+
+  useEffect(() => {
+    if (initialTab) {
+      setActiveTab(initialTab)
+    }
+  }, [initialTab])
 
   // Datos de tiquetera y créditos
   const [creditosDisponibles, setCreditosDisponibles] = useState<number>(0)

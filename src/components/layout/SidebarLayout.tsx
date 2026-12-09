@@ -1045,7 +1045,7 @@ export default function SidebarLayout({
                           onSelectTab(
                             (currentUser?.rol === 'admin' || currentUser?.rol === 'superadmin')
                               ? 'admin-branding'
-                              : 'cliente-dashboard'
+                              : 'cliente-perfil'
                           )
                           setUserMenuOpen(false)
                         }}
@@ -1059,23 +1059,25 @@ export default function SidebarLayout({
                         </span>
                       </button>
 
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setPasswordError(null)
-                          setPasswordSuccess(null)
-                          setNewPassword('')
-                          setConfirmPassword('')
-                          setShowNewPassword(false)
-                          setShowConfirmPassword(false)
-                          setUserMenuOpen(false)
-                          setPasswordModalOpen(true)
-                        }}
-                        className="w-full flex items-center gap-2 px-2.5 py-2 rounded-lg text-xs font-medium hover:bg-muted transition-colors text-foreground text-left cursor-pointer"
-                      >
-                        <Lock className="w-3.5 h-3.5 text-primary" />
-                        <span>Seguridad / Cambiar Contraseña</span>
-                      </button>
+                      {(currentUser.rol === 'admin' || currentUser.rol === 'superadmin') && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setPasswordError(null)
+                            setPasswordSuccess(null)
+                            setNewPassword('')
+                            setConfirmPassword('')
+                            setShowNewPassword(false)
+                            setShowConfirmPassword(false)
+                            setUserMenuOpen(false)
+                            setPasswordModalOpen(true)
+                          }}
+                          className="w-full flex items-center gap-2 px-2.5 py-2 rounded-lg text-xs font-medium hover:bg-muted transition-colors text-foreground text-left cursor-pointer"
+                        >
+                          <Lock className="w-3.5 h-3.5 text-primary" />
+                          <span>Seguridad / Cambiar Contraseña</span>
+                        </button>
+                      )}
                     </div>
 
                     {/* Cerrar Sesión Destacado */}

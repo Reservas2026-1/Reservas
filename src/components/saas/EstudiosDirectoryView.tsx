@@ -14,17 +14,11 @@ import {
   Tag,
   AlertCircle,
   RefreshCw,
+  ChevronDown,
 } from 'lucide-react'
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select'
 import { useBranding } from '@/context/BrandingContext'
 import { empresasService, type EstudioActivo, type RegistrarEstudioParams } from '@/services/empresasService'
 import { authService } from '@/services/authService'
@@ -129,6 +123,31 @@ export const EstudiosDirectoryView: React.FC<EstudiosDirectoryViewProps> = ({
   const [errorCarga, setErrorCarga] = useState<string | null>(null)
   const [busqueda, setBusqueda] = useState<string>('')
   const [categoriaFiltro, setCategoriaFiltro] = useState<string>('todas')
+  const [categoriaMenuOpen, setCategoriaMenuOpen] = useState<boolean>(false)
+  const categoriaDropdownRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    if (!categoriaMenuOpen) return
+    const handleClickOutside = (event: MouseEvent) => {
+      if (
+        categoriaDropdownRef.current &&
+        !categoriaDropdownRef.current.contains(event.target as Node)
+      ) {
+        setCategoriaMenuOpen(false)
+      }
+    }
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setCategoriaMenuOpen(false)
+      }
+    }
+    document.addEventListener('mousedown', handleClickOutside)
+    document.addEventListener('keydown', handleKeyDown)
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside)
+      document.removeEventListener('keydown', handleKeyDown)
+    }
+  }, [categoriaMenuOpen])
   const [notificacionUrl, setNotificacionUrl] = useState<string | null>(null)
   const [brokenLogos, setBrokenLogos] = useState<Record<string, boolean>>({})
   const [brokenPortadas, setBrokenPortadas] = useState<Record<string, boolean>>({})
@@ -452,20 +471,71 @@ export const EstudiosDirectoryView: React.FC<EstudiosDirectoryViewProps> = ({
             />
           </div>
 
-          <div className="w-full sm:w-64 min-w-0">
-            <Select value={categoriaFiltro} onValueChange={setCategoriaFiltro}>
-              <SelectTrigger aria-label="Filtrar por categoría de negocio" className="h-10 text-xs sm:text-sm w-full min-w-0">
-                <SelectValue placeholder="Todas las categorías" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="todas">Todas las categorías</SelectItem>
+          <div className="w-full sm:w-64 min-w-0" ref={categoriaDropdownRef}>
+            <button
+              type="button"
+              aria-label="Filtrar por categoría de negocio"
+              aria-expanded={categoriaMenuOpen}
+              onClick={() => setCategoriaMenuOpen((prev) => !prev)}
+              className="flex h-10 w-full items-center justify-between rounded-md border border-input bg-background px-3 py-2 text-xs sm:text-sm ring-offset-background focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 cursor-pointer"
+            >
+              <span className="truncate text-left">
+                {categoriaFiltro === 'todas' ? 'Todas las categorías' : categoriaFiltro}
+              </span>
+              <ChevronDown
+                className={`h-4 w-4 opacity-50 shrink-0 ml-2 transition-transform duration-200 ${
+                  categoriaMenuOpen ? 'rotate-180' : ''
+                }`}
+              />
+            </button>
+
+            <div
+              className={`w-full rounded-xl border bg-white dark:bg-card overflow-hidden transition-all duration-300 ${
+                categoriaMenuOpen
+                  ? 'mt-2 max-h-64 opacity-100 shadow-sm'
+                  : 'mt-0 max-h-0 opacity-0 border-transparent pointer-events-none'
+              }`}
+            >
+              <div className="p-1 max-h-60 overflow-y-auto space-y-0.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCategoriaFiltro('todas')
+                    setCategoriaMenuOpen(false)
+                  }}
+                  className={`relative flex w-full cursor-pointer select-none items-center rounded-lg py-1.5 pl-8 pr-2 text-xs sm:text-sm text-left transition-colors hover:bg-accent hover:text-accent-foreground ${
+                    categoriaFiltro === 'todas' ? 'bg-accent/70 font-semibold' : ''
+                  }`}
+                >
+                  {categoriaFiltro === 'todas' && (
+                    <span className="absolute left-2 flex h-3.5 w-3.5 items-center justify-center">
+                      <Check className="h-4 w-4" />
+                    </span>
+                  )}
+                  <span className="truncate">Todas las categorías</span>
+                </button>
                 {categoriasDisponibles.map((cat) => (
-                  <SelectItem key={cat} value={cat}>
-                    {cat}
-                  </SelectItem>
+                  <button
+                    key={cat}
+                    type="button"
+                    onClick={() => {
+                      setCategoriaFiltro(cat)
+                      setCategoriaMenuOpen(false)
+                    }}
+                    className={`relative flex w-full cursor-pointer select-none items-center rounded-lg py-1.5 pl-8 pr-2 text-xs sm:text-sm text-left transition-colors hover:bg-accent hover:text-accent-foreground ${
+                      categoriaFiltro === cat ? 'bg-accent/70 font-semibold' : ''
+                    }`}
+                  >
+                    {categoriaFiltro === cat && (
+                      <span className="absolute left-2 flex h-3.5 w-3.5 items-center justify-center">
+                        <Check className="h-4 w-4" />
+                      </span>
+                    )}
+                    <span className="truncate">{cat}</span>
+                  </button>
                 ))}
-              </SelectContent>
-            </Select>
+              </div>
+            </div>
           </div>
 
           {hayFiltrosActivos && (
@@ -576,7 +646,7 @@ export const EstudiosDirectoryView: React.FC<EstudiosDirectoryViewProps> = ({
               >
                 <div className="min-w-0">
                   {/* Encabezado con fotografía de portada del estudio o categoría */}
-                  <div className="relative h-36 sm:h-40 bg-slate-900 flex items-center justify-center overflow-hidden">
+                  <div className="relative aspect-[16/9] sm:aspect-[21/9] w-full bg-slate-900 flex items-center justify-center overflow-hidden">
                     <img
                       src={bannerImage}
                       alt={estudio.tipo_negocio ? `${estudio.nombre} - ${estudio.tipo_negocio}` : estudio.nombre}
@@ -586,7 +656,7 @@ export const EstudiosDirectoryView: React.FC<EstudiosDirectoryViewProps> = ({
                           [estudio.id]: true,
                         }))
                       }
-                      className="absolute inset-0 w-full h-full object-cover transition-transform duration-500 group-hover:scale-105 opacity-90"
+                      className="absolute inset-0 w-full h-full object-contain sm:object-cover object-center transition-transform duration-500 group-hover:scale-105 opacity-90"
                     />
                     <div className="absolute inset-0 bg-gradient-to-t from-black/60 to-transparent" />
 

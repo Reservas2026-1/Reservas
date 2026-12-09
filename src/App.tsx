@@ -54,6 +54,7 @@ const GamificacionAdminView = lazy(() => import('@/components/admin/Gamificacion
 
 export type TabMode =
   | 'cliente-dashboard'
+  | 'cliente-perfil'
   | 'cliente-mapa'
   | 'cliente-planes'
   | 'saas-directorio'
@@ -138,6 +139,7 @@ const ADMIN_TAB_STORAGE_KEY = 'reserly_admin_tab'
 
 const CLIENT_TABS: readonly TabMode[] = [
   'cliente-dashboard',
+  'cliente-perfil',
   'cliente-mapa',
   'cliente-planes',
   'saas-directorio',
@@ -702,10 +704,11 @@ function MainApp() {
           />
         )}
 
-        {/* Vista: Dashboard del Cliente */}
-        {resolvedActiveTab === 'cliente-dashboard' && (
+        {/* Vista: Dashboard y Perfil del Cliente */}
+        {(resolvedActiveTab === 'cliente-dashboard' || resolvedActiveTab === 'cliente-perfil') && (
           <ClientDashboard
             currentUser={currentUser}
+            initialTab={resolvedActiveTab === 'cliente-perfil' ? 'perfil' : 'inicio'}
             onNavigateToBooking={() =>
               setActiveTab(showClientMapTab ? 'cliente-mapa' : 'cliente-planes')
             }

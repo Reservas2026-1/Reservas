@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react'
+import React, { useState, useEffect, useMemo, useCallback } from 'react'
 import {
   User,
   Camera,
@@ -33,6 +33,8 @@ import { QRCode } from '@/components/ui/qr-code'
 import { useBranding } from '@/context/BrandingContext'
 import { toast } from '@/components/ui/use-toast'
 import { authService } from '@/services/authService'
+import { pagosService, type PagoClienteDetallado } from '@/services/pagosService'
+import { MisPagosPendientesSection } from './MisPagosPendientesSection'
 import type { TiqueteraConPlan } from '@/services/tiqueterasService'
 import type { Tables } from '@/types/database'
 
@@ -55,7 +57,72 @@ export const ClientProfileView: React.FC<ClientProfileViewProps> = ({
   onNavigateToDirectory,
   onSignOut,
 }) => {
-  const { currentPalette, estudioActivo, verticalConfig, isSingleTenant } = useBranding()
+  const { currentPalette, empresaId, estudioActivo, verticalConfig, isSingleTenant } = useBranding()
+
+  // Estados de solicitudes y pagos pendientes
+  const [pagosCliente, setPagosCliente] = useState<PagoClienteDetallado[]>([])
+  const [loadingPagos, setLoadingPagos] = useState<boolean>(false)
+  const [eliminandoPagoId, setEliminandoPagoId] = useState<string | null>(null)
+
+  const cargarPagosCliente = useCallback(async () => {
+    if (!currentUser?.id || !empresaId) {
+      setPagosCliente([])
+      return
+    }
+    setLoadingPagos(true)
+    try {
+      const res = await pagosService.getPagosCliente(currentUser.id, empresaId)
+      if (res.error) {
+        setPagosCliente([])
+      } else {
+        setPagosCliente(res.data || [])
+      }
+    } finally {
+      setLoadingPagos(false)
+    }
+  }, [currentUser?.id, empresaId])
+
+  useEffect(() => {
+    cargarPagosCliente()
+  }, [cargarPagosCliente])
+
+  const handleEliminarSolicitud = async (pago: PagoClienteDetallado) => {
+    if (!currentUser?.id) return
+    if (!window.confirm('¿Estás seguro de eliminar esta solicitud de pago pendiente?')) return
+    setEliminandoPagoId(pago.id)
+    try {
+      const res = await pagosService.eliminarPagoPendiente(pago.id, currentUser.id)
+      if (!res.success) {
+        toast({
+          variant: 'destructive',
+          title: 'No se pudo eliminar',
+          description: res.error || 'Inténtalo nuevamente.',
+        })
+        return
+      }
+      toast({
+        variant: 'success',
+        title: 'Solicitud eliminada',
+        description: 'La solicitud pendiente ha sido eliminada.',
+      })
+      await cargarPagosCliente()
+    } finally {
+      setEliminandoPagoId(null)
+    }
+  }
+
+  const handleCambiarATransferencia = (pago: PagoClienteDetallado) => {
+    if (!pago.plan_id) return
+    try {
+      sessionStorage.setItem(
+        'reserly_cambiar_transferencia_plan',
+        JSON.stringify({ planId: pago.plan_id, pagoAnteriorId: pago.id })
+      )
+    } catch {
+      // Ignorar errores de sessionStorage
+    }
+    onNavigateToPlanes?.()
+  }
 
   // Form states
   const [nombreCompleto, setNombreCompleto] = useState(currentUser?.nombre_completo || '')
@@ -703,6 +770,14 @@ export const ClientProfileView: React.FC<ClientProfileViewProps> = ({
           </div>
         </CardContent>
       </Card>
+
+      <MisPagosPendientesSection
+        pagos={pagosCliente}
+        loading={loadingPagos}
+        eliminandoId={eliminandoPagoId}
+        onEliminarSolicitud={handleEliminarSolicitud}
+        onCambiarATransferencia={onNavigateToPlanes ? handleCambiarATransferencia : undefined}
+      />
 
       {/* Modal Pantalla Completa QR */}
       {qrModalFullscreen && (

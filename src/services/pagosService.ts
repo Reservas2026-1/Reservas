@@ -23,6 +23,10 @@ export interface PagoPendienteDetallado extends Tables<'pagos'> {
   reserva: Tables<'reservas'> | null
 }
 
+export interface PagoClienteDetallado extends Tables<'pagos'> {
+  plan: Tables<'planes'> | null
+}
+
 export interface ServiceResponse<T> {
   data: T | null
   error: string | null
@@ -294,6 +298,76 @@ export const pagosService = {
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Error al consultar pagos pendientes'
       return { data: null, error: message }
+    }
+  },
+
+  /**
+   * Lista el historial de pagos de un cliente en una empresa, incluyendo los datos del plan.
+   */
+  async getPagosCliente(
+    clienteId: string,
+    empresaId: string
+  ): Promise<ServiceResponse<PagoClienteDetallado[]>> {
+    try {
+      if (!clienteId?.trim() || !empresaId?.trim()) {
+        return { data: [], error: null }
+      }
+
+      const { data, error } = await supabase
+        .from('pagos')
+        .select('*, plan:planes!pagos_plan_id_fkey(*)')
+        .eq('cliente_id', clienteId.trim())
+        .eq('empresa_id', empresaId.trim())
+        .order('created_at', { ascending: false })
+
+      if (error) {
+        return { data: null, error: error.message }
+      }
+
+      const pagosMapeados: PagoClienteDetallado[] = (data || []).map((item) => ({
+        ...item,
+        plan: (item.plan as unknown as Tables<'planes'>) || null,
+      }))
+
+      return { data: pagosMapeados, error: null }
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Error al consultar los pagos del cliente'
+      return { data: null, error: message }
+    }
+  },
+
+  /**
+   * Elimina una solicitud de pago en estado 'pendiente' perteneciente al cliente.
+   */
+  async eliminarPagoPendiente(
+    pagoId: string,
+    clienteId: string
+  ): Promise<{ success: boolean; error: string | null }> {
+    try {
+      if (!pagoId?.trim() || !clienteId?.trim()) {
+        return { success: false, error: 'Identificadores inválidos para eliminar la solicitud' }
+      }
+
+      const { data, error } = await supabase
+        .from('pagos')
+        .delete()
+        .eq('id', pagoId.trim())
+        .eq('cliente_id', clienteId.trim())
+        .eq('estado', 'pendiente')
+        .select('id')
+        .maybeSingle()
+
+      if (error || !data) {
+        return {
+          success: false,
+          error: error?.message || 'No se pudo eliminar la solicitud pendiente',
+        }
+      }
+
+      return { success: true, error: null }
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Error inesperado al eliminar la solicitud pendiente'
+      return { success: false, error: message }
     }
   },
 }
