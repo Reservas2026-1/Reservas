@@ -197,6 +197,15 @@ export const PlanesPagosView: React.FC<PlanesPagosViewProps> = ({
     }
   }
 
+  const esMetodoTransferencia =
+    metodoSeleccionado === 'nequi' ||
+    metodoSeleccionado === 'bancolombia' ||
+    metodoSeleccionado === 'transferencia'
+
+  const isFormValid = esMetodoTransferencia
+    ? Boolean(selectedPlan) && Boolean(archivoComprobante) && referencia.trim().length >= 4
+    : Boolean(selectedPlan)
+
   const handleEnviarPago = async () => {
     if (!selectedPlan) {
       setErrorMessage('Por favor selecciona un plan de clases')
@@ -208,6 +217,18 @@ export const PlanesPagosView: React.FC<PlanesPagosViewProps> = ({
       toast({ variant: 'destructive', title: 'Sesión requerida', description: msg })
       return
     }
+    if (esMetodoTransferencia && !archivoComprobante) {
+      const msg = 'Debes adjuntar la imagen o PDF del comprobante de transferencia antes de enviar.'
+      setErrorMessage(msg)
+      toast({ variant: 'destructive', title: 'Comprobante requerido', description: msg })
+      return
+    }
+    if (esMetodoTransferencia && referencia.trim().length < 4) {
+      const msg = 'Ingresa una referencia de al menos 4 caracteres.'
+      setErrorMessage(msg)
+      toast({ variant: 'destructive', title: 'Referencia requerida', description: msg })
+      return
+    }
 
     setErrorMessage(null)
     setProcesandoPago(true)
@@ -215,12 +236,7 @@ export const PlanesPagosView: React.FC<PlanesPagosViewProps> = ({
     try {
       let comprobanteUrl: string | null = null
 
-      if (
-        (metodoSeleccionado === 'nequi' ||
-          metodoSeleccionado === 'bancolombia' ||
-          metodoSeleccionado === 'transferencia') &&
-        archivoComprobante
-      ) {
+      if (esMetodoTransferencia && archivoComprobante) {
         setSubiendoArchivo(true)
         const subidaRes = await pagosService.subirComprobante(
           archivoComprobante,
@@ -229,14 +245,20 @@ export const PlanesPagosView: React.FC<PlanesPagosViewProps> = ({
         )
         setSubiendoArchivo(false)
 
-        if (subidaRes.success && subidaRes.url) {
-          comprobanteUrl = subidaRes.url
-        } else {
+        if (!subidaRes.success || !subidaRes.url) {
           const msg = subidaRes.error || 'No se pudo subir el comprobante al almacenamiento.'
           setErrorMessage(msg)
           toast({ variant: 'destructive', title: 'Error subiendo comprobante', description: msg })
           return
         }
+        comprobanteUrl = subidaRes.url
+      }
+
+      if (esMetodoTransferencia && !comprobanteUrl) {
+        const msg = 'No se obtuvo la URL del comprobante. Adjunta el archivo e inténtalo nuevamente.'
+        setErrorMessage(msg)
+        toast({ variant: 'destructive', title: 'Comprobante requerido', description: msg })
+        return
       }
 
       const referenciaFinal =
@@ -801,12 +823,16 @@ export const PlanesPagosView: React.FC<PlanesPagosViewProps> = ({
                 </div>
               </CardContent>
 
-              <CardFooter className="p-5 pt-0">
+              <CardFooter className="p-5 pt-0 flex-col gap-2">
                 <Button
                   type="button"
-                  disabled={procesandoPago || subiendoArchivo}
+                  disabled={!isFormValid || procesandoPago || subiendoArchivo}
                   onClick={handleEnviarPago}
-                  className={`w-full font-bold shadow-md h-11 text-sm ${currentPalette.bgClass} text-white gap-2`}
+                  className={`w-full font-bold shadow-md h-11 text-sm ${
+                    esMetodoTransferencia && !isFormValid
+                      ? 'bg-slate-300 text-slate-500 cursor-not-allowed opacity-70 hover:bg-slate-300'
+                      : `${currentPalette.bgClass} text-white`
+                  } gap-2`}
                 >
                   {procesandoPago || subiendoArchivo ? (
                     <>
@@ -828,6 +854,11 @@ export const PlanesPagosView: React.FC<PlanesPagosViewProps> = ({
                     </>
                   )}
                 </Button>
+                {esMetodoTransferencia && !isFormValid && (
+                  <p className="text-[11px] text-muted-foreground text-center">
+                    Adjunta la captura de pantalla del comprobante e ingresa la referencia para continuar.
+                  </p>
+                )}
               </CardFooter>
             </Card>
           </div>
