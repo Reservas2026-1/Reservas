@@ -87,8 +87,12 @@ export const ClientDashboard: React.FC<ClientDashboardProps> = ({
 }) => {
   const { currentPalette, empresaId, studioName, estudioActivo, verticalConfig, isSingleTenant } = useBranding()
   const vertical = useMemo(
-    () => getVerticalConfig(estudioActivo?.tipo_negocio),
-    [estudioActivo?.tipo_negocio]
+    () =>
+      getVerticalConfig(
+        estudioActivo?.tipo_negocio ||
+          (estudioActivo as { disciplina_principal?: string } | null)?.disciplina_principal
+      ),
+    [estudioActivo]
   )
   const VerticalIcon = getVerticalIcon(vertical.iconName)
 
@@ -116,9 +120,13 @@ export const ClientDashboard: React.FC<ClientDashboardProps> = ({
 
   // Gamificación y Métricas
   const [progresoGami, setProgresoGami] = useState<ProgresoGamificacionUsuario | null>(null)
+  const [rankingGlobal, setRankingGlobal] = useState<RankingPlanItem[]>([])
+  const [miPosicionGlobal, setMiPosicionGlobal] = useState<number>(0)
+  const [premiosPodioGlobal, setPremiosPodioGlobal] = useState<PremioPlanPodio[]>([])
   const [rankingPlan, setRankingPlan] = useState<RankingPlanItem[]>([])
   const [miPosicionRanking, setMiPosicionRanking] = useState<number>(0)
   const [premiosPodio, setPremiosPodio] = useState<PremioPlanPodio[]>([])
+  const [titulosPodio, setTitulosPodio] = useState<Record<string, string>>({})
   const [reglasXp, setReglasXp] = useState<ReglaXPUI[]>([])
   const [insignias, setInsignias] = useState<InsigniaUsuario[]>([])
   const [historialAsistencias, setHistorialAsistencias] = useState<HistorialAsistenciaItem[]>([])
@@ -157,20 +165,28 @@ export const ClientDashboard: React.FC<ClientDashboardProps> = ({
 
       const planId = tiq?.plan_id || undefined
 
-      // 2. Cargar Próxima Reserva y Gamificación en paralelo
+      // 2. Cargar Próxima Reserva y Gamificación en paralelo (Torneo Global + Plan Activo si existe)
       const [
         proxRes,
         progresoRes,
-        rankingRes,
-        premiosRes,
+        rankingGlobalRes,
+        premiosGlobalRes,
+        titulosPodioRes,
+        rankingPlanRes,
+        premiosPlanRes,
         insigniasRes,
         historialRes,
         reglasRes,
       ] = await Promise.all([
         reservasService.obtenerProximaReservaUsuario(clienteId, empresaId),
         gamificacionService.obtenerProgresoGamificacion(clienteId, empresaId),
-        gamificacionService.obtenerRankingPorPlan(empresaId, planId, clienteId),
-        gamificacionService.obtenerPremiosPlan(empresaId, planId),
+        gamificacionService.obtenerRankingPorPlan(empresaId, 'global', clienteId),
+        gamificacionService.obtenerPremiosPlan(empresaId, 'global'),
+        gamificacionService.obtenerTitulosPodio(empresaId),
+        planId
+          ? gamificacionService.obtenerRankingPorPlan(empresaId, planId, clienteId)
+          : Promise.resolve(null),
+        planId ? gamificacionService.obtenerPremiosPlan(empresaId, planId) : Promise.resolve(null),
         gamificacionService.obtenerInsigniasUsuario(clienteId, empresaId),
         gamificacionService.obtenerHistorialAsistencias(clienteId, empresaId),
         gamificacionService.obtenerReglasXP(empresaId),
@@ -187,14 +203,35 @@ export const ClientDashboard: React.FC<ClientDashboardProps> = ({
         setProgresoGami(progresoRes.data)
       }
 
-      if (rankingRes.data || rankingRes.ranking) {
-        setRankingPlan(rankingRes.ranking || rankingRes.data || [])
-        setMiPosicionRanking(rankingRes.miPosicion || 0)
+      setTitulosPodio(titulosPodioRes || {})
+
+      if (rankingGlobalRes.data || rankingGlobalRes.ranking) {
+        setRankingGlobal(rankingGlobalRes.ranking || rankingGlobalRes.data || [])
+        setMiPosicionGlobal(rankingGlobalRes.miPosicion || 0)
       }
 
-      if (premiosRes) {
-        const premiosArr = Array.isArray(premiosRes) ? premiosRes : (premiosRes as { data?: PremioPlanPodio[] }).data || []
+      if (premiosGlobalRes) {
+        const premiosGlobalArr = Array.isArray(premiosGlobalRes)
+          ? premiosGlobalRes
+          : (premiosGlobalRes as { data?: PremioPlanPodio[] }).data || []
+        setPremiosPodioGlobal(premiosGlobalArr)
+      }
+
+      if (planId && rankingPlanRes && (rankingPlanRes.data || rankingPlanRes.ranking)) {
+        setRankingPlan(rankingPlanRes.ranking || rankingPlanRes.data || [])
+        setMiPosicionRanking(rankingPlanRes.miPosicion || 0)
+      } else {
+        setRankingPlan([])
+        setMiPosicionRanking(0)
+      }
+
+      if (planId && premiosPlanRes) {
+        const premiosArr = Array.isArray(premiosPlanRes)
+          ? premiosPlanRes
+          : (premiosPlanRes as { data?: PremioPlanPodio[] }).data || []
         setPremiosPodio(premiosArr)
+      } else {
+        setPremiosPodio([])
       }
 
       if (insigniasRes) {
@@ -441,9 +478,11 @@ export const ClientDashboard: React.FC<ClientDashboardProps> = ({
                         Nivel {infoNivel.nivel} · {nombreNivel}
                       </h2>
                       <span className="text-xs text-muted-foreground">
-                        {rankingPlan.length > 0 && miPosicionRanking > 0
-                          ? `Posición #${miPosicionRanking} en la Liga del Plan`
-                          : 'Compite en la Liga de tu Plan'}
+                        {rankingGlobal.length > 0 && miPosicionGlobal > 0
+                          ? `Posición #${miPosicionGlobal} en ${titulosPodio['global'] || vertical.podioTituloDefault}`
+                          : rankingPlan.length > 0 && miPosicionRanking > 0
+                          ? `Posición #${miPosicionRanking} en ${tiqueteraActiva?.plan?.nombre || 'la Liga del Plan'}`
+                          : `Compite en ${titulosPodio['global'] || vertical.podioTituloDefault}`}
                       </span>
                     </div>
                   </div>
@@ -724,44 +763,32 @@ export const ClientDashboard: React.FC<ClientDashboardProps> = ({
         )}
 
         {/* ============================================================ */}
-        {/* PESTAÑA 3: RETOS (Liga del Plan Activo, Podio y Desafíos)    */}
+        {/* PESTAÑA 3: RETOS (Torneo Global, Liga del Plan y Desafíos)   */}
         {/* ============================================================ */}
-        {activeTab === 'retos' && (
-          <div className="space-y-6 animate-in fade-in duration-200">
-            {/* Encabezado */}
-            <div>
-              <div className="flex items-center gap-2 mb-1">
-                <Badge variant="outline" className={`text-xs font-bold border-primary/30 ${currentPalette.textClass}`}>
-                  Temporada en Curso
-                </Badge>
-                <span className="text-xs text-muted-foreground">
-                  Compite con alumnos de tu mismo plan
-                </span>
-              </div>
-              <h2 className="text-xl sm:text-2xl font-black text-foreground tracking-tight flex items-center gap-2">
-                <Trophy className="w-6 h-6 text-amber-500" />
-                <span>Liga de tu Plan Activo</span>
-              </h2>
-              <p className="text-xs sm:text-sm text-muted-foreground">
-                Suma XP por asistencia puntual, completa tus semanas y sube al podio por premios mensuales
-              </p>
-            </div>
+        {activeTab === 'retos' && (() => {
+          const tituloPodioGlobal = titulosPodio['global'] || vertical.podioTituloDefault
+          const planIdActivo = tiqueteraActiva?.plan_id || null
+          const tituloPodioPlan = planIdActivo
+            ? titulosPodio[planIdActivo] || tiqueteraActiva?.plan?.nombre || 'Liga de tu Plan Activo'
+            : ''
 
-            {/* 3.1 Podio de Premios Vigentes (1°, 2° y 3°) */}
+          const renderPodioCard = (
+            titulo: string,
+            subtitulo: string,
+            premios: PremioPlanPodio[]
+          ) => (
             <Card className="border-border/60 overflow-hidden shadow-sm bg-gradient-to-b from-card to-muted/20">
               <CardHeader className="pb-3 border-b bg-muted/30">
                 <CardTitle className="text-sm sm:text-base font-bold flex items-center gap-2">
                   <Award className="w-4 h-4 text-amber-500" />
-                  <span>Premios del Podio Mensual</span>
+                  <span>{titulo}</span>
                 </CardTitle>
-                <CardDescription className="text-xs">
-                  Los 3 alumnos con más XP al finalizar el ciclo reclaman estos beneficios en recepción
-                </CardDescription>
+                <CardDescription className="text-xs">{subtitulo}</CardDescription>
               </CardHeader>
 
               <CardContent className="pt-4">
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                  {premiosPodio.map((premio) => {
+                  {premios.map((premio) => {
                     const esPrimero = premio.puesto === 1
                     const esSegundo = premio.puesto === 2
 
@@ -791,35 +818,38 @@ export const ClientDashboard: React.FC<ClientDashboardProps> = ({
                 </div>
               </CardContent>
             </Card>
+          )
 
-            {/* 3.2 Tabla / Lista de Clasificación */}
+          const renderRankingCard = (
+            titulo: string,
+            participantes: RankingPlanItem[],
+            miPos: number
+          ) => (
             <Card className="border-border/60 shadow-sm overflow-hidden">
               <CardHeader className="pb-3 border-b bg-muted/30">
-                <div className="flex items-center justify-between">
+                <div className="flex items-center justify-between gap-2">
                   <div>
-                    <CardTitle className="text-base font-bold">
-                      Ranking de Alumnos
-                    </CardTitle>
+                    <CardTitle className="text-base font-bold">{titulo}</CardTitle>
                     <CardDescription className="text-xs">
-                      {rankingPlan.length} participantes activos en esta categoría
+                      {participantes.length} {vertical.clientePlural.toLowerCase()} activos en esta categoría
                     </CardDescription>
                   </div>
-                  {miPosicionRanking > 0 && (
-                    <Badge variant="secondary" className="font-bold text-xs">
-                      Tu Puesto: #{miPosicionRanking}
+                  {miPos > 0 && (
+                    <Badge variant="secondary" className="font-bold text-xs shrink-0">
+                      Tu Puesto: #{miPos}
                     </Badge>
                   )}
                 </div>
               </CardHeader>
 
               <CardContent className="p-0">
-                {rankingPlan.length === 0 ? (
+                {participantes.length === 0 ? (
                   <div className="py-8 text-center text-xs text-muted-foreground">
-                    Cargando participantes de la liga...
+                    Aún no hay {vertical.clientePlural.toLowerCase()} en esta clasificación.
                   </div>
                 ) : (
                   <div className="divide-y divide-border/60">
-                    {rankingPlan.slice(0, 10).map((alumno) => {
+                    {participantes.slice(0, 10).map((alumno) => {
                       const esYo = alumno.es_usuario_actual || alumno.usuario_id === currentUser?.id
 
                       return (
@@ -832,7 +862,6 @@ export const ClientDashboard: React.FC<ClientDashboardProps> = ({
                           }`}
                         >
                           <div className="flex items-center gap-3 min-w-0">
-                            {/* Posición / Medalla */}
                             <div className="w-7 text-center font-black text-sm shrink-0">
                               {alumno.medalla ? (
                                 <span className="text-lg">{alumno.medalla}</span>
@@ -841,7 +870,6 @@ export const ClientDashboard: React.FC<ClientDashboardProps> = ({
                               )}
                             </div>
 
-                            {/* Avatar */}
                             <div className="w-9 h-9 rounded-full bg-muted flex items-center justify-center font-bold text-xs shrink-0 overflow-hidden border">
                               {alumno.avatar_url ? (
                                 <img
@@ -854,7 +882,6 @@ export const ClientDashboard: React.FC<ClientDashboardProps> = ({
                               )}
                             </div>
 
-                            {/* Nombre y Nivel */}
                             <div className="min-w-0">
                               <div className="flex items-center gap-1.5 truncate">
                                 <span className="text-xs sm:text-sm font-bold text-foreground truncate">
@@ -867,12 +894,15 @@ export const ClientDashboard: React.FC<ClientDashboardProps> = ({
                                 )}
                               </div>
                               <span className="text-[11px] text-muted-foreground block">
-                                Nivel {alumno.nivel} · {alumno.dias_cumplidos} clases cumplidas
+                                Nivel {alumno.nivel} · {alumno.dias_cumplidos}{' '}
+                                {alumno.dias_cumplidos === 1
+                                  ? vertical.sesionSingular.toLowerCase()
+                                  : vertical.sesionPlural.toLowerCase()}{' '}
+                                cumplidas
                               </span>
                             </div>
                           </div>
 
-                          {/* XP y Barra */}
                           <div className="text-right shrink-0">
                             <span className="text-xs sm:text-sm font-black font-mono text-foreground block">
                               {alumno.puntos_xp.toLocaleString()} XP
@@ -891,72 +921,122 @@ export const ClientDashboard: React.FC<ClientDashboardProps> = ({
                 )}
               </CardContent>
             </Card>
+          )
 
-            {/* 3.3 Desafíos y Reglas de Puntos Activas */}
-            <Card className="border-border/60 shadow-xs">
-              <CardHeader className="pb-3">
-                <CardTitle className="text-sm sm:text-base font-bold flex items-center gap-2">
-                  <Zap className="w-4 h-4 text-amber-500" />
-                  <span>Cómo Ganar Más XP</span>
-                </CardTitle>
-                <CardDescription className="text-xs">
-                  Reglas de puntuación vigentes configuradas por {estudioActivo?.nombre || studioName}
-                </CardDescription>
-              </CardHeader>
-
-              <CardContent className="pt-0">
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                  {(reglasXp.length > 0
-                    ? reglasXp
-                    : [
-                        {
-                          id: 'r-1',
-                          criterio: 'Asistencia a Clase',
-                          puntos_xp: 100,
-                          descripcion: 'Por cada clase completada con validación de ingreso',
-                        },
-                        {
-                          id: 'r-2',
-                          criterio: 'Puntualidad Extrema',
-                          puntos_xp: 30,
-                          descripcion: 'Llega 10 minutos antes del inicio de la sesión',
-                        },
-                        {
-                          id: 'r-3',
-                          criterio: 'Plan Cumplido 100%',
-                          puntos_xp: 200,
-                          descripcion: 'Completa todas las sesiones de tu tiquetera en vigencia',
-                        },
-                        {
-                          id: 'r-4',
-                          criterio: 'Racha Semanal',
-                          puntos_xp: 75,
-                          descripcion: 'Asiste de forma constante al menos 3 veces por semana',
-                        },
-                      ]
-                  ).map((regla) => (
-                    <div
-                      key={regla.id}
-                      className="p-3 rounded-xl border bg-muted/20 flex items-center justify-between gap-3"
-                    >
-                      <div>
-                        <span className="text-xs font-bold text-foreground block">
-                          {regla.criterio}
-                        </span>
-                        <p className="text-[11px] text-muted-foreground mt-0.5">
-                          {regla.descripcion || 'Puntos automáticos al cumplir el objetivo'}
-                        </p>
-                      </div>
-                      <Badge className={`font-mono font-black text-xs shrink-0 ${currentPalette.bgClass} text-white`}>
-                        +{regla.puntos_xp} XP
-                      </Badge>
-                    </div>
-                  ))}
+          return (
+            <div className="space-y-6 animate-in fade-in duration-200">
+              {/* 1. Torneo / Ranking General del Estudio */}
+              <div className="space-y-4">
+                <div>
+                  <div className="flex items-center gap-2 mb-1">
+                    <Badge variant="outline" className={`text-xs font-bold border-primary/30 ${currentPalette.textClass}`}>
+                      Temporada en Curso
+                    </Badge>
+                    <span className="text-xs text-muted-foreground">
+                      Compite con todos los {vertical.clientePlural.toLowerCase()} de {estudioActivo?.nombre || studioName}
+                    </span>
+                  </div>
+                  <h2 className="text-xl sm:text-2xl font-black text-foreground tracking-tight flex items-center gap-2">
+                    <Trophy className="w-6 h-6 text-amber-500" />
+                    <span>{tituloPodioGlobal}</span>
+                  </h2>
+                  <p className="text-xs sm:text-sm text-muted-foreground">
+                    Suma XP por tus {vertical.sesionPlural.toLowerCase()}, mantén tu racha y sube al podio por premios del estudio.
+                  </p>
                 </div>
-              </CardContent>
-            </Card>
-          </div>
-        )}
+
+                {renderPodioCard(
+                  `Premios: ${tituloPodioGlobal}`,
+                  `Los 3 ${vertical.clientePlural.toLowerCase()} con más XP al finalizar el ciclo reclaman estos beneficios en recepción`,
+                  premiosPodioGlobal
+                )}
+
+                {renderRankingCard(
+                  `Ranking de ${vertical.clientePlural} · Torneo General`,
+                  rankingGlobal,
+                  miPosicionGlobal
+                )}
+              </div>
+
+              {/* 2. Podio y Liga de tu Plan Activo (si tiene plan activo) */}
+              {planIdActivo && (
+                <div className="space-y-4 pt-2 border-t border-border/60">
+                  <div>
+                    <div className="flex items-center gap-2 mb-1">
+                      <Badge variant="secondary" className="text-xs font-bold">
+                        Tu Plan Activo
+                      </Badge>
+                      <span className="text-xs text-muted-foreground">
+                        Compite con {vertical.clientePlural.toLowerCase()} de tu mismo plan
+                      </span>
+                    </div>
+                    <h3 className="text-lg sm:text-xl font-black text-foreground tracking-tight flex items-center gap-2">
+                      <Award className="w-5 h-5 text-emerald-500" />
+                      <span>{tituloPodioPlan}</span>
+                    </h3>
+                  </div>
+
+                  {premiosPodio.length > 0 &&
+                    renderPodioCard(
+                      `Premios: ${tituloPodioPlan}`,
+                      `Recompensas exclusivas para los líderes de ${tiqueteraActiva?.plan?.nombre || 'tu plan'}`,
+                      premiosPodio
+                    )}
+
+                  {renderRankingCard(
+                    `Liga de ${vertical.clientePlural} · ${tiqueteraActiva?.plan?.nombre || 'Plan Activo'}`,
+                    rankingPlan,
+                    miPosicionRanking
+                  )}
+                </div>
+              )}
+
+              {/* 3. Desafíos y Reglas de Puntos Activas */}
+              <Card className="border-border/60 shadow-xs">
+                <CardHeader className="pb-3">
+                  <CardTitle className="text-sm sm:text-base font-bold flex items-center gap-2">
+                    <Zap className="w-4 h-4 text-amber-500" />
+                    <span>Cómo Ganar Más XP</span>
+                  </CardTitle>
+                  <CardDescription className="text-xs">
+                    Reglas de puntuación vigentes configuradas por {estudioActivo?.nombre || studioName}
+                  </CardDescription>
+                </CardHeader>
+
+                <CardContent className="pt-0">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    {(reglasXp.length > 0
+                      ? reglasXp
+                      : vertical.reglasXpSugeridas.map((sug, idx) => ({
+                          id: `sug-${idx}`,
+                          criterio: sug.nombre,
+                          puntos_xp: sug.puntos,
+                          descripcion: sug.descripcion,
+                        }))
+                    ).map((regla) => (
+                      <div
+                        key={regla.id}
+                        className="p-3 rounded-xl border bg-muted/20 flex items-center justify-between gap-3"
+                      >
+                        <div>
+                          <span className="text-xs font-bold text-foreground block">
+                            {regla.criterio}
+                          </span>
+                          <p className="text-[11px] text-muted-foreground mt-0.5">
+                            {regla.descripcion || 'Puntos automáticos al cumplir el objetivo'}
+                          </p>
+                        </div>
+                        <Badge className={`font-mono font-black text-xs shrink-0 ${currentPalette.bgClass} text-white`}>
+                          +{regla.puntos_xp} XP
+                        </Badge>
+                      </div>
+                    ))}
+                  </div>
+                </CardContent>
+              </Card>
+            </div>
+          )
+        })()}
 
         {/* ============================================================ */}
         {/* PESTAÑA 4: PROGRESO (Historial e Insignias)                  */}

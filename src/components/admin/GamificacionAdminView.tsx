@@ -18,7 +18,6 @@ import {
   Gift,
   ShieldAlert,
   QrCode,
-  PackageOpen,
   Layers,
   X,
 } from 'lucide-react'
@@ -28,7 +27,8 @@ import { Badge } from '@/components/ui/badge'
 import { Input } from '@/components/ui/input'
 import { QRCode } from '@/components/ui/qr-code'
 import { toast } from '@/components/ui/use-toast'
-import { useBranding, getConfiguracionVertical } from '@/context/BrandingContext'
+import { useBranding } from '@/context/BrandingContext'
+import { getVerticalConfig, type ReglaXpSugerida } from '@/config/verticalsConfig'
 import {
   gamificacionService,
   type AlumnoGamificacionResumen,
@@ -39,12 +39,13 @@ import type { ReglasXpRow, PremiosPlanRow, Tables } from '@/types/database'
 type PlanEstudio = Tables<'planes'>
 
 interface FormPremiosState {
+  titulo: string
   puesto1: { premio: string; icono: string }
   puesto2: { premio: string; icono: string }
   puesto3: { premio: string; icono: string }
 }
 
-const PREMIOS_DEFAULT_CONFIG: FormPremiosState = {
+const PREMIOS_DEFAULT_CONFIG: Omit<FormPremiosState, 'titulo'> = {
   puesto1: { premio: '1 Mes Gratis + Merchandising', icono: '🥇' },
   puesto2: { premio: '50% de Descuento en renovación', icono: '🥈' },
   puesto3: { premio: 'Toalla deportiva del estudio', icono: '🥉' },
@@ -52,12 +53,16 @@ const PREMIOS_DEFAULT_CONFIG: FormPremiosState = {
 
 export const GamificacionAdminView: React.FC = () => {
   const { currentPalette, empresaId, studioName, estudioActivo } = useBranding()
-  const verticalConfig = getConfiguracionVertical(estudioActivo?.tipo_negocio)
+  const vertical = getVerticalConfig(
+    estudioActivo?.tipo_negocio ||
+      (estudioActivo as { disciplina_principal?: string } | null)?.disciplina_principal
+  )
 
   // Estados Sección 1: Reglas XP
   const [reglas, setReglas] = useState<ReglasXpRow[]>([])
   const [loadingReglas, setLoadingReglas] = useState<boolean>(true)
   const [togglingReglaId, setTogglingReglaId] = useState<string | null>(null)
+  const [creandoSugerenciaCodigo, setCreandoSugerenciaCodigo] = useState<string | null>(null)
 
   // Modal Regla XP (Crear/Editar)
   const [modalReglaOpen, setModalReglaOpen] = useState<boolean>(false)
@@ -74,22 +79,26 @@ export const GamificacionAdminView: React.FC = () => {
   const [deletingRegla, setDeletingRegla] = useState<ReglasXpRow | null>(null)
   const [eliminandoRegla, setEliminandoRegla] = useState<boolean>(false)
 
-  // Estados Sección 2: Planes, Premios y Ranking de Alumnos
+  // Estados Sección 2: Planes, Premios y Ranking de Participantes
   const [planes, setPlanes] = useState<PlanEstudio[]>([])
   const [loadingPlanes, setLoadingPlanes] = useState<boolean>(true)
-  const [planSeleccionadoId, setPlanSeleccionadoId] = useState<string | null>(null)
+  const [planSeleccionadoId, setPlanSeleccionadoId] = useState<string>('global')
 
   const [alumnos, setAlumnos] = useState<AlumnoGamificacionResumen[]>([])
   const [loadingAlumnos, setLoadingAlumnos] = useState<boolean>(true)
   const [busquedaAlumno, setBusquedaAlumno] = useState<string>('')
   const [filtroPlanCumplido, setFiltroPlanCumplido] = useState<'todos' | 'cumplido' | 'en_progreso'>('todos')
 
-  // Premios del Plan Seleccionado
+  // Premios y Títulos del Podio
   const [premiosPlan, setPremiosPlan] = useState<PremiosPlanRow[]>([])
+  const [titulosPodio, setTitulosPodio] = useState<Record<string, string>>({})
   const [loadingPremios, setLoadingPremios] = useState<boolean>(false)
   const [modalPremiosOpen, setModalPremiosOpen] = useState<boolean>(false)
   const [guardandoPremios, setGuardandoPremios] = useState<boolean>(false)
-  const [formPremios, setFormPremios] = useState<FormPremiosState>(PREMIOS_DEFAULT_CONFIG)
+  const [formPremios, setFormPremios] = useState<FormPremiosState>({
+    titulo: '',
+    ...PREMIOS_DEFAULT_CONFIG,
+  })
 
   // Estado Entrega de Premios
   const [entregandoPremioId, setEntregandoPremioId] = useState<string | null>(null)
@@ -140,10 +149,11 @@ export const GamificacionAdminView: React.FC = () => {
         setPlanes(planesFinales)
 
         setPlanSeleccionadoId((prev) => {
+          if (prev === 'global') return 'global'
           if (prev && planesFinales.some((p) => p.id === prev)) {
             return prev
           }
-          return planesFinales[0]?.id || null
+          return 'global'
         })
       }
     } catch (err) {
@@ -154,7 +164,7 @@ export const GamificacionAdminView: React.FC = () => {
     }
   }, [empresaId])
 
-  // 3. Cargar Progreso de Alumnos
+  // 3. Cargar Progreso de Participantes
   const cargarAlumnos = useCallback(async () => {
     if (!empresaId) return
     setLoadingAlumnos(true)
@@ -163,21 +173,21 @@ export const GamificacionAdminView: React.FC = () => {
       if (res.error) {
         toast({
           variant: 'destructive',
-          title: 'Error al cargar alumnos',
+          title: `Error al cargar ${vertical.clientePlural.toLowerCase()}`,
           description: res.error,
         })
       } else {
         setAlumnos(res.data || [])
       }
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Error al consultar alumnos'
+      const msg = err instanceof Error ? err.message : `Error al consultar ${vertical.clientePlural.toLowerCase()}`
       toast({ variant: 'destructive', title: 'Error', description: msg })
     } finally {
       setLoadingAlumnos(false)
     }
-  }, [empresaId])
+  }, [empresaId, vertical.clientePlural])
 
-  // 4. Cargar Premios del Plan Seleccionado
+  // 4. Cargar Premios del Plan o Torneo Global
   const cargarPremios = useCallback(async (planId: string | null) => {
     if (!empresaId || !planId) {
       setPremiosPlan([])
@@ -192,10 +202,21 @@ export const GamificacionAdminView: React.FC = () => {
         setPremiosPlan([])
       }
     } catch (err) {
-      console.error('Error al cargar premios del plan:', err)
+      console.error('Error al cargar premios del podio:', err)
       setPremiosPlan([])
     } finally {
       setLoadingPremios(false)
+    }
+  }, [empresaId])
+
+  // 5. Cargar Títulos personalizados del Podio
+  const cargarTitulosPodio = useCallback(async () => {
+    if (!empresaId) return
+    try {
+      const titulos = await gamificacionService.obtenerTitulosPodio(empresaId)
+      setTitulosPodio(titulos || {})
+    } catch (err) {
+      console.error('Error al cargar títulos del podio:', err)
     }
   }, [empresaId])
 
@@ -203,7 +224,8 @@ export const GamificacionAdminView: React.FC = () => {
     cargarReglas()
     cargarPlanes()
     cargarAlumnos()
-  }, [cargarReglas, cargarPlanes, cargarAlumnos])
+    cargarTitulosPodio()
+  }, [cargarReglas, cargarPlanes, cargarAlumnos, cargarTitulosPodio])
 
   useEffect(() => {
     if (planSeleccionadoId) {
@@ -211,10 +233,28 @@ export const GamificacionAdminView: React.FC = () => {
     }
   }, [planSeleccionadoId, cargarPremios])
 
-  // Plan actualmente seleccionado
+  // Plan actualmente seleccionado (null cuando es 'global')
   const planActual = useMemo(() => {
+    if (planSeleccionadoId === 'global') return null
     return planes.find((p) => p.id === planSeleccionadoId) || null
   }, [planes, planSeleccionadoId])
+
+  const esModoGlobal = planSeleccionadoId === 'global'
+
+  const tituloPodioActual = useMemo(() => {
+    return (
+      titulosPodio[planSeleccionadoId] ||
+      (esModoGlobal ? vertical.podioTituloDefault : planActual?.nombre || vertical.podioTituloDefault)
+    )
+  }, [titulosPodio, planSeleccionadoId, esModoGlobal, vertical.podioTituloDefault, planActual?.nombre])
+
+  // Reglas sugeridas por vertical que aún no existen en el estudio
+  const sugerenciasPendientes = useMemo(() => {
+    const nombresExistentes = new Set(reglas.map((r) => r.criterio.trim().toLowerCase()))
+    return vertical.reglasXpSugeridas.filter(
+      (sug) => !nombresExistentes.has(sug.nombre.trim().toLowerCase())
+    )
+  }, [reglas, vertical.reglasXpSugeridas])
 
   // Conteo de alumnos por plan
   const conteoAlumnosPorPlan = useMemo(() => {
@@ -387,9 +427,42 @@ export const GamificacionAdminView: React.FC = () => {
     }
   }
 
-  // Handlers Modal Premios Plan
+  const handleCrearReglaSugerida = async (sugerencia: ReglaXpSugerida) => {
+    if (!empresaId) return
+    setCreandoSugerenciaCodigo(sugerencia.codigo_evento)
+    try {
+      const res = await gamificacionService.crearReglaXP({
+        empresaId,
+        criterio: sugerencia.nombre,
+        puntosXp: sugerencia.puntos,
+        descripcion: sugerencia.descripcion,
+        activo: true,
+      })
+      if (res.error || !res.data) {
+        toast({
+          variant: 'destructive',
+          title: 'No se pudo crear la regla sugerida',
+          description: res.error || 'Error inesperado',
+        })
+        return
+      }
+      setReglas((prev) => [res.data!, ...prev])
+      toast({
+        variant: 'success',
+        title: 'Regla XP agregada',
+        description: `"${res.data.criterio}" (+${res.data.puntos_xp} XP) activada.`,
+      })
+    } finally {
+      setCreandoSugerenciaCodigo(null)
+    }
+  }
+
+  // Handlers Modal Premios Plan / Torneo Global
   const handleOpenConfigurarPremios = () => {
     setFormPremios({
+      titulo:
+        titulosPodio[planSeleccionadoId] ||
+        (esModoGlobal ? vertical.podioTituloDefault : planActual?.nombre || vertical.podioTituloDefault),
       puesto1: {
         premio: premiosPodio.puesto1.premio,
         icono: premiosPodio.puesto1.icono,
@@ -415,50 +488,61 @@ export const GamificacionAdminView: React.FC = () => {
       const p1 = premiosPlan.find((p) => p.puesto === 1)
       const p2 = premiosPlan.find((p) => p.puesto === 2)
       const p3 = premiosPlan.find((p) => p.puesto === 3)
+      const planIdPayload = planSeleccionadoId === 'global' ? null : planSeleccionadoId
+      const tituloLimpio =
+        formPremios.titulo.trim() ||
+        (esModoGlobal ? vertical.podioTituloDefault : planActual?.nombre || vertical.podioTituloDefault)
 
-      const res1 = await gamificacionService.guardarPremioPlan({
-        id: p1?.id,
-        empresaId,
-        planId: planSeleccionadoId,
-        puesto: 1,
-        premio: formPremios.puesto1.premio.trim(),
-        icono: formPremios.puesto1.icono.trim() || '🥇',
-      })
+      const [resTitulo, res1, res2, res3] = await Promise.all([
+        gamificacionService.guardarTituloPodio(empresaId, planSeleccionadoId, tituloLimpio),
+        gamificacionService.guardarPremioPlan({
+          id: p1?.id,
+          empresaId,
+          planId: planIdPayload,
+          puesto: 1,
+          premio: formPremios.puesto1.premio.trim(),
+          icono: formPremios.puesto1.icono.trim() || '🥇',
+        }),
+        gamificacionService.guardarPremioPlan({
+          id: p2?.id,
+          empresaId,
+          planId: planIdPayload,
+          puesto: 2,
+          premio: formPremios.puesto2.premio.trim(),
+          icono: formPremios.puesto2.icono.trim() || '🥈',
+        }),
+        gamificacionService.guardarPremioPlan({
+          id: p3?.id,
+          empresaId,
+          planId: planIdPayload,
+          puesto: 3,
+          premio: formPremios.puesto3.premio.trim(),
+          icono: formPremios.puesto3.icono.trim() || '🥉',
+        }),
+      ])
 
-      const res2 = await gamificacionService.guardarPremioPlan({
-        id: p2?.id,
-        empresaId,
-        planId: planSeleccionadoId,
-        puesto: 2,
-        premio: formPremios.puesto2.premio.trim(),
-        icono: formPremios.puesto2.icono.trim() || '🥈',
-      })
-
-      const res3 = await gamificacionService.guardarPremioPlan({
-        id: p3?.id,
-        empresaId,
-        planId: planSeleccionadoId,
-        puesto: 3,
-        premio: formPremios.puesto3.premio.trim(),
-        icono: formPremios.puesto3.icono.trim() || '🥉',
-      })
-
-      if (res1.error || res2.error || res3.error) {
+      if (resTitulo.error || res1.error || res2.error || res3.error) {
         toast({
           variant: 'destructive',
           title: 'Error al guardar podio',
-          description: res1.error || res2.error || res3.error || 'No se pudieron actualizar los premios.',
+          description:
+            resTitulo.error ||
+            res1.error ||
+            res2.error ||
+            res3.error ||
+            'No se pudieron actualizar los premios.',
         })
         return
       }
 
+      setTitulosPodio((prev) => ({ ...prev, [planSeleccionadoId]: tituloLimpio }))
       toast({
         variant: 'success',
         title: 'Premios configurados',
-        description: `Podio actualizado para el plan "${planActual?.nombre}".`,
+        description: `Podio "${tituloLimpio}" actualizado correctamente.`,
       })
       setModalPremiosOpen(false)
-      await cargarPremios(planSeleccionadoId)
+      await Promise.all([cargarPremios(planSeleccionadoId), cargarTitulosPodio()])
     } catch (err) {
       toast({
         variant: 'destructive',
@@ -509,12 +593,15 @@ export const GamificacionAdminView: React.FC = () => {
     }
   }
 
-  // Alumnos del Plan Seleccionado ordenados estrictamente por cumplimiento y puntos
+  // Participantes del Torneo Global o del Plan Seleccionado ordenados por puntos/cumplimiento
   const alumnosDelPlan = useMemo(() => {
     if (!planSeleccionadoId) return []
 
-    // 1. Filtrar únicamente alumnos cuyo plan activo coincide con el seleccionado
-    let lista = alumnos.filter((alumno) => alumno.plan_id === planSeleccionadoId)
+    // 1. Si es 'global', mostrar todos los participantes del estudio; caso contrario filtrar por plan_id
+    let lista =
+      planSeleccionadoId === 'global'
+        ? [...alumnos]
+        : alumnos.filter((alumno) => alumno.plan_id === planSeleccionadoId)
 
     // 2. Filtro de búsqueda por nombre, email, documento o QR
     if (busquedaAlumno.trim()) {
@@ -545,12 +632,18 @@ export const GamificacionAdminView: React.FC = () => {
       )
     }
 
-    // 4. Ordenar por mayor cumplimiento (porcentaje DESC) y empate por puntos_acumulados DESC
+    // 4. Ordenar: en Torneo Global priorizar XP acumulados DESC; en Liga de Plan priorizar cumplimiento DESC
     lista.sort((a, b) => {
+      const xpA = a.puntos_acumulados || a.xp_ciclo || 0
+      const xpB = b.puntos_acumulados || b.xp_ciclo || 0
+      if (planSeleccionadoId === 'global') {
+        if (xpB !== xpA) return xpB - xpA
+        return b.porcentaje - a.porcentaje
+      }
       if (b.porcentaje !== a.porcentaje) {
         return b.porcentaje - a.porcentaje
       }
-      return (b.puntos_acumulados || b.xp_ciclo || 0) - (a.puntos_acumulados || a.xp_ciclo || 0)
+      return xpB - xpA
     })
 
     // 5. Asignar puesto recalculado
@@ -596,17 +689,17 @@ export const GamificacionAdminView: React.FC = () => {
           <div className="flex items-center gap-2 flex-wrap">
             <h1 className="text-2xl font-black tracking-tight flex items-center gap-2">
               <Trophy className={`w-7 h-7 ${currentPalette.textClass}`} />
-              <span>Gamificación y Progreso de {verticalConfig.clientePlural}</span>
+              <span>Gamificación y Progreso de {vertical.clientePlural}</span>
             </h1>
             <Badge variant="outline" className="text-xs font-mono">
               {studioName}
             </Badge>
             <Badge variant="secondary" className="text-xs font-semibold">
-              {verticalConfig.etiquetaNegocio}
+              {vertical.label}
             </Badge>
           </div>
           <p className="text-xs text-muted-foreground mt-1">
-            Gestiona las reglas de puntos XP por esfuerzo y premia la constancia en el cumplimiento de los planes.
+            Gestiona las reglas de puntos XP por esfuerzo y premia la constancia de tus {vertical.clientePlural.toLowerCase()}.
           </p>
         </div>
 
@@ -619,6 +712,7 @@ export const GamificacionAdminView: React.FC = () => {
               cargarReglas()
               cargarPlanes()
               cargarAlumnos()
+              cargarTitulosPodio()
               if (planSeleccionadoId) {
                 cargarPremios(planSeleccionadoId)
               }
@@ -671,8 +765,8 @@ export const GamificacionAdminView: React.FC = () => {
             </div>
             <p className="text-[11px] text-muted-foreground">
               {metricasResumen.totalAlumnos > 0
-                ? `${Math.round((metricasResumen.completados / metricasResumen.totalAlumnos) * 100)}% de los alumnos activos`
-                : '0% de alumnos'}
+                ? `${Math.round((metricasResumen.completados / metricasResumen.totalAlumnos) * 100)}% de los ${vertical.clientePlural.toLowerCase()} activos`
+                : `0% de ${vertical.clientePlural.toLowerCase()}`}
             </p>
           </CardContent>
         </Card>
@@ -729,15 +823,47 @@ export const GamificacionAdminView: React.FC = () => {
                 <Loader2 className="w-6 h-6 animate-spin text-muted-foreground" />
               </div>
             ) : reglas.length === 0 ? (
-              <div className="p-8 text-center text-xs text-muted-foreground space-y-2">
+              <div className="p-8 text-center text-xs text-muted-foreground space-y-4">
                 <ShieldAlert className="w-8 h-8 mx-auto opacity-30 text-amber-500" />
-                <p>No se encontraron reglas configuradas para este estudio.</p>
-                <Button size="sm" variant="outline" onClick={handleOpenCrearRegla}>
-                  Crear Primera Regla XP
-                </Button>
+                <div className="space-y-1">
+                  <p className="font-semibold text-foreground">
+                    No se encontraron reglas configuradas para este estudio.
+                  </p>
+                  <p>
+                    Activa en 1 clic las reglas sugeridas para <strong>{vertical.label}</strong> o crea una regla personalizada:
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center justify-center gap-2">
+                  {vertical.reglasXpSugeridas.map((sug) => (
+                    <Button
+                      key={sug.codigo_evento}
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      disabled={creandoSugerenciaCodigo === sug.codigo_evento}
+                      onClick={() => handleCrearReglaSugerida(sug)}
+                      className="h-8 text-xs gap-1.5 border-amber-500/30 hover:bg-amber-500/10"
+                    >
+                      {creandoSugerenciaCodigo === sug.codigo_evento ? (
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      ) : (
+                        <PlusCircle className="w-3.5 h-3.5 text-amber-500" />
+                      )}
+                      <span>
+                        {sug.nombre} (+{sug.puntos} XP)
+                      </span>
+                    </Button>
+                  ))}
+                </div>
+                <div>
+                  <Button size="sm" variant="default" onClick={handleOpenCrearRegla} className={`${currentPalette.bgClass} text-white`}>
+                    Crear Regla Personalizada
+                  </Button>
+                </div>
               </div>
             ) : (
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-border gap-px bg-border/40">
+              <div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-border gap-px bg-border/40">
                 {reglas.map((regla) => (
                   <div
                     key={regla.id}
@@ -821,21 +947,51 @@ export const GamificacionAdminView: React.FC = () => {
                   </div>
                 ))}
               </div>
+              {sugerenciasPendientes.length > 0 && (
+                <div className="p-3 sm:p-4 border-t bg-muted/20 flex flex-wrap items-center gap-2">
+                  <span className="text-[11px] font-bold text-muted-foreground flex items-center gap-1 mr-1">
+                    <Sparkles className="w-3.5 h-3.5 text-amber-500" />
+                    Sugerencias rápidas ({vertical.label}):
+                  </span>
+                  {sugerenciasPendientes.map((sug) => (
+                    <Button
+                      key={sug.codigo_evento}
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      disabled={creandoSugerenciaCodigo === sug.codigo_evento}
+                      onClick={() => handleCrearReglaSugerida(sug)}
+                      className="h-7 text-[11px] gap-1 border-dashed border-amber-500/40 hover:bg-amber-500/10"
+                      title={sug.descripcion}
+                    >
+                      {creandoSugerenciaCodigo === sug.codigo_evento ? (
+                        <Loader2 className="w-3 h-3 animate-spin" />
+                      ) : (
+                        <PlusCircle className="w-3 h-3 text-amber-500" />
+                      )}
+                      <span>
+                        {sug.nombre} (+{sug.puntos} XP)
+                      </span>
+                    </Button>
+                  ))}
+                </div>
+              )}
+              </div>
             )}
           </CardContent>
         </Card>
       </div>
 
-      {/* SECCIÓN 2: PROGRESO DE PLANES Y RANKING DE ALUMNOS (SEGMENTADO POR PLAN) */}
+      {/* SECCIÓN 2: PROGRESO DE PLANES, TORNEO GENERAL Y RANKING */}
       <div className="space-y-5">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
             <h2 className="text-lg font-black tracking-tight flex items-center gap-2">
               <Award className="w-5 h-5 text-emerald-500" />
-              <span>Progreso de Planes y Ranking de {verticalConfig.clientePlural}</span>
+              <span>Torneo General y Ranking de {vertical.clientePlural}</span>
             </h2>
             <p className="text-xs text-muted-foreground">
-              Segmentado por cada plan de clases del estudio. Premia a los mejores alumnos con podio de recompensas.
+              Incluye el Ranking General del estudio y ligas segmentadas por cada plan de {vertical.sesionPlural.toLowerCase()}. Premia a los mejores {vertical.clientePlural.toLowerCase()} con podio de recompensas.
             </p>
           </div>
 
@@ -843,7 +999,7 @@ export const GamificacionAdminView: React.FC = () => {
             <div className="relative w-full sm:w-64">
               <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground" />
               <Input
-                placeholder={`Buscar ${verticalConfig.clienteSingular.toLowerCase()}...`}
+                placeholder={`Buscar ${vertical.clienteSingular.toLowerCase()}...`}
                 value={busquedaAlumno}
                 onChange={(e) => setBusquedaAlumno(e.target.value)}
                 className="h-9 text-xs pl-8 font-sans"
@@ -888,28 +1044,40 @@ export const GamificacionAdminView: React.FC = () => {
           </div>
         </div>
 
-        {/* 1. BARRA DE PESTAÑAS (TABS) POR PLAN HORIZONTAL Y SCROLLEABLE */}
-        {loadingPlanes ? (
-          <div className="h-14 flex items-center justify-center border rounded-xl bg-card">
-            <Loader2 className="w-5 h-5 animate-spin text-muted-foreground" />
-            <span className="text-xs text-muted-foreground ml-2">Cargando planes del estudio...</span>
-          </div>
-        ) : planes.length === 0 ? (
-          <Card className="border-dashed border-2 border-border/80 bg-muted/10 p-8 text-center space-y-3">
-            <PackageOpen className="w-10 h-10 mx-auto text-muted-foreground opacity-40" />
-            <div className="space-y-1">
-              <h3 className="font-bold text-sm text-foreground">
-                No hay planes de clases creados en este estudio
-              </h3>
-              <p className="text-xs text-muted-foreground max-w-md mx-auto">
-                Crea planes o paquetes de créditos en el módulo de Planes y Tiqueteras para habilitar el ranking segmentado y el podio de premios.
-              </p>
-            </div>
-          </Card>
-        ) : (
-          <div className="space-y-4">
-            <div className="flex items-center gap-2 overflow-x-auto pb-1 scrollbar-thin scrollbar-thumb-border">
-              {planes.map((plan) => {
+        {/* 1. BARRA DE PESTAÑAS (TABS): RANKING GENERAL / TORNEO + PLANES */}
+        <div className="space-y-4">
+          <div className="flex items-center gap-2 overflow-x-auto pb-1 scrollbar-thin scrollbar-thumb-border">
+            {/* Pestaña fija inicial: Ranking General / Torneo */}
+            <button
+              type="button"
+              onClick={() => setPlanSeleccionadoId('global')}
+              className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs whitespace-nowrap transition-all border shrink-0 ${
+                planSeleccionadoId === 'global'
+                  ? `${currentPalette.bgClass} text-white font-black border-transparent shadow-md ring-2 ring-primary/30`
+                  : 'bg-card text-muted-foreground hover:text-foreground hover:bg-muted/40 border-border/70'
+              }`}
+            >
+              <Trophy className={`w-3.5 h-3.5 ${planSeleccionadoId === 'global' ? 'text-white' : 'text-amber-500'}`} />
+              <span>Ranking General / Torneo</span>
+              <Badge
+                variant={planSeleccionadoId === 'global' ? 'secondary' : 'outline'}
+                className={`text-[10px] px-1.5 py-0 font-bold ${
+                  planSeleccionadoId === 'global'
+                    ? 'bg-white/20 text-white border-transparent'
+                    : 'bg-muted text-muted-foreground'
+                }`}
+              >
+                {alumnos.length} {alumnos.length === 1 ? vertical.clienteSingular.toLowerCase() : vertical.clientePlural.toLowerCase()}
+              </Badge>
+            </button>
+
+            {loadingPlanes ? (
+              <div className="flex items-center gap-1.5 px-3 py-2 text-xs text-muted-foreground shrink-0">
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                <span>Cargando planes...</span>
+              </div>
+            ) : (
+              planes.map((plan) => {
                 const isActive = plan.id === planSeleccionadoId
                 const cantAlumnos = conteoAlumnosPorPlan.get(plan.id) || 0
 
@@ -927,7 +1095,7 @@ export const GamificacionAdminView: React.FC = () => {
                     <Layers className={`w-3.5 h-3.5 ${isActive ? 'text-white' : 'text-muted-foreground'}`} />
                     <span>{plan.nombre}</span>
                     <span className={`text-[11px] ${isActive ? 'text-white/80' : 'text-muted-foreground'}`}>
-                      ({plan.creditos} {plan.creditos === 1 ? verticalConfig.sesionSingular.toLowerCase() : verticalConfig.sesionPlural.toLowerCase()})
+                      ({plan.creditos} {plan.creditos === 1 ? vertical.sesionSingular.toLowerCase() : vertical.sesionPlural.toLowerCase()})
                     </span>
                     <Badge
                       variant={isActive ? 'secondary' : 'outline'}
@@ -937,142 +1105,154 @@ export const GamificacionAdminView: React.FC = () => {
                           : 'bg-muted text-muted-foreground'
                       }`}
                     >
-                      {cantAlumnos} {cantAlumnos === 1 ? verticalConfig.clienteSingular.toLowerCase() : verticalConfig.clientePlural.toLowerCase()}
+                      {cantAlumnos} {cantAlumnos === 1 ? vertical.clienteSingular.toLowerCase() : vertical.clientePlural.toLowerCase()}
                     </Badge>
                   </button>
                 )
-              })}
-            </div>
-
-            {/* 2. TARJETA DE PREMIOS DEL PLAN SELECCIONADO (PODIO) */}
-            {planActual && (
-              <Card className="border-border/80 shadow-xs bg-linear-to-b from-card to-muted/20 overflow-hidden">
-                <CardHeader className="p-4 sm:p-5 pb-3 border-b flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                  <div>
-                    <CardTitle className="text-sm sm:text-base font-black flex items-center gap-2">
-                      <Trophy className="w-5 h-5 text-amber-500" />
-                      <span>Podio de Premios: {planActual.nombre}</span>
-                      <Badge variant="outline" className="text-[10px] font-mono">
-                        {planActual.creditos} {verticalConfig.sesionPlural.toLowerCase()}
-                      </Badge>
-                    </CardTitle>
-                    <CardDescription className="text-xs">
-                      Recompensas para los alumnos que completen el 100% del plan y lideren el ranking de constancia.
-                    </CardDescription>
-                  </div>
-
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    onClick={handleOpenConfigurarPremios}
-                    className="h-8 text-xs font-bold gap-1.5 shrink-0 self-start sm:self-auto border-border hover:bg-muted"
-                  >
-                    <Pencil className="w-3.5 h-3.5 text-amber-500" />
-                    <span>Configurar Premios</span>
-                  </Button>
-                </CardHeader>
-
-                <CardContent className="p-4 sm:p-5">
-                  {loadingPremios ? (
-                    <div className="h-24 flex items-center justify-center">
-                      <Loader2 className="w-5 h-5 animate-spin text-muted-foreground" />
-                    </div>
-                  ) : (
-                    <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-                      {/* 🥇 Puesto 1 (Oro) */}
-                      <div className="rounded-xl p-3.5 border border-amber-500/30 bg-amber-500/5 dark:bg-amber-950/20 flex items-start gap-3 relative overflow-hidden">
-                        <div className="w-10 h-10 rounded-xl bg-amber-500/20 text-amber-600 dark:text-amber-400 font-black text-xl flex items-center justify-center shrink-0 border border-amber-500/30 shadow-xs">
-                          {premiosPodio.puesto1.icono || '🥇'}
-                        </div>
-                        <div className="min-w-0 flex-1 space-y-0.5">
-                          <div className="flex items-center justify-between">
-                            <span className="font-black text-xs text-amber-700 dark:text-amber-400 uppercase tracking-wider">
-                              1° Puesto (Oro)
-                            </span>
-                            <Badge className="bg-amber-500 text-black font-extrabold text-[9px] px-1.5 py-0 h-4">
-                              Líder
-                            </Badge>
-                          </div>
-                          <p className="font-bold text-xs text-foreground leading-snug line-clamp-2">
-                            {premiosPodio.puesto1.premio}
-                          </p>
-                          <span className="text-[10px] text-muted-foreground block">
-                            Meta 100% de asistencia requerida
-                          </span>
-                        </div>
-                      </div>
-
-                      {/* 🥈 Puesto 2 (Plata) */}
-                      <div className="rounded-xl p-3.5 border border-slate-400/30 bg-slate-400/5 dark:bg-slate-900/30 flex items-start gap-3 relative overflow-hidden">
-                        <div className="w-10 h-10 rounded-xl bg-slate-400/20 text-slate-700 dark:text-slate-300 font-black text-xl flex items-center justify-center shrink-0 border border-slate-400/30 shadow-xs">
-                          {premiosPodio.puesto2.icono || '🥈'}
-                        </div>
-                        <div className="min-w-0 flex-1 space-y-0.5">
-                          <div className="flex items-center justify-between">
-                            <span className="font-black text-xs text-slate-700 dark:text-slate-300 uppercase tracking-wider">
-                              2° Puesto (Plata)
-                            </span>
-                            <Badge variant="outline" className="text-[9px] font-bold px-1.5 py-0 h-4">
-                              Subcampeón
-                            </Badge>
-                          </div>
-                          <p className="font-bold text-xs text-foreground leading-snug line-clamp-2">
-                            {premiosPodio.puesto2.premio}
-                          </p>
-                          <span className="text-[10px] text-muted-foreground block">
-                            Meta 100% de asistencia requerida
-                          </span>
-                        </div>
-                      </div>
-
-                      {/* 🥉 Puesto 3 (Bronce) */}
-                      <div className="rounded-xl p-3.5 border border-amber-700/30 bg-amber-700/5 dark:bg-amber-950/15 flex items-start gap-3 relative overflow-hidden">
-                        <div className="w-10 h-10 rounded-xl bg-amber-700/20 text-amber-800 dark:text-amber-500 font-black text-xl flex items-center justify-center shrink-0 border border-amber-700/30 shadow-xs">
-                          {premiosPodio.puesto3.icono || '🥉'}
-                        </div>
-                        <div className="min-w-0 flex-1 space-y-0.5">
-                          <div className="flex items-center justify-between">
-                            <span className="font-black text-xs text-amber-800 dark:text-amber-500 uppercase tracking-wider">
-                              3° Puesto (Bronce)
-                            </span>
-                            <Badge variant="outline" className="text-[9px] font-bold px-1.5 py-0 h-4">
-                              Tercero
-                            </Badge>
-                          </div>
-                          <p className="font-bold text-xs text-foreground leading-snug line-clamp-2">
-                            {premiosPodio.puesto3.premio}
-                          </p>
-                          <span className="text-[10px] text-muted-foreground block">
-                            Meta 100% de asistencia requerida
-                          </span>
-                        </div>
-                      </div>
-                    </div>
-                  )}
-                </CardContent>
-              </Card>
+              })
             )}
+          </div>
 
-            {/* 3. TABLA DE RANKING FILTRADA POR EL PLAN ACTIVO */}
-            <Card className="border-border/80 shadow-xs overflow-hidden">
-              <CardContent className="p-0">
-                {loadingAlumnos ? (
-                  <div className="h-56 flex items-center justify-center">
-                    <Loader2 className="w-6 h-6 animate-spin text-muted-foreground" />
-                    <span className="text-xs text-muted-foreground ml-2">Cargando ranking de alumnos...</span>
+          {/* 2. TARJETA DE PREMIOS DEL PODIO (SIEMPRE DISPONIBLE PARA TORNEO GLOBAL O PLAN) */}
+          <Card className="border-border/80 shadow-xs bg-linear-to-b from-card to-muted/20 overflow-hidden">
+            <CardHeader className="p-4 sm:p-5 pb-3 border-b flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <div className="flex items-center gap-2 flex-wrap mb-0.5">
+                  <Badge variant="secondary" className="text-[10px] font-bold uppercase tracking-wider">
+                    {esModoGlobal ? 'Torneo General del Estudio' : `Liga del Plan: ${planActual?.nombre}`}
+                  </Badge>
+                  {planActual && (
+                    <Badge variant="outline" className="text-[10px] font-mono">
+                      {planActual.creditos} {planActual.creditos === 1 ? vertical.sesionSingular.toLowerCase() : vertical.sesionPlural.toLowerCase()}
+                    </Badge>
+                  )}
+                </div>
+                <CardTitle className="text-sm sm:text-base font-black flex items-center gap-2">
+                  <Trophy className="w-5 h-5 text-amber-500" />
+                  <span>{tituloPodioActual}</span>
+                </CardTitle>
+                <CardDescription className="text-xs">
+                  {esModoGlobal
+                    ? `Recompensas para los ${vertical.clientePlural.toLowerCase()} que lideren el puntaje XP general del estudio.`
+                    : `Recompensas para los ${vertical.clientePlural.toLowerCase()} que completen el 100% del plan y lideren el ranking de constancia.`}
+                </CardDescription>
+              </div>
+
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={handleOpenConfigurarPremios}
+                className="h-8 text-xs font-bold gap-1.5 shrink-0 self-start sm:self-auto border-border hover:bg-muted"
+              >
+                <Pencil className="w-3.5 h-3.5 text-amber-500" />
+                <span>Configurar Premios</span>
+              </Button>
+            </CardHeader>
+
+            <CardContent className="p-4 sm:p-5">
+              {loadingPremios ? (
+                <div className="h-24 flex items-center justify-center">
+                  <Loader2 className="w-5 h-5 animate-spin text-muted-foreground" />
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                  {/* 🥇 Puesto 1 (Oro) */}
+                  <div className="rounded-xl p-3.5 border border-amber-500/30 bg-amber-500/5 dark:bg-amber-950/20 flex items-start gap-3 relative overflow-hidden">
+                    <div className="w-10 h-10 rounded-xl bg-amber-500/20 text-amber-600 dark:text-amber-400 font-black text-xl flex items-center justify-center shrink-0 border border-amber-500/30 shadow-xs">
+                      {premiosPodio.puesto1.icono || '🥇'}
+                    </div>
+                    <div className="min-w-0 flex-1 space-y-0.5">
+                      <div className="flex items-center justify-between">
+                        <span className="font-black text-xs text-amber-700 dark:text-amber-400 uppercase tracking-wider">
+                          1° Puesto (Oro)
+                        </span>
+                        <Badge className="bg-amber-500 text-black font-extrabold text-[9px] px-1.5 py-0 h-4">
+                          Líder
+                        </Badge>
+                      </div>
+                      <p className="font-bold text-xs text-foreground leading-snug line-clamp-2">
+                        {premiosPodio.puesto1.premio}
+                      </p>
+                      <span className="text-[10px] text-muted-foreground block">
+                        {esModoGlobal ? 'Líder en XP del estudio' : 'Meta 100% de asistencia requerida'}
+                      </span>
+                    </div>
                   </div>
-                ) : alumnosDelPlan.length === 0 ? (
-                  <div className="p-10 text-center text-xs text-muted-foreground space-y-2">
-                    <Award className="w-8 h-8 mx-auto opacity-30 text-emerald-500" />
-                    <p className="font-semibold text-foreground">
-                      No hay alumnos inscritos con el plan "{planActual?.nombre || 'seleccionado'}".
-                    </p>
-                    <p className="text-[11px] text-muted-foreground">
-                      Los alumnos aparecerán aquí automáticamente en cuanto adquieran este plan y acumulen asistencias.
-                    </p>
+
+                  {/* 🥈 Puesto 2 (Plata) */}
+                  <div className="rounded-xl p-3.5 border border-slate-400/30 bg-slate-400/5 dark:bg-slate-900/30 flex items-start gap-3 relative overflow-hidden">
+                    <div className="w-10 h-10 rounded-xl bg-slate-400/20 text-slate-700 dark:text-slate-300 font-black text-xl flex items-center justify-center shrink-0 border border-slate-400/30 shadow-xs">
+                      {premiosPodio.puesto2.icono || '🥈'}
+                    </div>
+                    <div className="min-w-0 flex-1 space-y-0.5">
+                      <div className="flex items-center justify-between">
+                        <span className="font-black text-xs text-slate-700 dark:text-slate-300 uppercase tracking-wider">
+                          2° Puesto (Plata)
+                        </span>
+                        <Badge variant="outline" className="text-[9px] font-bold px-1.5 py-0 h-4">
+                          Subcampeón
+                        </Badge>
+                      </div>
+                      <p className="font-bold text-xs text-foreground leading-snug line-clamp-2">
+                        {premiosPodio.puesto2.premio}
+                      </p>
+                      <span className="text-[10px] text-muted-foreground block">
+                        {esModoGlobal ? '2° lugar en XP del estudio' : 'Meta 100% de asistencia requerida'}
+                      </span>
+                    </div>
                   </div>
-                ) : (
+
+                  {/* 🥉 Puesto 3 (Bronce) */}
+                  <div className="rounded-xl p-3.5 border border-amber-700/30 bg-amber-700/5 dark:bg-amber-950/15 flex items-start gap-3 relative overflow-hidden">
+                    <div className="w-10 h-10 rounded-xl bg-amber-700/20 text-amber-800 dark:text-amber-500 font-black text-xl flex items-center justify-center shrink-0 border border-amber-700/30 shadow-xs">
+                      {premiosPodio.puesto3.icono || '🥉'}
+                    </div>
+                    <div className="min-w-0 flex-1 space-y-0.5">
+                      <div className="flex items-center justify-between">
+                        <span className="font-black text-xs text-amber-800 dark:text-amber-500 uppercase tracking-wider">
+                          3° Puesto (Bronce)
+                        </span>
+                        <Badge variant="outline" className="text-[9px] font-bold px-1.5 py-0 h-4">
+                          Tercero
+                        </Badge>
+                      </div>
+                      <p className="font-bold text-xs text-foreground leading-snug line-clamp-2">
+                        {premiosPodio.puesto3.premio}
+                      </p>
+                      <span className="text-[10px] text-muted-foreground block">
+                        {esModoGlobal ? '3° lugar en XP del estudio' : 'Meta 100% de asistencia requerida'}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              )}
+            </CardContent>
+          </Card>
+
+          {/* 3. TABLA DE RANKING */}
+          <Card className="border-border/80 shadow-xs overflow-hidden">
+            <CardContent className="p-0">
+              {loadingAlumnos ? (
+                <div className="h-56 flex items-center justify-center">
+                  <Loader2 className="w-6 h-6 animate-spin text-muted-foreground" />
+                  <span className="text-xs text-muted-foreground ml-2">
+                    Cargando ranking de {vertical.clientePlural.toLowerCase()}...
+                  </span>
+                </div>
+              ) : alumnosDelPlan.length === 0 ? (
+                <div className="p-10 text-center text-xs text-muted-foreground space-y-2">
+                  <Award className="w-8 h-8 mx-auto opacity-30 text-emerald-500" />
+                  <p className="font-semibold text-foreground">
+                    {esModoGlobal
+                      ? `Aún no hay ${vertical.clientePlural.toLowerCase()} registrados con actividad en el estudio.`
+                      : `No hay ${vertical.clientePlural.toLowerCase()} inscritos con el plan "${planActual?.nombre || 'seleccionado'}".`}
+                  </p>
+                  <p className="text-[11px] text-muted-foreground">
+                    Los {vertical.clientePlural.toLowerCase()} aparecerán aquí automáticamente en cuanto acumulen asistencias o puntos XP.
+                  </p>
+                </div>
+              ) : (
                   <div className="divide-y divide-border">
                     {alumnosDelPlan.map((alumno) => {
                       const esPuesto1 = alumno.rankingRelativo === 1
@@ -1148,7 +1328,7 @@ export const GamificacionAdminView: React.FC = () => {
                                   <button
                                     type="button"
                                     onClick={() => setAlumnoQrSeleccionado(alumno)}
-                                    title="Ver código QR del alumno"
+                                    title={`Ver código QR del ${vertical.clienteSingular.toLowerCase()}`}
                                     className="inline-flex items-center gap-1 font-mono text-[10px] bg-muted hover:bg-muted/80 text-foreground px-1.5 py-0.5 rounded border border-border/60 transition-colors cursor-pointer"
                                   >
                                     <QrCode className="w-3 h-3 text-primary" />
@@ -1168,7 +1348,7 @@ export const GamificacionAdminView: React.FC = () => {
                                   <span>Progreso:</span>
                                   <span className="text-muted-foreground font-normal">
                                     {alumno.dias_cumplidos} / {alumno.dias_programados || planActual?.creditos || '–'}{' '}
-                                    {verticalConfig.sesionPlural.toLowerCase()}
+                                    {vertical.sesionPlural.toLowerCase()}
                                   </span>
                                 </span>
                                 <span className="font-mono font-extrabold text-[11px] text-foreground">
@@ -1242,11 +1422,10 @@ export const GamificacionAdminView: React.FC = () => {
               </CardContent>
             </Card>
           </div>
-        )}
       </div>
 
-      {/* MODAL CONFIGURAR PREMIOS POR PLAN */}
-      {modalPremiosOpen && planActual && (
+      {/* MODAL CONFIGURAR PREMIOS POR PLAN O TORNEO GLOBAL */}
+      {modalPremiosOpen && (esModoGlobal || planActual) && (
         <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
           <Card className="w-full max-w-lg shadow-2xl border-border bg-card overflow-hidden animate-in fade-in zoom-in-95 duration-150">
             <CardHeader className="p-5 pb-3 border-b">
@@ -1264,12 +1443,34 @@ export const GamificacionAdminView: React.FC = () => {
                 </button>
               </div>
               <CardDescription className="text-xs">
-                Asigna los premios para los puestos 1, 2 y 3 del plan <strong>"{planActual.nombre}"</strong>.
+                {esModoGlobal ? (
+                  <>
+                    Personaliza el título y los premios del <strong>Torneo / Ranking General</strong> del estudio.
+                  </>
+                ) : (
+                  <>
+                    Asigna el título y los premios para los puestos 1, 2 y 3 del plan{' '}
+                    <strong>"{planActual?.nombre}"</strong>.
+                  </>
+                )}
               </CardDescription>
             </CardHeader>
 
             <form onSubmit={handleGuardarPremios}>
-              <CardContent className="p-5 space-y-4 text-xs">
+              <CardContent className="p-5 space-y-4 text-xs max-h-[75vh] overflow-y-auto">
+                {/* Título del Podio / Torneo */}
+                <div className="space-y-1">
+                  <label className="text-[11px] font-bold text-foreground">
+                    Título del Podio / Torneo
+                  </label>
+                  <Input
+                    required
+                    placeholder={esModoGlobal ? vertical.podioTituloDefault : planActual?.nombre || 'Título del Podio'}
+                    value={formPremios.titulo}
+                    onChange={(e) => setFormPremios({ ...formPremios, titulo: e.target.value })}
+                    className="h-9 text-xs bg-background font-semibold"
+                  />
+                </div>
                 {/* Puesto 1 (Oro) */}
                 <div className="p-3 rounded-xl border border-amber-500/30 bg-amber-500/5 space-y-2">
                   <div className="flex items-center gap-2 font-black text-amber-700 dark:text-amber-400">
@@ -1505,7 +1706,7 @@ export const GamificacionAdminView: React.FC = () => {
                   <label className="font-bold text-foreground">Criterio o Evento</label>
                   <Input
                     required
-                    placeholder="Ej: Asistencia, Puntualidad, Reto Semanal..."
+                    placeholder={`Ej: ${vertical.reglasXpSugeridas[0]?.nombre || 'Asistencia'}, ${vertical.reglasXpSugeridas[1]?.nombre || 'Puntualidad'}...`}
                     value={formRegla.criterio}
                     onChange={(e) => setFormRegla({ ...formRegla, criterio: e.target.value })}
                   />
@@ -1523,7 +1724,7 @@ export const GamificacionAdminView: React.FC = () => {
                     onChange={(e) => setFormRegla({ ...formRegla, puntosXp: e.target.value })}
                   />
                   <p className="text-[10px] text-muted-foreground">
-                    Cada 300 XP el alumno sube 1 nivel de maestría.
+                    Cada 300 XP el {vertical.clienteSingular.toLowerCase()} sube 1 nivel de maestría.
                   </p>
                 </div>
 
@@ -1586,7 +1787,7 @@ export const GamificacionAdminView: React.FC = () => {
             <CardHeader className="p-5 pb-3 border-b">
               <CardTitle className="text-base text-destructive">Eliminar Regla XP</CardTitle>
               <CardDescription className="text-xs">
-                ¿Estás seguro de eliminar la regla <strong>{deletingRegla.criterio}</strong>? Los puntos ya otorgados a los alumnos no se verán afectados.
+                ¿Estás seguro de eliminar la regla <strong>{deletingRegla.criterio}</strong>? Los puntos ya otorgados a los {vertical.clientePlural.toLowerCase()} no se verán afectados.
               </CardDescription>
             </CardHeader>
             <div className="p-5 flex items-center justify-end gap-2">

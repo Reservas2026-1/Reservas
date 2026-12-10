@@ -33,6 +33,13 @@ export type VerticalIconName =
   | 'Stethoscope'
   | 'Building2'
 
+export interface ReglaXpSugerida {
+  nombre: string
+  codigo_evento: string
+  puntos: number
+  descripcion: string
+}
+
 export interface VerticalConfig {
   key: VerticalConfigKey
   label: string
@@ -40,13 +47,44 @@ export interface VerticalConfig {
   recursoPlural: string
   sesionSingular: string
   sesionPlural: string
+  clienteSingular: string
+  clientePlural: string
   layoutMapa: LayoutMapa
   iconName: VerticalIconName
   placeholderModelo: string
   socioLabel: string
   previewSubtitulo: string
   duracionDefaultMinutos: number
+  podioTituloDefault: string
+  reglasXpSugeridas: ReglaXpSugerida[]
 }
+
+const REGLAS_XP_ESTUDIO_FITNESS: ReglaXpSugerida[] = [
+  {
+    nombre: 'Clase Asistida',
+    codigo_evento: 'clase_asistida',
+    puntos: 100,
+    descripcion: 'Por asistir a la clase programada',
+  },
+  {
+    nombre: 'Asistencia Puntual',
+    codigo_evento: 'asistencia_puntual',
+    puntos: 30,
+    descripcion: 'Llegada antes del inicio de la clase',
+  },
+  {
+    nombre: 'Racha Semanal',
+    codigo_evento: 'racha_semanal',
+    puntos: 50,
+    descripcion: 'Por mantener asistencia semanal continua',
+  },
+  {
+    nombre: 'Referidos',
+    codigo_evento: 'referidos',
+    puntos: 200,
+    descripcion: 'Por invitar a un amigo que se inscriba',
+  },
+]
 
 export const VERTICAL_CONFIGS: Record<VerticalConfigKey, VerticalConfig> = {
   spinning: {
@@ -56,12 +94,16 @@ export const VERTICAL_CONFIGS: Record<VerticalConfigKey, VerticalConfig> = {
     recursoPlural: 'Bicicletas',
     sesionSingular: 'Clase',
     sesionPlural: 'Clases',
+    clienteSingular: 'Alumno',
+    clientePlural: 'Alumnos',
     layoutMapa: 'grid_puestos',
     iconName: 'Bike',
     placeholderModelo: 'Stages SC3',
     socioLabel: 'Socio Activo',
     previewSubtitulo: 'Sala Indoor • Reserva tu bici',
     duracionDefaultMinutos: 45,
+    podioTituloDefault: 'Ranking Mensual del Estudio',
+    reglasXpSugeridas: REGLAS_XP_ESTUDIO_FITNESS,
   },
   pilates_yoga: {
     key: 'pilates_yoga',
@@ -70,12 +112,16 @@ export const VERTICAL_CONFIGS: Record<VerticalConfigKey, VerticalConfig> = {
     recursoPlural: 'Mats & Reformers',
     sesionSingular: 'Sesión',
     sesionPlural: 'Sesiones',
+    clienteSingular: 'Alumno',
+    clientePlural: 'Alumnos',
     layoutMapa: 'grid_puestos',
     iconName: 'Layers',
     placeholderModelo: 'Reformer Pro',
     socioLabel: 'Socio Activo',
     previewSubtitulo: 'Estudio Zen • Reserva tu mat',
     duracionDefaultMinutos: 60,
+    podioTituloDefault: 'Ranking Mensual del Estudio',
+    reglasXpSugeridas: REGLAS_XP_ESTUDIO_FITNESS,
   },
   canchas: {
     key: 'canchas',
@@ -84,12 +130,41 @@ export const VERTICAL_CONFIGS: Record<VerticalConfigKey, VerticalConfig> = {
     recursoPlural: 'Canchas',
     sesionSingular: 'Turno',
     sesionPlural: 'Turnos',
+    clienteSingular: 'Jugador',
+    clientePlural: 'Jugadores',
     layoutMapa: 'canchas_cards',
     iconName: 'LayoutGrid',
     placeholderModelo: 'Cancha Sintética 5v5',
     socioLabel: 'Socio Activo',
     previewSubtitulo: 'Cancha Sintética • Reserva tu turno',
     duracionDefaultMinutos: 60,
+    podioTituloDefault: 'Torneo y Ranking General',
+    reglasXpSugeridas: [
+      {
+        nombre: 'Turno Jugado',
+        codigo_evento: 'turno_jugado',
+        puntos: 100,
+        descripcion: 'Por completar un turno en cancha',
+      },
+      {
+        nombre: 'Puntualidad en Cancha',
+        codigo_evento: 'puntualidad_cancha',
+        puntos: 30,
+        descripcion: 'Llegada antes del inicio del turno',
+      },
+      {
+        nombre: 'Referidos',
+        codigo_evento: 'referidos',
+        puntos: 200,
+        descripcion: 'Por invitar a un jugador que se registre',
+      },
+      {
+        nombre: 'Racha Semanal',
+        codigo_evento: 'racha_semanal',
+        puntos: 50,
+        descripcion: 'Jugar de forma constante cada semana',
+      },
+    ],
   },
   gimnasio: {
     key: 'gimnasio',
@@ -98,12 +173,16 @@ export const VERTICAL_CONFIGS: Record<VerticalConfigKey, VerticalConfig> = {
     recursoPlural: 'Zonas & Cupos',
     sesionSingular: 'Franja',
     sesionPlural: 'Franjas',
+    clienteSingular: 'Alumno',
+    clientePlural: 'Alumnos',
     layoutMapa: 'aforo_libre',
     iconName: 'Dumbbell',
     placeholderModelo: 'Zona Pesas / Cardio',
     socioLabel: 'Socio Activo',
     previewSubtitulo: 'Zona Pesas / Cardio • Reserva tu franja',
     duracionDefaultMinutos: 60,
+    podioTituloDefault: 'Ranking Mensual del Estudio',
+    reglasXpSugeridas: REGLAS_XP_ESTUDIO_FITNESS,
   },
   belleza_spa: {
     key: 'belleza_spa',
@@ -112,12 +191,41 @@ export const VERTICAL_CONFIGS: Record<VerticalConfigKey, VerticalConfig> = {
     recursoPlural: 'Estaciones & Especialistas',
     sesionSingular: 'Cita',
     sesionPlural: 'Citas',
+    clienteSingular: 'Cliente',
+    clientePlural: 'Clientes',
     layoutMapa: 'estaciones_cards',
     iconName: 'Scissors',
     placeholderModelo: 'Estación Estilismo',
     socioLabel: 'Cliente VIP',
     previewSubtitulo: 'Estación Estilismo • Agenda tu cita',
     duracionDefaultMinutos: 45,
+    podioTituloDefault: 'Club de Clientes Frecuentes',
+    reglasXpSugeridas: [
+      {
+        nombre: 'Cita Completada',
+        codigo_evento: 'cita_completada',
+        puntos: 100,
+        descripcion: 'Por asistir y completar tu cita',
+      },
+      {
+        nombre: 'Puntualidad en Cita',
+        codigo_evento: 'puntualidad_cita',
+        puntos: 30,
+        descripcion: 'Llegada puntual a la cita agendada',
+      },
+      {
+        nombre: 'Referidos',
+        codigo_evento: 'referidos',
+        puntos: 200,
+        descripcion: 'Por invitar a un amigo que agende su cita',
+      },
+      {
+        nombre: 'Cliente Frecuente',
+        codigo_evento: 'cliente_frecuente',
+        puntos: 50,
+        descripcion: 'Por mantener visitas frecuentes al salón',
+      },
+    ],
   },
   salud: {
     key: 'salud',
@@ -126,12 +234,41 @@ export const VERTICAL_CONFIGS: Record<VerticalConfigKey, VerticalConfig> = {
     recursoPlural: 'Consultorios',
     sesionSingular: 'Consulta',
     sesionPlural: 'Consultas',
+    clienteSingular: 'Paciente',
+    clientePlural: 'Pacientes',
     layoutMapa: 'estaciones_cards',
     iconName: 'Stethoscope',
     placeholderModelo: 'Consultorio 1',
     socioLabel: 'Paciente Activo',
     previewSubtitulo: 'Consultorio Clínico • Agenda tu consulta',
     duracionDefaultMinutos: 30,
+    podioTituloDefault: 'Programa de Bienestar y Constancia',
+    reglasXpSugeridas: [
+      {
+        nombre: 'Consulta Asistida',
+        codigo_evento: 'consulta_asistida',
+        puntos: 100,
+        descripcion: 'Por asistir a tu consulta programada',
+      },
+      {
+        nombre: 'Puntualidad en Consulta',
+        codigo_evento: 'puntualidad_consulta',
+        puntos: 30,
+        descripcion: 'Llegada puntual a la consulta',
+      },
+      {
+        nombre: 'Seguimiento Continuo',
+        codigo_evento: 'seguimiento_continuo',
+        puntos: 50,
+        descripcion: 'Por cumplir con tu plan de seguimiento',
+      },
+      {
+        nombre: 'Referidos',
+        codigo_evento: 'referidos',
+        puntos: 150,
+        descripcion: 'Por recomendar a un nuevo paciente',
+      },
+    ],
   },
   servicios: {
     key: 'servicios',
@@ -140,12 +277,41 @@ export const VERTICAL_CONFIGS: Record<VerticalConfigKey, VerticalConfig> = {
     recursoPlural: 'Espacios',
     sesionSingular: 'Reserva',
     sesionPlural: 'Reservas',
+    clienteSingular: 'Cliente',
+    clientePlural: 'Clientes',
     layoutMapa: 'grid_puestos',
     iconName: 'Building2',
     placeholderModelo: 'Sala Ejecutiva',
     socioLabel: 'Socio Activo',
     previewSubtitulo: 'Espacio Privado • Agenda tu reserva',
     duracionDefaultMinutos: 60,
+    podioTituloDefault: 'Ranking de Clientes Frecuentes',
+    reglasXpSugeridas: [
+      {
+        nombre: 'Sesión Completada',
+        codigo_evento: 'sesion_completada',
+        puntos: 100,
+        descripcion: 'Por completar tu reserva o sesión',
+      },
+      {
+        nombre: 'Puntualidad',
+        codigo_evento: 'puntualidad',
+        puntos: 30,
+        descripcion: 'Llegada antes del inicio de la reserva',
+      },
+      {
+        nombre: 'Referidos',
+        codigo_evento: 'referidos',
+        puntos: 200,
+        descripcion: 'Por invitar a un cliente que reserve',
+      },
+      {
+        nombre: 'Racha Semanal',
+        codigo_evento: 'racha_semanal',
+        puntos: 50,
+        descripcion: 'Por mantener reservas semanales continuas',
+      },
+    ],
   },
 }
 

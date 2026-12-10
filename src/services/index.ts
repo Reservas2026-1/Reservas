@@ -158,6 +158,8 @@ export {
   obtenerRankingPorPlan,
   obtenerPremiosPlan,
   obtenerPremiosPorPlan,
+  obtenerTitulosPodio,
+  guardarTituloPodio,
   guardarPremioPlan,
   eliminarPremioPlan,
   marcarPremioEntregado,

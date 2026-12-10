@@ -1,4 +1,5 @@
 import { supabase } from '../lib/supabase'
+import { getVerticalConfig } from '../config/verticalsConfig'
 import type {
   Tables,
   ReglasXpRow,
@@ -219,11 +220,18 @@ export const gamificacionService = {
         return { data: reglasExistentes, error: null }
       }
 
-      // 2. Si no hay reglas, sembrar las 8 reglas por defecto de manera atómica
-      const reglasSeedPayload: ReglasXpInsert[] = REGLAS_XP_DEFAULT.map((regla) => ({
-        empresa_id: empresaId,
-        criterio: regla.criterio,
-        puntos_xp: regla.puntos_xp,
+      // 2. Si no hay reglas, consultar el tipo_negocio de la empresa y sembrar según su vertical
+      const { data: empresaData } = await supabase
+        .from('empresas')
+        .select('tipo_negocio')
+        .eq('id', empresaId.trim())
+        .single()
+
+      const verticalConfig = getVerticalConfig(empresaData?.tipo_negocio)
+      const reglasSeedPayload: ReglasXpInsert[] = verticalConfig.reglasXpSugeridas.map((regla) => ({
+        empresa_id: empresaId.trim(),
+        criterio: regla.nombre,
+        puntos_xp: regla.puntos,
         descripcion: regla.descripcion,
         activo: true,
       }))
@@ -782,8 +790,8 @@ export const gamificacionService = {
    */
   async obtenerRankingPorPlan(
     empresaId: string,
-    planId?: string,
-    usuarioId?: string
+    planId?: string | null,
+    usuarioId?: string | null
   ): Promise<RankingPorPlanResult> {
     try {
       if (!empresaId?.trim()) {
@@ -797,15 +805,18 @@ export const gamificacionService = {
       }
 
       const cleanEmpresaId = empresaId.trim()
+      const cleanPlanId = planId?.trim() || ''
+      const cleanUsuarioId = usuarioId?.trim() || ''
       let allowedClientIds: Set<string> | null = null
 
-      // Si se especifica un plan, buscar qué clientes tienen tiquetera asociada a ese plan
-      if (planId && planId !== 'todos' && planId !== 'global') {
+      // Si se especifica un plan concreto (distinto de null, '', 'todos' o 'global'),
+      // filtrar clientes que tienen tiquetera asociada a ese plan
+      if (cleanPlanId && cleanPlanId !== 'todos' && cleanPlanId !== 'global') {
         const { data: tiqueteras, error: errTiqueteras } = await supabase
           .from('tiqueteras')
           .select('cliente_id')
           .eq('empresa_id', cleanEmpresaId)
-          .eq('plan_id', planId.trim())
+          .eq('plan_id', cleanPlanId)
 
         if (errTiqueteras) {
           return {
@@ -896,7 +907,7 @@ export const gamificacionService = {
           dias_cumplidos: diasCumplidos,
           dias_programados: diasProgramados,
           porcentaje,
-          es_usuario_actual: Boolean(usuarioId && p.id === usuarioId),
+          es_usuario_actual: Boolean(cleanUsuarioId && p.id === cleanUsuarioId),
         }
       })
 
@@ -913,8 +924,8 @@ export const gamificacionService = {
       })
 
       let miPosicion = 0
-      if (usuarioId) {
-        const foundIdx = items.findIndex((item) => item.usuario_id === usuarioId)
+      if (cleanUsuarioId) {
+        const foundIdx = items.findIndex((item) => item.usuario_id === cleanUsuarioId)
         if (foundIdx !== -1) {
           miPosicion = foundIdx + 1
         }
@@ -941,11 +952,13 @@ export const gamificacionService = {
 
   /**
    * Consulta los premios configurados para el podio del plan.
-   * Si no hay registros en public.premios_plan, retorna los 3 premios por defecto.
+   * - Si planId es 'global', 'todos', null o vacío, consulta exclusivamente plan_id IS NULL.
+   * - Si planId es un UUID específico, consulta primero ese plan_id y hace fallback a plan_id IS NULL.
+   * - Si no hay registros en public.premios_plan, retorna los 3 premios por defecto.
    */
   async obtenerPremiosPlan(
     empresaId: string,
-    planId?: string
+    planId?: string | null
   ): Promise<PremioPlanPodio[] & { data: PremioPlanPodio[]; error: string | null }> {
     const premiosDefault: PremioPlanPodio[] = [
       { puesto: 1, premio: '1 Mes Gratis de Clases Ilimitadas', icono: 'trophy' },
@@ -953,28 +966,8 @@ export const gamificacionService = {
       { puesto: 3, premio: '3 Clases Extra de Cortesía', icono: 'medal' },
     ]
 
-    try {
-      if (!empresaId?.trim()) {
-        return Object.assign([...premiosDefault], { data: premiosDefault, error: null })
-      }
-
-      let query = supabase
-        .from('premios_plan')
-        .select('*')
-        .eq('empresa_id', empresaId.trim())
-        .eq('activo', true)
-
-      if (planId && planId !== 'todos' && planId !== 'global') {
-        query = query.or(`plan_id.eq.${planId.trim()},plan_id.is.null`)
-      }
-
-      const { data, error } = await query.order('puesto', { ascending: true })
-
-      if (error || !data || data.length === 0) {
-        return Object.assign([...premiosDefault], { data: premiosDefault, error: null })
-      }
-
-      const mapeados: PremioPlanPodio[] = data.map((p) => ({
+    const mapearPremios = (rows: PremiosPlanRow[]): PremioPlanPodio[] =>
+      rows.map((p) => ({
         id: p.id,
         puesto: p.puesto,
         premio: p.premio,
@@ -982,9 +975,149 @@ export const gamificacionService = {
         plan_id: p.plan_id,
       }))
 
-      return Object.assign(mapeados, { data: mapeados, error: null })
+    try {
+      if (!empresaId?.trim()) {
+        return Object.assign([...premiosDefault], { data: premiosDefault, error: null })
+      }
+
+      const cleanEmpresaId = empresaId.trim()
+      const cleanPlanId = planId?.trim() || ''
+      const esGlobal = !cleanPlanId || cleanPlanId === 'global' || cleanPlanId === 'todos'
+
+      if (esGlobal) {
+        const { data, error } = await supabase
+          .from('premios_plan')
+          .select('*')
+          .eq('empresa_id', cleanEmpresaId)
+          .eq('activo', true)
+          .is('plan_id', null)
+          .order('puesto', { ascending: true })
+
+        if (error || !data || data.length === 0) {
+          return Object.assign([...premiosDefault], { data: premiosDefault, error: null })
+        }
+
+        const mapeados = mapearPremios(data)
+        return Object.assign(mapeados, { data: mapeados, error: null })
+      }
+
+      // Buscar primero los premios específicos del plan
+      const { data: planData, error: planError } = await supabase
+        .from('premios_plan')
+        .select('*')
+        .eq('empresa_id', cleanEmpresaId)
+        .eq('activo', true)
+        .eq('plan_id', cleanPlanId)
+        .order('puesto', { ascending: true })
+
+      if (!planError && planData && planData.length > 0) {
+        const mapeados = mapearPremios(planData)
+        return Object.assign(mapeados, { data: mapeados, error: null })
+      }
+
+      // Fallback a premios globales (plan_id IS NULL)
+      const { data: globalData, error: globalError } = await supabase
+        .from('premios_plan')
+        .select('*')
+        .eq('empresa_id', cleanEmpresaId)
+        .eq('activo', true)
+        .is('plan_id', null)
+        .order('puesto', { ascending: true })
+
+      if (!globalError && globalData && globalData.length > 0) {
+        const mapeados = mapearPremios(globalData)
+        return Object.assign(mapeados, { data: mapeados, error: null })
+      }
+
+      return Object.assign([...premiosDefault], { data: premiosDefault, error: null })
     } catch {
       return Object.assign([...premiosDefault], { data: premiosDefault, error: null })
+    }
+  },
+
+  /**
+   * Lee config_tema de public.empresas y retorna el mapa de títulos personalizados del podio.
+   */
+  async obtenerTitulosPodio(empresaId: string): Promise<Record<string, string>> {
+    try {
+      if (!empresaId?.trim()) return {}
+
+      const { data, error } = await (supabase.from('empresas') as any)
+        .select('config_tema')
+        .eq('id', empresaId.trim())
+        .single()
+
+      if (error || !data) return {}
+
+      const titulos = (data.config_tema as any)?.podio_titulos
+      if (!titulos || typeof titulos !== 'object') return {}
+
+      return titulos as Record<string, string>
+    } catch {
+      return {}
+    }
+  },
+
+  /**
+   * Guarda un título personalizado del podio en config_tema.podio_titulos[scopeKey] de public.empresas.
+   */
+  async guardarTituloPodio(
+    empresaId: string,
+    scopeKey: string,
+    titulo: string
+  ): Promise<ServiceResponse<null>> {
+    try {
+      if (!empresaId?.trim()) {
+        return { data: null, error: 'empresaId es requerido' }
+      }
+      if (!scopeKey?.trim()) {
+        return { data: null, error: 'scopeKey es requerido' }
+      }
+
+      const cleanEmpresaId = empresaId.trim()
+      const cleanScopeKey = scopeKey.trim()
+
+      const { data: empresaData, error: fetchError } = await (supabase.from('empresas') as any)
+        .select('config_tema')
+        .eq('id', cleanEmpresaId)
+        .single()
+
+      if (fetchError) {
+        return { data: null, error: fetchError.message }
+      }
+
+      const configTemaActual =
+        empresaData?.config_tema && typeof empresaData.config_tema === 'object'
+          ? (empresaData.config_tema as Record<string, unknown>)
+          : {}
+
+      const prevTitulos =
+        configTemaActual.podio_titulos && typeof configTemaActual.podio_titulos === 'object'
+          ? (configTemaActual.podio_titulos as Record<string, string>)
+          : {}
+
+      const nuevoConfigTema = {
+        ...configTemaActual,
+        podio_titulos: {
+          ...prevTitulos,
+          [cleanScopeKey]: titulo.trim(),
+        },
+      }
+
+      const { error: updateError } = await (supabase.from('empresas') as any)
+        .update({ config_tema: nuevoConfigTema })
+        .eq('id', cleanEmpresaId)
+
+      if (updateError) {
+        return { data: null, error: updateError.message }
+      }
+
+      return { data: null, error: null }
+    } catch (err) {
+      return {
+        data: null,
+        error: err instanceof Error ? err.message : 'Error al guardar título del podio',
+      }
     }
   },
 
@@ -1478,6 +1611,8 @@ export const obtenerResumenGamificacionEmpresa = gamificacionService.obtenerResu
 export const obtenerRankingPorPlan = gamificacionService.obtenerRankingPorPlan.bind(gamificacionService)
 export const obtenerPremiosPlan = gamificacionService.obtenerPremiosPlan.bind(gamificacionService)
 export const obtenerPremiosPorPlan = gamificacionService.obtenerPremiosPorPlan.bind(gamificacionService)
+export const obtenerTitulosPodio = gamificacionService.obtenerTitulosPodio.bind(gamificacionService)
+export const guardarTituloPodio = gamificacionService.guardarTituloPodio.bind(gamificacionService)
 export const guardarPremioPlan = gamificacionService.guardarPremioPlan.bind(gamificacionService)
 export const eliminarPremioPlan = gamificacionService.eliminarPremioPlan.bind(gamificacionService)
 export const marcarPremioEntregado = gamificacionService.marcarPremioEntregado.bind(gamificacionService)
