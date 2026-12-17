@@ -18,7 +18,7 @@ export interface ReserlyModulesViewerProps {
 }
 
 interface SystemTabItem {
-  id: 'admin' | 'calendario' | 'reservas' | 'clientes' | 'movil'
+  id: 'admin' | 'calendario' | 'reservas' | 'asistencia' | 'usuarios' | 'movil'
   title: string
   description: string
   icon: React.ElementType
@@ -62,7 +62,7 @@ const SYSTEM_TABS: SystemTabItem[] = [
     title: 'Lista / Mapa',
     description: 'Puestos, bicis y estados',
     icon: MapPin,
-    image: '/Reservas.png',
+    image: '/Bicicletas.jpg',
     imageAlt: 'Lista de reservas con confirmación en tiempo real en Reserly',
     windowUrl: 'app.reserly.com/admin/reservas',
     bullets: [
@@ -72,13 +72,27 @@ const SYSTEM_TABS: SystemTabItem[] = [
     ],
   },
   {
-    id: 'clientes',
-    title: 'Clientes',
+    id: 'asistencia',
+    title: 'Asistencia',
+    description: 'Métricas e ingresos al día',
+    icon: LayoutDashboard,
+    image: encodeURI('/Reservas.png'),
+    imageAlt: 'Panel de administración Reserly con resumen e indicadores',
+    windowUrl: 'app.reserly.com/admin/resumen',
+    bullets: [
+      'Resumen en vivo de reservas e ingresos diarios',
+      'Alertas rápidas de pagos pendientes por aprobar',
+      'Métricas de ocupación por sede e instructor',
+    ],
+  },
+  {
+    id: 'usuarios',
+    title: 'Usuarios',
     description: 'Fichas y tiqueteras activas',
     icon: Users,
-    image: '/Clientes.png',
-    imageAlt: 'Módulo de gestión de clientes en Reserly',
-    windowUrl: 'app.reserly.com/admin/clientes',
+    image: '/Usuarios.jpg',
+    imageAlt: 'Módulo de gestión de Usuarios en Reserly',
+    windowUrl: 'app.reserly.com/admin/usuarios',
     bullets: [
       'Historial completo de reservas y asistencias',
       'Saldo de tiqueteras, créditos y vencimientos',
@@ -90,7 +104,7 @@ const SYSTEM_TABS: SystemTabItem[] = [
     title: 'App móvil / QR',
     description: 'Reservas 24/7 y check-in',
     icon: QrCode,
-    image: encodeURI('/Panel de Reservas Reserly.png'),
+    image: encodeURI('/LaptopMobil.png'),
     imageAlt: 'Vista móvil y aplicación web de reservas Reserly con QR',
     windowUrl: 'm.reserly.com/reservar',
     bullets: [
@@ -196,28 +210,25 @@ export const ReserlyModulesViewer: React.FC<ReserlyModulesViewerProps> = ({
               aria-selected={isActive}
               aria-controls={`module-panel-${tab.id}`}
               onClick={() => handleSelectTab(idx)}
-              className={`w-[calc(20%-10px)] flex items-start gap-2.5 p-3 rounded-2xl border text-left transition-all duration-200 cursor-pointer ${
-                isActive
-                  ? 'bg-white dark:bg-slate-900 border-red-600 ring-2 ring-red-600/20 shadow-lg scale-[1.02]'
-                  : 'bg-slate-50/90 dark:bg-slate-900/50 border-slate-200 dark:border-slate-800 hover:border-red-300 dark:hover:border-red-800/70 hover:bg-white dark:hover:bg-slate-900'
-              }`}
+              className={`w-[calc(20%-10px)] flex items-start gap-2.5 p-3 rounded-2xl border text-left transition-all duration-200 cursor-pointer ${isActive
+                ? 'bg-white dark:bg-slate-900 border-red-600 ring-2 ring-red-600/20 shadow-lg scale-[1.02]'
+                : 'bg-slate-50/90 dark:bg-slate-900/50 border-slate-200 dark:border-slate-800 hover:border-red-300 dark:hover:border-red-800/70 hover:bg-white dark:hover:bg-slate-900'
+                }`}
             >
               <div
-                className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 transition-colors ${
-                  isActive
-                    ? 'bg-red-600 text-white shadow-sm shadow-red-600/30'
-                    : 'bg-red-100/80 dark:bg-red-950/60 text-red-600 dark:text-red-400'
-                }`}
+                className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 transition-colors ${isActive
+                  ? 'bg-red-600 text-white shadow-sm shadow-red-600/30'
+                  : 'bg-red-100/80 dark:bg-red-950/60 text-red-600 dark:text-red-400'
+                  }`}
               >
                 <Icon className="w-4 h-4" />
               </div>
               <div className="min-w-0">
                 <p
-                  className={`text-xs font-bold leading-tight truncate ${
-                    isActive
-                      ? 'text-slate-900 dark:text-white'
-                      : 'text-slate-700 dark:text-slate-200'
-                  }`}
+                  className={`text-xs font-bold leading-tight truncate ${isActive
+                    ? 'text-slate-900 dark:text-white'
+                    : 'text-slate-700 dark:text-slate-200'
+                    }`}
                 >
                   {tab.title}
                 </p>
@@ -250,11 +261,10 @@ export const ReserlyModulesViewer: React.FC<ReserlyModulesViewerProps> = ({
                 type="button"
                 onClick={() => handleSelectTab(idx)}
                 aria-label={`Ir al módulo ${tab.title}`}
-                className={`transition-all duration-300 cursor-pointer ${
-                  isActive
-                    ? 'w-7 h-2 bg-red-600 rounded-full shadow-xs'
-                    : 'w-2 h-2 bg-slate-300 dark:bg-slate-700 rounded-full hover:bg-slate-400'
-                }`}
+                className={`transition-all duration-300 cursor-pointer ${isActive
+                  ? 'w-7 h-2 bg-red-600 rounded-full shadow-xs'
+                  : 'w-2 h-2 bg-slate-300 dark:bg-slate-700 rounded-full hover:bg-slate-400'
+                  }`}
               />
             )
           })}
