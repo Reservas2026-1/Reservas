@@ -1201,7 +1201,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 <div className="flex items-center justify-between text-xs font-bold text-muted-foreground uppercase tracking-wider">
                   <span>Ranking de Asistencias del Período</span>
                   <span className="text-amber-500 flex items-center gap-1 font-semibold">
-                    <Zap className="w-3 h-3" /> Gamificación XP
+                    <Zap className="w-3 h-3" /> PREMIOS Y PUNTOS
                   </span>
                 </div>
 
@@ -1267,7 +1267,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                               variant="outline"
                               className="text-[10px] font-bold px-2 py-0.5 text-amber-600 dark:text-amber-400 border-amber-500/30 font-mono"
                             >
-                              {cliente.xpTotal} XP
+                              {cliente.xpTotal} pts
                             </Badge>
                           )}
                         </div>

@@ -2767,25 +2767,25 @@ export const CalendarView: React.FC = () => {
                         <div className="pt-2 border-t space-y-1.5">
                           <div className="text-[11px] font-bold text-muted-foreground uppercase tracking-wider flex items-center gap-1">
                             <Zap className="w-3.5 h-3.5 text-amber-500" />
-                            <span>Puntos XP acreditados en esta sesión:</span>
+                            <span>Puntos acreditados en esta sesión:</span>
                           </div>
                           <div className="flex flex-wrap items-center gap-1.5">
                             <Badge className="bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border border-emerald-500/30 text-[11px] font-bold">
-                              +{resultadoAsistencia.xpOtorgados.asistencia} XP Asistencia
+                              +{resultadoAsistencia.xpOtorgados.asistencia} pts Asistencia
                             </Badge>
                             {resultadoAsistencia.xpOtorgados.puntualidad > 0 && (
                               <Badge className="bg-blue-500/15 text-blue-700 dark:text-blue-400 border border-blue-500/30 text-[11px] font-bold">
-                                +{resultadoAsistencia.xpOtorgados.puntualidad} XP Puntualidad
+                                +{resultadoAsistencia.xpOtorgados.puntualidad} pts Puntualidad
                               </Badge>
                             )}
                             {resultadoAsistencia.xpOtorgados.bonoPlan > 0 && (
                               <Badge className="bg-amber-500/15 text-amber-700 dark:text-amber-400 border border-amber-500/30 text-[11px] font-bold">
                                 <Award className="w-3 h-3 mr-1 text-amber-500" />
-                                +{resultadoAsistencia.xpOtorgados.bonoPlan} XP Plan Cumplido
+                                +{resultadoAsistencia.xpOtorgados.bonoPlan} pts Plan Cumplido
                               </Badge>
                             )}
                             <Badge variant="outline" className="font-mono font-bold text-[11px] ml-auto">
-                              Total: +{resultadoAsistencia.xpOtorgados.total} XP
+                              Total: +{resultadoAsistencia.xpOtorgados.total} pts
                             </Badge>
                           </div>
                         </div>

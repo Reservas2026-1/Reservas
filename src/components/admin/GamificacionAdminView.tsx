@@ -115,7 +115,7 @@ export const GamificacionAdminView: React.FC = () => {
       if (res.error) {
         toast({
           variant: 'destructive',
-          title: 'Error al cargar reglas XP',
+          title: 'Error al cargar reglas de puntos',
           description: res.error,
         })
       } else {
@@ -344,7 +344,7 @@ export const GamificacionAdminView: React.FC = () => {
         toast({
           variant: 'success',
           title: 'Regla actualizada',
-          description: `"${res.data.criterio}" (+${res.data.puntos_xp} XP) guardada.`,
+          description: `"${res.data.criterio}" (+${res.data.puntos_xp} pts) guardada.`,
         })
       } else {
         const res = await gamificacionService.crearReglaXP({
@@ -367,7 +367,7 @@ export const GamificacionAdminView: React.FC = () => {
         setReglas((prev) => [res.data!, ...prev])
         toast({
           variant: 'success',
-          title: 'Regla XP creada',
+          title: 'Regla de Puntos creada',
           description: `"${res.data.criterio}" agregada exitosamente.`,
         })
       }
@@ -449,8 +449,8 @@ export const GamificacionAdminView: React.FC = () => {
       setReglas((prev) => [res.data!, ...prev])
       toast({
         variant: 'success',
-        title: 'Regla XP agregada',
-        description: `"${res.data.criterio}" (+${res.data.puntos_xp} XP) activada.`,
+        title: 'Regla de Puntos agregada',
+        description: `"${res.data.criterio}" (+${res.data.puntos_xp} pts) activada.`,
       })
     } finally {
       setCreandoSugerenciaCodigo(null)
@@ -689,7 +689,7 @@ export const GamificacionAdminView: React.FC = () => {
           <div className="flex items-center gap-2 flex-wrap">
             <h1 className="text-2xl font-black tracking-tight flex items-center gap-2">
               <Trophy className={`w-7 h-7 ${currentPalette.textClass}`} />
-              <span>Gamificación y Progreso de {vertical.clientePlural}</span>
+              <span>Premios y Puntos</span>
             </h1>
             <Badge variant="outline" className="text-xs font-mono">
               {studioName}
@@ -699,7 +699,7 @@ export const GamificacionAdminView: React.FC = () => {
             </Badge>
           </div>
           <p className="text-xs text-muted-foreground mt-1">
-            Gestiona las reglas de puntos XP por esfuerzo y premia la constancia de tus {vertical.clientePlural.toLowerCase()}.
+            Gestiona las reglas de puntos por esfuerzo y premia la constancia de tus {vertical.clientePlural.toLowerCase()}.
           </p>
         </div>
 
@@ -734,7 +734,7 @@ export const GamificacionAdminView: React.FC = () => {
             className={`h-9 text-xs font-bold gap-1.5 ${currentPalette.bgClass} text-white`}
           >
             <PlusCircle className="w-4 h-4" />
-            <span>Nueva Regla XP</span>
+            <span>Nueva Regla de Puntos</span>
           </Button>
         </div>
       </div>
@@ -745,7 +745,7 @@ export const GamificacionAdminView: React.FC = () => {
           <CardContent className="p-4 space-y-1">
             <span className="text-[11px] font-medium text-muted-foreground uppercase tracking-wider flex items-center gap-1.5">
               <Zap className="w-3.5 h-3.5 text-amber-500" />
-              XP Totales Entregados
+              Puntos Totales Entregados
             </span>
             <div className="text-2xl font-black tracking-tight text-foreground">
               {metricasResumen.totalXP.toLocaleString()}
@@ -782,8 +782,8 @@ export const GamificacionAdminView: React.FC = () => {
             </div>
             <p className="text-[11px] text-amber-600 dark:text-amber-400 font-bold">
               {metricasResumen.topAlumno
-                ? `${metricasResumen.topAlumno.puntos_acumulados.toLocaleString()} XP (Nivel ${metricasResumen.topAlumno.nivel})`
-                : '0 XP'}
+                ? `${metricasResumen.topAlumno.puntos_acumulados.toLocaleString()} pts (Nivel ${metricasResumen.topAlumno.nivel})`
+                : '0 pts'}
             </p>
           </CardContent>
         </Card>
@@ -808,7 +808,7 @@ export const GamificacionAdminView: React.FC = () => {
           <div>
             <h2 className="text-lg font-black tracking-tight flex items-center gap-2">
               <Zap className="w-5 h-5 text-amber-500" />
-              <span>Reglas de Puntuación XP del Estudio</span>
+              <span>Reglas para ganar puntos</span>
             </h2>
             <p className="text-xs text-muted-foreground">
               Configura los puntos otorgados por asistencia, puntualidad, superación del plan o hitos comerciales.
@@ -850,7 +850,7 @@ export const GamificacionAdminView: React.FC = () => {
                         <PlusCircle className="w-3.5 h-3.5 text-amber-500" />
                       )}
                       <span>
-                        {sug.nombre} (+{sug.puntos} XP)
+                        {sug.nombre} (+{sug.puntos} pts)
                       </span>
                     </Button>
                   ))}
@@ -891,7 +891,7 @@ export const GamificacionAdminView: React.FC = () => {
                           variant="secondary"
                           className="font-black font-mono text-xs px-2 py-0.5 bg-amber-500/10 text-amber-700 dark:text-amber-400 border border-amber-500/20"
                         >
-                          +{regla.puntos_xp} XP
+                          +{regla.puntos_xp} pts
                         </Badge>
                       </div>
 
@@ -970,7 +970,7 @@ export const GamificacionAdminView: React.FC = () => {
                         <PlusCircle className="w-3 h-3 text-amber-500" />
                       )}
                       <span>
-                        {sug.nombre} (+{sug.puntos} XP)
+                        {sug.nombre} (+{sug.puntos} pts)
                       </span>
                     </Button>
                   ))}
@@ -1133,7 +1133,7 @@ export const GamificacionAdminView: React.FC = () => {
                 </CardTitle>
                 <CardDescription className="text-xs">
                   {esModoGlobal
-                    ? `Recompensas para los ${vertical.clientePlural.toLowerCase()} que lideren el puntaje XP general del estudio.`
+                    ? `Recompensas para los ${vertical.clientePlural.toLowerCase()} que lideren el puntaje general del estudio.`
                     : `Recompensas para los ${vertical.clientePlural.toLowerCase()} que completen el 100% del plan y lideren el ranking de constancia.`}
                 </CardDescription>
               </div>
@@ -1175,7 +1175,7 @@ export const GamificacionAdminView: React.FC = () => {
                         {premiosPodio.puesto1.premio}
                       </p>
                       <span className="text-[10px] text-muted-foreground block">
-                        {esModoGlobal ? 'Líder en XP del estudio' : 'Meta 100% de asistencia requerida'}
+                        {esModoGlobal ? 'Líder en puntos del estudio' : 'Meta 100% de asistencia requerida'}
                       </span>
                     </div>
                   </div>
@@ -1198,7 +1198,7 @@ export const GamificacionAdminView: React.FC = () => {
                         {premiosPodio.puesto2.premio}
                       </p>
                       <span className="text-[10px] text-muted-foreground block">
-                        {esModoGlobal ? '2° lugar en XP del estudio' : 'Meta 100% de asistencia requerida'}
+                        {esModoGlobal ? '2° lugar en puntos del estudio' : 'Meta 100% de asistencia requerida'}
                       </span>
                     </div>
                   </div>
@@ -1221,7 +1221,7 @@ export const GamificacionAdminView: React.FC = () => {
                         {premiosPodio.puesto3.premio}
                       </p>
                       <span className="text-[10px] text-muted-foreground block">
-                        {esModoGlobal ? '3° lugar en XP del estudio' : 'Meta 100% de asistencia requerida'}
+                        {esModoGlobal ? '3° lugar en puntos del estudio' : 'Meta 100% de asistencia requerida'}
                       </span>
                     </div>
                   </div>
@@ -1249,7 +1249,7 @@ export const GamificacionAdminView: React.FC = () => {
                       : `No hay ${vertical.clientePlural.toLowerCase()} inscritos con el plan "${planActual?.nombre || 'seleccionado'}".`}
                   </p>
                   <p className="text-[11px] text-muted-foreground">
-                    Los {vertical.clientePlural.toLowerCase()} aparecerán aquí automáticamente en cuanto acumulen asistencias o puntos XP.
+                    Los {vertical.clientePlural.toLowerCase()} aparecerán aquí automáticamente en cuanto acumulen asistencias o puntos.
                   </p>
                 </div>
               ) : (
@@ -1374,7 +1374,7 @@ export const GamificacionAdminView: React.FC = () => {
                             <div className="text-right shrink-0">
                               <div className="flex items-center justify-end gap-1 font-mono font-black text-sm text-foreground">
                                 <Zap className="w-4 h-4 text-amber-500" />
-                                <span>{alumno.puntos_acumulados.toLocaleString()} XP</span>
+                                <span>{alumno.puntos_acumulados.toLocaleString()} pts</span>
                               </div>
                               <span className="text-[10px] text-muted-foreground">Puntos acumulados</span>
                             </div>
@@ -1685,7 +1685,7 @@ export const GamificacionAdminView: React.FC = () => {
               <div className="flex justify-between items-center">
                 <CardTitle className="text-base flex items-center gap-2">
                   <Zap className={`w-4 h-4 ${currentPalette.textClass}`} />
-                  {editingRegla ? 'Editar Regla de Puntuación XP' : 'Nueva Regla XP del Estudio'}
+                  {editingRegla ? 'Editar Regla de Puntos' : 'Nueva Regla de Puntos del Estudio'}
                 </CardTitle>
                 <button
                   type="button"
@@ -1696,7 +1696,7 @@ export const GamificacionAdminView: React.FC = () => {
                 </button>
               </div>
               <CardDescription className="text-xs">
-                Define el criterio y la cantidad de puntos XP que se acreditarán automáticamente.
+                Define el criterio y la cantidad de puntos que se acreditarán automáticamente.
               </CardDescription>
             </CardHeader>
 
@@ -1713,7 +1713,7 @@ export const GamificacionAdminView: React.FC = () => {
                 </div>
 
                 <div className="space-y-1">
-                  <label className="font-bold text-foreground">Puntos XP Otorgados</label>
+                  <label className="font-bold text-foreground">Puntos Otorgados</label>
                   <Input
                     type="number"
                     min={0}
@@ -1724,7 +1724,7 @@ export const GamificacionAdminView: React.FC = () => {
                     onChange={(e) => setFormRegla({ ...formRegla, puntosXp: e.target.value })}
                   />
                   <p className="text-[10px] text-muted-foreground">
-                    Cada 300 XP el {vertical.clienteSingular.toLowerCase()} sube 1 nivel de maestría.
+                    Cada 300 pts el {vertical.clienteSingular.toLowerCase()} sube 1 nivel de maestría.
                   </p>
                 </div>
 
@@ -1771,7 +1771,7 @@ export const GamificacionAdminView: React.FC = () => {
                   ) : editingRegla ? (
                     'Guardar Cambios'
                   ) : (
-                    'Crear Regla XP'
+                    'Crear Regla de Puntos'
                   )}
                 </Button>
               </div>
@@ -1785,7 +1785,7 @@ export const GamificacionAdminView: React.FC = () => {
         <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
           <Card className="w-full max-w-sm shadow-2xl border-border bg-card overflow-hidden">
             <CardHeader className="p-5 pb-3 border-b">
-              <CardTitle className="text-base text-destructive">Eliminar Regla XP</CardTitle>
+              <CardTitle className="text-base text-destructive">Eliminar Regla de Puntos</CardTitle>
               <CardDescription className="text-xs">
                 ¿Estás seguro de eliminar la regla <strong>{deletingRegla.criterio}</strong>? Los puntos ya otorgados a los {vertical.clientePlural.toLowerCase()} no se verán afectados.
               </CardDescription>

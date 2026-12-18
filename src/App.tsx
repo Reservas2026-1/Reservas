@@ -748,7 +748,7 @@ function MainApp() {
           },
         ]
         : []),
-      { id: 'admin-gamificacion', label: 'Gamificación y XP', icon: Trophy },
+      { id: 'admin-gamificacion', label: 'Premios y Puntos', icon: Trophy },
       { id: 'admin-pagos', label: 'Pagos', icon: CheckSquare },
       ...(verticalConfig.enableAsistenciasQR
         ? [{ id: 'AsistenciasView', label: verticalConfig.navAsistenciasLabel, icon: QrCode }]

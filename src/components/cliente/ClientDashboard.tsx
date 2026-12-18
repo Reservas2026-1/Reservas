@@ -493,7 +493,7 @@ export const ClientDashboard: React.FC<ClientDashboardProps> = ({
                       className={`px-3.5 py-1.5 rounded-full text-white text-xs sm:text-sm font-black shadow-xs flex items-center gap-1.5 ${currentPalette.bgClass}`}
                     >
                       <Sparkles className="w-3.5 h-3.5" />
-                      <span>{puntosAcumulados.toLocaleString()} XP</span>
+                      <span>{puntosAcumulados.toLocaleString()} pts</span>
                     </div>
                   </div>
                 </div>
@@ -505,7 +505,7 @@ export const ClientDashboard: React.FC<ClientDashboardProps> = ({
                       Avance a Nivel {infoNivel.nivel + 1}
                     </span>
                     <span className="font-mono font-medium">
-                      {`${infoNivel.puntosEnNivel} / 300 XP para el siguiente nivel`}
+                      {`${infoNivel.puntosEnNivel} / 300 pts para el siguiente nivel`}
                     </span>
                   </div>
                   <div className="h-2.5 w-full bg-muted rounded-full overflow-hidden p-0.5 border">
@@ -621,7 +621,7 @@ export const ClientDashboard: React.FC<ClientDashboardProps> = ({
                     <p className="text-xs text-muted-foreground mt-1">
                       {asistenciasConfirmadas === 0
                         ? 'Reserva y asiste a tu primera clase para iniciar tu racha.'
-                        : '¡Mantén el ritmo! Cada asistencia consecutiva suma bonos de XP.'}
+                        : '¡Mantén el ritmo! Cada asistencia consecutiva suma bonos de puntos.'}
                     </p>
                   </div>
                 </div>
@@ -751,7 +751,7 @@ export const ClientDashboard: React.FC<ClientDashboardProps> = ({
                     cargarTodosLosDatos()
                     toast({
                       title: '¡Reserva confirmada!',
-                      description: 'Tu cupo ha sido reservado y los XP se han actualizado.',
+                      description: 'Tu cupo ha sido reservado y los puntos se han actualizado.',
                     })
                   }}
                   onVolverAlDashboard={() => setActiveTab('inicio')}
@@ -905,7 +905,7 @@ export const ClientDashboard: React.FC<ClientDashboardProps> = ({
 
                           <div className="text-right shrink-0">
                             <span className="text-xs sm:text-sm font-black font-mono text-foreground block">
-                              {alumno.puntos_xp.toLocaleString()} XP
+                              {alumno.puntos_xp.toLocaleString()} pts
                             </span>
                             <div className="w-16 sm:w-20 h-1.5 bg-muted rounded-full overflow-hidden mt-1 ml-auto">
                               <div
@@ -925,6 +925,9 @@ export const ClientDashboard: React.FC<ClientDashboardProps> = ({
 
           return (
             <div className="space-y-6 animate-in fade-in duration-200">
+              <h1 className="text-xl sm:text-2xl font-black text-foreground tracking-tight">
+                Mis Puntos y Premios
+              </h1>
               {/* 1. Torneo / Ranking General del Estudio */}
               <div className="space-y-4">
                 <div>
@@ -941,13 +944,13 @@ export const ClientDashboard: React.FC<ClientDashboardProps> = ({
                     <span>{tituloPodioGlobal}</span>
                   </h2>
                   <p className="text-xs sm:text-sm text-muted-foreground">
-                    Suma XP por tus {vertical.sesionPlural.toLowerCase()}, mantén tu racha y sube al podio por premios del estudio.
+                    Suma puntos por tus {vertical.sesionPlural.toLowerCase()}, mantén tu racha y sube al podio por premios del estudio.
                   </p>
                 </div>
 
                 {renderPodioCard(
                   `Premios: ${tituloPodioGlobal}`,
-                  `Los 3 ${vertical.clientePlural.toLowerCase()} con más XP al finalizar el ciclo reclaman estos beneficios en recepción`,
+                  `Los 3 ${vertical.clientePlural.toLowerCase()} con más puntos al finalizar el ciclo reclaman estos beneficios en recepción`,
                   premiosPodioGlobal
                 )}
 
@@ -996,7 +999,7 @@ export const ClientDashboard: React.FC<ClientDashboardProps> = ({
                 <CardHeader className="pb-3">
                   <CardTitle className="text-sm sm:text-base font-bold flex items-center gap-2">
                     <Zap className="w-4 h-4 text-amber-500" />
-                    <span>Cómo Ganar Más XP</span>
+                    <span>Cómo Ganar Más Puntos</span>
                   </CardTitle>
                   <CardDescription className="text-xs">
                     Reglas de puntuación vigentes configuradas por {estudioActivo?.nombre || studioName}
@@ -1027,7 +1030,7 @@ export const ClientDashboard: React.FC<ClientDashboardProps> = ({
                           </p>
                         </div>
                         <Badge className={`font-mono font-black text-xs shrink-0 ${currentPalette.bgClass} text-white`}>
-                          +{regla.puntos_xp} XP
+                          +{regla.puntos_xp} pts
                         </Badge>
                       </div>
                     ))}
@@ -1134,7 +1137,7 @@ export const ClientDashboard: React.FC<ClientDashboardProps> = ({
                   <span>Historial de Asistencias</span>
                 </CardTitle>
                 <CardDescription className="text-xs">
-                  Detalle de tus sesiones asistidas y puntos XP sumados
+                  Detalle de tus sesiones asistidas y puntos sumados
                 </CardDescription>
               </CardHeader>
 
@@ -1171,7 +1174,7 @@ export const ClientDashboard: React.FC<ClientDashboardProps> = ({
                         </div>
 
                         <Badge className="font-mono font-black text-xs bg-emerald-600 text-white shrink-0">
-                          +{h.puntos_xp} XP
+                          +{h.puntos_xp} pts
                         </Badge>
                       </div>
                     ))}
