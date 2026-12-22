@@ -25,6 +25,7 @@ import {
   CheckCircle2,
   Award,
   CalendarCheck,
+  Star,
 } from 'lucide-react'
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
@@ -68,9 +69,21 @@ export const ClientProfileView: React.FC<ClientProfileViewProps> = ({
   )
   const esProfesional = currentUser?.rol === 'instructor'
 
+  interface ProximaCitaHoyItem {
+    id?: string
+    hora?: string
+    hora_inicio?: string
+    cliente?: string
+    cliente_nombre?: string
+    servicio?: string
+    clase_nombre?: string
+    titulo?: string
+  }
+
   const [resumenProfesional, setResumenProfesional] = useState<{
     atenciones_realizadas: number
     clases_programadas: number
+    proximas_citas_hoy: ProximaCitaHoyItem[]
   } | null>(null)
   const [loadingResumenProfesional, setLoadingResumenProfesional] = useState<boolean>(false)
 
@@ -85,13 +98,24 @@ export const ClientProfileView: React.FC<ClientProfileViewProps> = ({
       try {
         const res = await clasesService.getResumenProfesionalUsuario(currentUser.id, empresaId)
         if (!cancelled) {
-          setResumenProfesional(
-            res.data || { atenciones_realizadas: 0, clases_programadas: 0 }
-          )
+          const rawData = res.data as
+            | (NonNullable<typeof res.data> & { proximas_citas_hoy?: ProximaCitaHoyItem[] })
+            | null
+          setResumenProfesional({
+            atenciones_realizadas: rawData?.atenciones_realizadas ?? 0,
+            clases_programadas: rawData?.clases_programadas ?? 0,
+            proximas_citas_hoy: Array.isArray(rawData?.proximas_citas_hoy)
+              ? rawData.proximas_citas_hoy
+              : [],
+          })
         }
       } catch {
         if (!cancelled) {
-          setResumenProfesional({ atenciones_realizadas: 0, clases_programadas: 0 })
+          setResumenProfesional({
+            atenciones_realizadas: 0,
+            clases_programadas: 0,
+            proximas_citas_hoy: [],
+          })
         }
       } finally {
         if (!cancelled) setLoadingResumenProfesional(false)
@@ -464,7 +488,7 @@ export const ClientProfileView: React.FC<ClientProfileViewProps> = ({
         </CardContent>
       </Card>
 
-      {/* 1.5 Resumen Profesional (solo rol === 'instructor') */}
+      {/* 1.5 Mi Resumen Profesional (solo rol === 'instructor') */}
       {esProfesional && (
         <Card className="border-emerald-500/30 bg-emerald-500/[0.03] shadow-sm overflow-hidden">
           <CardHeader className="pb-3">
@@ -475,54 +499,102 @@ export const ClientProfileView: React.FC<ClientProfileViewProps> = ({
                 </div>
                 <div>
                   <CardTitle className="text-base sm:text-lg font-bold">
-                    Resumen Profesional
+                    Mi Resumen Profesional
                   </CardTitle>
                   <CardDescription className="text-xs">
                     Tu actividad y experiencia registrada en {estudioActivo?.nombre || 'el estudio'}
                   </CardDescription>
                 </div>
               </div>
-              <Badge className="bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border border-emerald-500/30 font-bold gap-1">
+              <Badge className="bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border border-emerald-500/30 font-bold gap-1 shrink-0">
                 <CheckCircle2 className="w-3.5 h-3.5" />
                 Verificado
               </Badge>
             </div>
           </CardHeader>
-          <CardContent>
+          <CardContent className="space-y-3">
             {loadingResumenProfesional ? (
               <div className="flex items-center gap-2 text-xs text-muted-foreground py-2">
                 <Loader2 className="w-4 h-4 animate-spin" />
                 <span>Cargando métricas profesionales...</span>
               </div>
             ) : (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div className="rounded-xl border border-border/70 bg-background p-3.5 flex items-center gap-3">
-                  <div className={`p-2.5 rounded-xl bg-primary/10 ${currentPalette.textClass}`}>
-                    <Award className="w-5 h-5" />
+              <>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <div className="rounded-xl border border-border/70 bg-background p-3.5 flex items-center gap-3">
+                    <div className={`p-2.5 rounded-xl bg-primary/10 ${currentPalette.textClass}`}>
+                      <Award className="w-5 h-5" />
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-xl font-black text-foreground leading-none">
+                        {resumenProfesional?.atenciones_realizadas ?? 0}
+                      </p>
+                      <p className="text-xs font-semibold text-muted-foreground mt-1 capitalize truncate">
+                        {vertical.experienciaPluralLabel}
+                      </p>
+                    </div>
                   </div>
-                  <div>
-                    <p className="text-xl font-black text-foreground leading-none">
-                      {resumenProfesional?.atenciones_realizadas ?? 0}
-                    </p>
-                    <p className="text-xs font-semibold text-muted-foreground mt-1 capitalize">
-                      {vertical.experienciaPluralLabel}
-                    </p>
+                  <div className="rounded-xl border border-border/70 bg-background p-3.5 flex items-center gap-3">
+                    <div className="p-2.5 rounded-xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
+                      <CalendarCheck className="w-5 h-5" />
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-xl font-black text-foreground leading-none">
+                        {resumenProfesional?.proximas_citas_hoy.length ?? 0}
+                      </p>
+                      <p className="text-xs font-semibold text-muted-foreground mt-1 truncate">
+                        Próximas citas hoy
+                      </p>
+                    </div>
+                  </div>
+                  <div className="rounded-xl border border-border/70 bg-background p-3.5 flex items-center gap-3">
+                    <div className="p-2.5 rounded-xl bg-amber-500/10 text-amber-500">
+                      <Star className="w-5 h-5" />
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-sm font-bold text-foreground leading-tight">
+                        Sin calificaciones aún
+                      </p>
+                      <p className="text-xs font-semibold text-muted-foreground mt-1 truncate">
+                        Calificación promedio
+                      </p>
+                    </div>
                   </div>
                 </div>
-                <div className="rounded-xl border border-border/70 bg-background p-3.5 flex items-center gap-3">
-                  <div className="p-2.5 rounded-xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
-                    <CalendarCheck className="w-5 h-5" />
+
+                {resumenProfesional && resumenProfesional.proximas_citas_hoy.length > 0 ? (
+                  <div className="rounded-xl border border-border/60 bg-background/80 p-3">
+                    <div className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-muted-foreground mb-2">
+                      <Clock className="w-3.5 h-3.5" />
+                      <span>Turnos agendados para hoy</span>
+                    </div>
+                    <ul className="space-y-1.5">
+                      {resumenProfesional.proximas_citas_hoy.slice(0, 4).map((cita, idx) => (
+                        <li
+                          key={cita.id || `${idx}-${cita.hora || cita.hora_inicio || 'cita'}`}
+                          className="flex items-center justify-between gap-2 text-xs py-1 px-2 rounded-lg bg-muted/40"
+                        >
+                          <div className="flex items-center gap-2 min-w-0">
+                            <span className="font-mono font-bold text-foreground shrink-0">
+                              {cita.hora || cita.hora_inicio || '--:--'}
+                            </span>
+                            <span className="font-semibold text-foreground truncate">
+                              {cita.cliente || cita.cliente_nombre || vertical.socioLabel}
+                            </span>
+                          </div>
+                          <span className="text-muted-foreground truncate shrink-0 max-w-[45%]">
+                            {cita.servicio || cita.clase_nombre || cita.titulo || vertical.sesionSingular}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
                   </div>
-                  <div>
-                    <p className="text-xl font-black text-foreground leading-none">
-                      {resumenProfesional?.clases_programadas ?? 0}
-                    </p>
-                    <p className="text-xs font-semibold text-muted-foreground mt-1">
-                      {vertical.sesionPlural} programadas
-                    </p>
-                  </div>
-                </div>
-              </div>
+                ) : (
+                  <p className="text-xs text-muted-foreground italic px-1">
+                    Sin turnos agendados para hoy
+                  </p>
+                )}
+              </>
             )}
           </CardContent>
         </Card>

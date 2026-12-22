@@ -55,6 +55,15 @@ export interface ServiceResponse<T> {
   error: string | null
 }
 
+export interface CitaProximaProfesional {
+  id: string
+  titulo: string
+  hora_inicio: string
+  hora_fin: string
+  cliente_nombre: string
+  estado: string
+}
+
 export interface ProfesionalConExperiencia {
   id: string
   nombre_completo: string
@@ -797,27 +806,41 @@ export const clasesService = {
   },
 
   /**
-   * Obtiene el resumen de experiencia (clases programadas y atenciones realizadas)
-   * para un profesional específico dentro de una empresa.
+   * Obtiene el resumen de experiencia (clases programadas, atenciones realizadas
+   * y próximas citas de hoy) para un profesional específico dentro de una empresa.
    */
   async getResumenProfesionalUsuario(
     usuarioId: string,
     empresaId: string
-  ): Promise<ServiceResponse<{ atenciones_realizadas: number; clases_programadas: number }>> {
+  ): Promise<
+    ServiceResponse<{
+      atenciones_realizadas: number
+      clases_programadas: number
+      proximas_citas_hoy: CitaProximaProfesional[]
+    }>
+  > {
     try {
       const cleanUsuarioId = usuarioId?.trim()
       const cleanEmpresaId = empresaId?.trim()
 
       if (!cleanUsuarioId || !cleanEmpresaId) {
         return {
-          data: { atenciones_realizadas: 0, clases_programadas: 0 },
+          data: {
+            atenciones_realizadas: 0,
+            clases_programadas: 0,
+            proximas_citas_hoy: [],
+          },
           error: null,
         }
       }
 
+      const hoyStr = new Intl.DateTimeFormat('en-CA', {
+        timeZone: 'America/Bogota',
+      }).format(new Date())
+
       const { data: clases, error: clasesError } = await supabase
         .from('clases')
-        .select('id')
+        .select('id, titulo, fecha, hora_inicio, hora_fin, estado')
         .eq('empresa_id', cleanEmpresaId)
         .eq('instructor_id', cleanUsuarioId)
 
@@ -825,19 +848,24 @@ export const clasesService = {
         return { data: null, error: clasesError.message }
       }
 
-      const claseIds = (clases || []).map((c) => c.id)
+      const clasesList = clases || []
+      const claseIds = clasesList.map((c) => c.id)
       const clases_programadas = claseIds.length
 
       if (clases_programadas === 0) {
         return {
-          data: { atenciones_realizadas: 0, clases_programadas: 0 },
+          data: {
+            atenciones_realizadas: 0,
+            clases_programadas: 0,
+            proximas_citas_hoy: [],
+          },
           error: null,
         }
       }
 
       const { data: reservas, error: reservasError } = await supabase
         .from('reservas')
-        .select('id, estado, asistencia_confirmada')
+        .select('id, clase_id, cliente_nombre, estado, asistencia_confirmada')
         .eq('empresa_id', cleanEmpresaId)
         .in('clase_id', claseIds)
         .neq('estado', 'cancelada')
@@ -846,15 +874,43 @@ export const clasesService = {
         return { data: null, error: reservasError.message }
       }
 
+      const clasesMap = new Map(clasesList.map((c) => [c.id, c]))
+
       let atenciones_realizadas = 0
+      const citasHoy: CitaProximaProfesional[] = []
+
       for (const r of reservas || []) {
-        if (r.asistencia_confirmada === true || r.estado === 'finalizada') {
+        if (
+          r.asistencia_confirmada === true ||
+          r.estado === 'finalizada' ||
+          r.estado === 'confirmada'
+        ) {
           atenciones_realizadas += 1
+        }
+
+        const clase = r.clase_id ? clasesMap.get(r.clase_id) : undefined
+        if (clase && clase.fecha === hoyStr) {
+          citasHoy.push({
+            id: r.id,
+            titulo: clase.titulo ?? '',
+            hora_inicio: clase.hora_inicio ?? '',
+            hora_fin: clase.hora_fin ?? '',
+            cliente_nombre: r.cliente_nombre ?? '',
+            estado: r.estado ?? '',
+          })
         }
       }
 
+      const proximas_citas_hoy = citasHoy
+        .sort((a, b) => a.hora_inicio.localeCompare(b.hora_inicio))
+        .slice(0, 5)
+
       return {
-        data: { atenciones_realizadas, clases_programadas },
+        data: {
+          atenciones_realizadas,
+          clases_programadas,
+          proximas_citas_hoy,
+        },
         error: null,
       }
     } catch (err) {

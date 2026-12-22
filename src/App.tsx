@@ -977,7 +977,7 @@ function MainApp() {
     if (userIsProfesional) {
       return [
         {
-          title: vertical.profesionalSingularLabel,
+          title: vertical.profesionalSingularLabel.toUpperCase(),
           items: [
             {
               id: 'admin-reservas',
@@ -989,9 +989,9 @@ function MainApp() {
               label: planificacionLabel,
               icon: ClipboardList,
             },
-            { id: 'admin-notificaciones', label: 'Notificaciones', icon: Bell },
           ],
         },
+        { title: 'Portal Cliente', items: portalClienteItems },
       ]
     }
 
