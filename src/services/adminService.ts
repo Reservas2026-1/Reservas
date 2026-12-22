@@ -1,5 +1,4 @@
 import { supabase } from '../lib/supabase'
-import { bicicletasService } from './bicicletasService'
 import {
   clasesService,
   type ActualizarClaseParams,
@@ -1957,12 +1956,6 @@ export const adminService = {
 
       if (error) {
         return { data: null, error: error.message }
-      }
-
-      const capacidadObjetivo = claseCreada.capacidad || data.capacidad || 15
-      const bicisRes = await bicicletasService.sincronizarCapacidadSala(data.empresaId, capacidadObjetivo)
-      if (!bicisRes.success && bicisRes.error) {
-        console.warn('No se pudieron sincronizar las bicicletas al crear la clase:', bicisRes.error)
       }
 
       return { data: claseCreada, error: null }

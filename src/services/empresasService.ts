@@ -1,5 +1,4 @@
 import { supabase } from '../lib/supabase'
-import { ensureBicicletasForEmpresa } from './clasesService'
 import { authService, crearEstudioConAdmin } from './authService'
 import type { CrearEstudioConAdminParams, RegisterStudioResult, AuthResponse } from './authService'
 import type { Tables, TablesInsert, TablesUpdate } from '../types/database'
@@ -302,14 +301,6 @@ export const empresasService = {
         return { data: null, error: errorMessage }
       }
 
-      if (data.capacidad_sala !== undefined && data.capacidad_sala > 0) {
-        const capacidadObjetivo = empresaActualizada.capacidad_sala || data.capacidad_sala
-        const bicisRes = await ensureBicicletasForEmpresa(empresaId, capacidadObjetivo)
-        if (bicisRes.error) {
-          console.warn('No se pudieron sincronizar las bicicletas del estudio:', bicisRes.error)
-        }
-      }
-
       return { data: empresaActualizada, error: null }
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Error inesperado al actualizar el estudio'
@@ -434,14 +425,6 @@ export async function actualizarEmpresa(
 
     if (error) {
       return { data: null, error: error.message }
-    }
-
-    if (cambios.capacidad_sala !== undefined && cambios.capacidad_sala > 0) {
-      const capacidadObjetivo = data.capacidad_sala || cambios.capacidad_sala
-      const bicisRes = await ensureBicicletasForEmpresa(empresaId, capacidadObjetivo)
-      if (bicisRes.error) {
-        console.warn('No se pudieron sincronizar las bicicletas del estudio:', bicisRes.error)
-      }
     }
 
     return { data, error: null }

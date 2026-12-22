@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useMemo } from 'react'
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import {
   Home,
   Bike,
@@ -24,6 +24,7 @@ import {
   WifiOff,
   Copy,
   Check,
+  Loader2,
 } from 'lucide-react'
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
@@ -41,14 +42,14 @@ import { offlineService, type ReservaPaseOffline } from '@/services/offlineServi
 import {
   gamificacionService,
   calcularNivelUsuario,
-  type PremioPlanPodio,
   type RankingPlanItem,
   type InsigniaUsuario,
   type HistorialAsistenciaItem,
   type ProgresoGamificacionUsuario,
+  type AlumnoGamificacionResumen,
 } from '@/services/gamificacionService'
 import { ClientProfileView } from './ClientProfileView'
-import type { Tables } from '@/types/database'
+import type { Tables, PremiosPlanRow } from '@/types/database'
 
 // Carga diferida de IndoorBikeMap para optimizar el bundle móvil
 const IndoorBikeMapLazy = React.lazy(() =>
@@ -122,14 +123,21 @@ export const ClientDashboard: React.FC<ClientDashboardProps> = ({
   const [progresoGami, setProgresoGami] = useState<ProgresoGamificacionUsuario | null>(null)
   const [rankingGlobal, setRankingGlobal] = useState<RankingPlanItem[]>([])
   const [miPosicionGlobal, setMiPosicionGlobal] = useState<number>(0)
-  const [premiosPodioGlobal, setPremiosPodioGlobal] = useState<PremioPlanPodio[]>([])
   const [rankingPlan, setRankingPlan] = useState<RankingPlanItem[]>([])
   const [miPosicionRanking, setMiPosicionRanking] = useState<number>(0)
-  const [premiosPodio, setPremiosPodio] = useState<PremioPlanPodio[]>([])
   const [titulosPodio, setTitulosPodio] = useState<Record<string, string>>({})
   const [reglasXp, setReglasXp] = useState<ReglaXPUI[]>([])
   const [insignias, setInsignias] = useState<InsigniaUsuario[]>([])
   const [historialAsistencias, setHistorialAsistencias] = useState<HistorialAsistenciaItem[]>([])
+
+  // Estado unificado para la pestaña Retos (sincronizado con GamificacionAdminView)
+  const [planesEmpresa, setPlanesEmpresa] = useState<Tables<'planes'>[]>([])
+  const [participantesEmpresa, setParticipantesEmpresa] = useState<AlumnoGamificacionResumen[]>([])
+  const [premiosRetos, setPremiosRetos] = useState<PremiosPlanRow[]>([])
+  const [selectedRetosTab, setSelectedRetosTab] = useState<string>('global')
+  const [loadingRetos, setLoadingRetos] = useState<boolean>(false)
+  const [loadingPremiosRetos, setLoadingPremiosRetos] = useState<boolean>(false)
+  const retosTabInicializadaRef = useRef<boolean>(false)
 
   // Modales y UI
   const [showQrModal, setShowQrModal] = useState<boolean>(false)
@@ -163,6 +171,11 @@ export const ClientDashboard: React.FC<ClientDashboardProps> = ({
       setTiqueteraActiva(tiq)
       setCreditosDisponibles(credTotalRes.data ?? 0)
 
+      if (!retosTabInicializadaRef.current) {
+        retosTabInicializadaRef.current = true
+        setSelectedRetosTab(tiq?.plan_id || 'global')
+      }
+
       const planId = tiq?.plan_id || undefined
 
       // 2. Cargar Próxima Reserva y Gamificación en paralelo (Torneo Global + Plan Activo si existe)
@@ -170,10 +183,8 @@ export const ClientDashboard: React.FC<ClientDashboardProps> = ({
         proxRes,
         progresoRes,
         rankingGlobalRes,
-        premiosGlobalRes,
         titulosPodioRes,
         rankingPlanRes,
-        premiosPlanRes,
         insigniasRes,
         historialRes,
         reglasRes,
@@ -181,12 +192,10 @@ export const ClientDashboard: React.FC<ClientDashboardProps> = ({
         reservasService.obtenerProximaReservaUsuario(clienteId, empresaId),
         gamificacionService.obtenerProgresoGamificacion(clienteId, empresaId),
         gamificacionService.obtenerRankingPorPlan(empresaId, 'global', clienteId),
-        gamificacionService.obtenerPremiosPlan(empresaId, 'global'),
         gamificacionService.obtenerTitulosPodio(empresaId),
         planId
           ? gamificacionService.obtenerRankingPorPlan(empresaId, planId, clienteId)
           : Promise.resolve(null),
-        planId ? gamificacionService.obtenerPremiosPlan(empresaId, planId) : Promise.resolve(null),
         gamificacionService.obtenerInsigniasUsuario(clienteId, empresaId),
         gamificacionService.obtenerHistorialAsistencias(clienteId, empresaId),
         gamificacionService.obtenerReglasXP(empresaId),
@@ -210,28 +219,12 @@ export const ClientDashboard: React.FC<ClientDashboardProps> = ({
         setMiPosicionGlobal(rankingGlobalRes.miPosicion || 0)
       }
 
-      if (premiosGlobalRes) {
-        const premiosGlobalArr = Array.isArray(premiosGlobalRes)
-          ? premiosGlobalRes
-          : (premiosGlobalRes as { data?: PremioPlanPodio[] }).data || []
-        setPremiosPodioGlobal(premiosGlobalArr)
-      }
-
       if (planId && rankingPlanRes && (rankingPlanRes.data || rankingPlanRes.ranking)) {
         setRankingPlan(rankingPlanRes.ranking || rankingPlanRes.data || [])
         setMiPosicionRanking(rankingPlanRes.miPosicion || 0)
       } else {
         setRankingPlan([])
         setMiPosicionRanking(0)
-      }
-
-      if (planId && premiosPlanRes) {
-        const premiosArr = Array.isArray(premiosPlanRes)
-          ? premiosPlanRes
-          : (premiosPlanRes as { data?: PremioPlanPodio[] }).data || []
-        setPremiosPodio(premiosArr)
-      } else {
-        setPremiosPodio([])
       }
 
       if (insigniasRes) {
@@ -283,9 +276,55 @@ export const ClientDashboard: React.FC<ClientDashboardProps> = ({
     cargarTodosLosDatos()
   }, [cargarTodosLosDatos])
 
+  const cargarDatosRetos = useCallback(async () => {
+    if (!empresaId) return
+    setLoadingRetos(true)
+    try {
+      const [planesRes, resumenRes] = await Promise.all([
+        tiqueterasService.getPlanesDisponibles(empresaId),
+        gamificacionService.obtenerResumenGamificacionEmpresa(empresaId),
+      ])
+      setPlanesEmpresa(planesRes.data || [])
+      setParticipantesEmpresa(resumenRes.data || [])
+    } catch (err) {
+      console.warn('[ClientDashboard] Error cargando datos de retos:', err)
+    } finally {
+      setLoadingRetos(false)
+    }
+  }, [empresaId])
+
+  const cargarPremiosRetos = useCallback(
+    async (planId: string) => {
+      if (!empresaId) return
+      setLoadingPremiosRetos(true)
+      try {
+        const res = await gamificacionService.obtenerPremiosPorPlan(empresaId, planId)
+        setPremiosRetos(res.data || [])
+      } catch (err) {
+        console.warn('[ClientDashboard] Error cargando premios de retos:', err)
+        setPremiosRetos([])
+      } finally {
+        setLoadingPremiosRetos(false)
+      }
+    },
+    [empresaId]
+  )
+
+  useEffect(() => {
+    cargarDatosRetos()
+  }, [cargarDatosRetos])
+
+  useEffect(() => {
+    cargarPremiosRetos(selectedRetosTab)
+  }, [selectedRetosTab, cargarPremiosRetos])
+
   const handleManualRefresh = async () => {
     setRefreshing(true)
-    await cargarTodosLosDatos()
+    await Promise.all([
+      cargarTodosLosDatos(),
+      cargarDatosRetos(),
+      cargarPremiosRetos(selectedRetosTab),
+    ])
     toast({
       title: 'Datos sincronizados',
       description: 'Tu progreso, ranking y estado de reservas se han actualizado.',
@@ -763,243 +802,262 @@ export const ClientDashboard: React.FC<ClientDashboardProps> = ({
         )}
 
         {/* ============================================================ */}
-        {/* PESTAÑA 3: RETOS (Torneo Global, Liga del Plan y Desafíos)   */}
+        {/* PESTAÑA 3: RETOS (Torneo General, Planes, Premios y Ranking) */}
         {/* ============================================================ */}
         {activeTab === 'retos' && (() => {
-          const tituloPodioGlobal = titulosPodio['global'] || vertical.podioTituloDefault
           const planIdActivo = tiqueteraActiva?.plan_id || null
-          const tituloPodioPlan = planIdActivo
-            ? titulosPodio[planIdActivo] || tiqueteraActiva?.plan?.nombre || 'Liga de tu Plan Activo'
-            : ''
+          const esTorneoGeneral = selectedRetosTab === 'global'
+          const planSeleccionadoObj = !esTorneoGeneral
+            ? planesEmpresa.find((p) => p.id === selectedRetosTab) || null
+            : null
 
-          const renderPodioCard = (
-            titulo: string,
-            subtitulo: string,
-            premios: PremioPlanPodio[]
-          ) => (
-            <Card className="border-border/60 overflow-hidden shadow-sm bg-gradient-to-b from-card to-muted/20">
-              <CardHeader className="pb-3 border-b bg-muted/30">
-                <CardTitle className="text-sm sm:text-base font-bold flex items-center gap-2">
-                  <Award className="w-4 h-4 text-amber-500" />
-                  <span>{titulo}</span>
-                </CardTitle>
-                <CardDescription className="text-xs">{subtitulo}</CardDescription>
-              </CardHeader>
+          const tituloCategoriaActual = esTorneoGeneral
+            ? titulosPodio['global'] || 'Torneo General'
+            : titulosPodio[selectedRetosTab] ||
+              planSeleccionadoObj?.nombre ||
+              tiqueteraActiva?.plan?.nombre ||
+              'Plan'
 
-              <CardContent className="pt-4">
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                  {premios.map((premio) => {
-                    const esPrimero = premio.puesto === 1
-                    const esSegundo = premio.puesto === 2
+          const rankingFiltrado = [...participantesEmpresa]
+            .filter((p) => (esTorneoGeneral ? true : p.plan_id === selectedRetosTab))
+            .sort((a, b) => {
+              if (b.puntos_acumulados !== a.puntos_acumulados) {
+                return b.puntos_acumulados - a.puntos_acumulados
+              }
+              return (b.porcentaje || 0) - (a.porcentaje || 0)
+            })
 
-                    return (
-                      <div
-                        key={premio.id || premio.puesto}
-                        className={`rounded-2xl p-4 border text-center transition-all relative ${
-                          esPrimero
-                            ? 'bg-amber-500/10 border-amber-500/40 shadow-xs'
-                            : esSegundo
-                            ? 'bg-slate-500/10 border-slate-400/40'
-                            : 'bg-orange-500/10 border-orange-500/30'
-                        }`}
-                      >
-                        <div className="text-2xl mb-1">
-                          {esPrimero ? '🥇' : esSegundo ? '🥈' : '🥉'}
-                        </div>
-                        <span className="text-[11px] font-black uppercase tracking-wider block text-muted-foreground">
-                          {premio.puesto}° Puesto
-                        </span>
-                        <h4 className="text-xs sm:text-sm font-bold text-foreground mt-1 leading-snug">
-                          {premio.premio}
-                        </h4>
-                      </div>
-                    )
-                  })}
-                </div>
-              </CardContent>
-            </Card>
-          )
+          const miIdxEnRanking = currentUser?.id
+            ? rankingFiltrado.findIndex((p) => p.usuario_id === currentUser.id || p.id === currentUser.id)
+            : -1
+          const miPosicionActual = miIdxEnRanking >= 0 ? miIdxEnRanking + 1 : 0
 
-          const renderRankingCard = (
-            titulo: string,
-            participantes: RankingPlanItem[],
-            miPos: number
-          ) => (
-            <Card className="border-border/60 shadow-sm overflow-hidden">
-              <CardHeader className="pb-3 border-b bg-muted/30">
-                <div className="flex items-center justify-between gap-2">
-                  <div>
-                    <CardTitle className="text-base font-bold">{titulo}</CardTitle>
-                    <CardDescription className="text-xs">
-                      {participantes.length} {vertical.clientePlural.toLowerCase()} activos en esta categoría
-                    </CardDescription>
-                  </div>
-                  {miPos > 0 && (
-                    <Badge variant="secondary" className="font-bold text-xs shrink-0">
-                      Tu Puesto: #{miPos}
-                    </Badge>
-                  )}
-                </div>
-              </CardHeader>
+          const premiosOrdenados = [...premiosRetos]
+            .filter((p) => p.puesto >= 1 && p.puesto <= 3)
+            .sort((a, b) => a.puesto - b.puesto)
 
-              <CardContent className="p-0">
-                {participantes.length === 0 ? (
-                  <div className="py-8 text-center text-xs text-muted-foreground">
-                    Aún no hay {vertical.clientePlural.toLowerCase()} en esta clasificación.
-                  </div>
-                ) : (
-                  <div className="divide-y divide-border/60">
-                    {participantes.slice(0, 10).map((alumno) => {
-                      const esYo = alumno.es_usuario_actual || alumno.usuario_id === currentUser?.id
+          const seleccionarTabRetos = (tabId: string) => {
+            retosTabInicializadaRef.current = true
+            setSelectedRetosTab(tabId)
+          }
 
-                      return (
-                        <div
-                          key={alumno.usuario_id}
-                          className={`flex items-center justify-between p-3 sm:p-4 gap-3 transition-colors ${
-                            esYo
-                              ? 'bg-primary/10 font-bold border-l-4 border-l-primary'
-                              : 'hover:bg-muted/30'
+          return (
+            <div className="space-y-5 animate-in fade-in duration-200">
+              <div>
+                <h1 className="text-xl sm:text-2xl font-black text-foreground tracking-tight">
+                  Mis Puntos y Premios
+                </h1>
+                <p className="text-xs sm:text-sm text-muted-foreground mt-0.5">
+                  Compite con los participantes de {estudioActivo?.nombre || studioName} y consulta los premios vigentes.
+                </p>
+              </div>
+
+              {/* Pestañas horizontales scrollables: Torneo General y Planes activos */}
+              <div className="flex items-center gap-2 overflow-x-auto pb-1.5">
+                <button
+                  type="button"
+                  onClick={() => seleccionarTabRetos('global')}
+                  className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs font-bold whitespace-nowrap border transition-all shrink-0 ${
+                    esTorneoGeneral
+                      ? `${currentPalette.bgClass} text-white border-transparent shadow-xs`
+                      : 'bg-card text-foreground border-border/70 hover:bg-muted/50'
+                  }`}
+                >
+                  <Trophy className="w-3.5 h-3.5" />
+                  <span>Torneo General</span>
+                </button>
+
+                {planesEmpresa.map((plan) => {
+                  const isSelected = selectedRetosTab === plan.id
+                  const isMiPlan = planIdActivo === plan.id
+
+                  return (
+                    <button
+                      key={plan.id}
+                      type="button"
+                      onClick={() => seleccionarTabRetos(plan.id)}
+                      className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs font-bold whitespace-nowrap border transition-all shrink-0 ${
+                        isSelected
+                          ? `${currentPalette.bgClass} text-white border-transparent shadow-xs`
+                          : 'bg-card text-foreground border-border/70 hover:bg-muted/50'
+                      }`}
+                    >
+                      <span>{plan.nombre}</span>
+                      {isMiPlan && (
+                        <Badge
+                          variant={isSelected ? 'secondary' : 'outline'}
+                          className={`text-[9px] h-4 px-1.5 font-bold ${
+                            isSelected ? 'bg-white/20 text-white border-0' : 'border-primary/40 text-primary'
                           }`}
                         >
-                          <div className="flex items-center gap-3 min-w-0">
-                            <div className="w-7 text-center font-black text-sm shrink-0">
-                              {alumno.medalla ? (
-                                <span className="text-lg">{alumno.medalla}</span>
-                              ) : (
-                                <span className="text-muted-foreground">#{alumno.posicion}</span>
-                              )}
-                            </div>
+                          Tu plan
+                        </Badge>
+                      )}
+                    </button>
+                  )
+                })}
+              </div>
 
-                            <div className="w-9 h-9 rounded-full bg-muted flex items-center justify-center font-bold text-xs shrink-0 overflow-hidden border">
-                              {alumno.avatar_url ? (
-                                <img
-                                  src={alumno.avatar_url}
-                                  alt={alumno.nombre}
-                                  className="w-full h-full object-cover"
-                                />
-                              ) : (
-                                <span>{alumno.nombre.charAt(0).toUpperCase()}</span>
-                              )}
-                            </div>
+              {/* Premios reales de public.premios_plan en 3 filas horizontales compactas */}
+              <Card className="border-border/60 overflow-hidden shadow-sm">
+                <CardHeader className="py-3 px-4 border-b bg-muted/30">
+                  <CardTitle className="text-sm sm:text-base font-bold flex items-center gap-2">
+                    <Award className="w-4 h-4 text-amber-500 shrink-0" />
+                    <span className="truncate">Premios · {tituloCategoriaActual}</span>
+                  </CardTitle>
+                </CardHeader>
 
-                            <div className="min-w-0">
-                              <div className="flex items-center gap-1.5 truncate">
-                                <span className="text-xs sm:text-sm font-bold text-foreground truncate">
-                                  {alumno.nombre}
-                                </span>
-                                {esYo && (
-                                  <Badge variant="default" className="text-[9px] h-4 px-1.5 font-bold">
-                                    Tú
-                                  </Badge>
+                <CardContent className="p-3">
+                  {loadingPremiosRetos ? (
+                    <div className="py-5 flex items-center justify-center gap-2 text-xs text-muted-foreground">
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                      <span>Cargando premios...</span>
+                    </div>
+                  ) : premiosOrdenados.length === 0 ? (
+                    <div className="py-4 text-center text-xs text-muted-foreground">
+                      Aún no hay premios configurados para esta categoría.
+                    </div>
+                  ) : (
+                    <div className="space-y-2">
+                      {premiosOrdenados.map((premio) => {
+                        const esPrimero = premio.puesto === 1
+                        const esSegundo = premio.puesto === 2
+                        const medalla = premio.icono || (esPrimero ? '🥇' : esSegundo ? '🥈' : '🥉')
+
+                        return (
+                          <div
+                            key={premio.id}
+                            className={`flex items-center gap-3 px-3 py-2.5 rounded-xl border ${
+                              esPrimero
+                                ? 'bg-amber-500/10 border-amber-500/35'
+                                : esSegundo
+                                ? 'bg-slate-500/10 border-slate-400/35'
+                                : 'bg-orange-500/10 border-orange-500/30'
+                            }`}
+                          >
+                            <span className="text-lg leading-none shrink-0">{medalla}</span>
+                            <span className="text-xs font-black text-muted-foreground shrink-0 w-6">
+                              {premio.puesto}°
+                            </span>
+                            <span className="text-xs sm:text-sm font-bold text-foreground line-clamp-2 min-w-0 flex-1">
+                              {premio.premio}
+                            </span>
+                          </div>
+                        )
+                      })}
+                    </div>
+                  )}
+                </CardContent>
+              </Card>
+
+              {/* Ranking real de participantes */}
+              <Card className="border-border/60 shadow-sm overflow-hidden">
+                <CardHeader className="py-3 px-4 border-b bg-muted/30">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <CardTitle className="text-sm sm:text-base font-bold truncate">
+                        Ranking · {tituloCategoriaActual}
+                      </CardTitle>
+                      <CardDescription className="text-xs">
+                        {rankingFiltrado.length}{' '}
+                        {rankingFiltrado.length === 1 ? 'participante' : 'participantes'} en esta categoría
+                      </CardDescription>
+                    </div>
+                    {miPosicionActual > 0 && (
+                      <Badge variant="secondary" className="font-bold text-xs shrink-0">
+                        Tu Puesto: #{miPosicionActual}
+                      </Badge>
+                    )}
+                  </div>
+                </CardHeader>
+
+                <CardContent className="p-0">
+                  {loadingRetos && participantesEmpresa.length === 0 ? (
+                    <div className="py-8 flex items-center justify-center gap-2 text-xs text-muted-foreground">
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                      <span>Cargando ranking...</span>
+                    </div>
+                  ) : rankingFiltrado.length === 0 ? (
+                    <div className="py-8 text-center text-xs text-muted-foreground">
+                      Aún no hay participantes en esta clasificación.
+                    </div>
+                  ) : (
+                    <div className="divide-y divide-border/60">
+                      {rankingFiltrado.map((p, idx) => {
+                        const posicion = idx + 1
+                        const esYo = p.usuario_id === currentUser?.id || p.id === currentUser?.id
+                        const medallaPos =
+                          posicion === 1 ? '🥇' : posicion === 2 ? '🥈' : posicion === 3 ? '🥉' : null
+
+                        return (
+                          <div
+                            key={p.usuario_id}
+                            className={`flex items-center justify-between px-3 py-2.5 sm:px-4 gap-2.5 transition-colors ${
+                              esYo
+                                ? 'bg-primary/10 font-bold border-l-4 border-l-primary'
+                                : 'hover:bg-muted/30'
+                            }`}
+                          >
+                            <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                              <div className="w-10 text-center font-black text-xs shrink-0 flex items-center justify-center gap-0.5">
+                                {medallaPos ? (
+                                  <>
+                                    <span className="text-sm leading-none">{medallaPos}</span>
+                                    <span className="text-muted-foreground">#{posicion}</span>
+                                  </>
+                                ) : (
+                                  <span className="text-muted-foreground">#{posicion}</span>
                                 )}
                               </div>
-                              <span className="text-[11px] text-muted-foreground block">
-                                Nivel {alumno.nivel} · {alumno.dias_cumplidos}{' '}
-                                {alumno.dias_cumplidos === 1
-                                  ? vertical.sesionSingular.toLowerCase()
-                                  : vertical.sesionPlural.toLowerCase()}{' '}
-                                cumplidas
+
+                              <div className="w-8 h-8 rounded-full bg-muted flex items-center justify-center font-bold text-xs shrink-0 overflow-hidden border">
+                                {p.avatar_url ? (
+                                  <img
+                                    src={p.avatar_url}
+                                    alt={p.nombre_completo}
+                                    className="w-full h-full object-cover"
+                                  />
+                                ) : (
+                                  <span>{p.nombre_completo.charAt(0).toUpperCase()}</span>
+                                )}
+                              </div>
+
+                              <div className="min-w-0 flex-1">
+                                <div className="flex items-center gap-1.5 min-w-0">
+                                  <span className="text-xs sm:text-sm font-bold text-foreground truncate">
+                                    {p.nombre_completo}
+                                  </span>
+                                  {esYo && (
+                                    <Badge variant="default" className="text-[9px] h-4 px-1.5 font-bold shrink-0">
+                                      Tú
+                                    </Badge>
+                                  )}
+                                </div>
+                                <span className="text-[11px] text-muted-foreground block truncate">
+                                  Progreso: {p.dias_cumplidos} / {p.dias_programados || 0}
+                                </span>
+                              </div>
+                            </div>
+
+                            <div className="text-right shrink-0">
+                              <span className="text-xs sm:text-sm font-black font-mono text-foreground block">
+                                {p.puntos_acumulados.toLocaleString()} pts
                               </span>
                             </div>
                           </div>
-
-                          <div className="text-right shrink-0">
-                            <span className="text-xs sm:text-sm font-black font-mono text-foreground block">
-                              {alumno.puntos_xp.toLocaleString()} pts
-                            </span>
-                            <div className="w-16 sm:w-20 h-1.5 bg-muted rounded-full overflow-hidden mt-1 ml-auto">
-                              <div
-                                className={`h-full ${currentPalette.bgClass}`}
-                                style={{ width: `${Math.min(100, alumno.porcentaje)}%` }}
-                              />
-                            </div>
-                          </div>
-                        </div>
-                      )
-                    })}
-                  </div>
-                )}
-              </CardContent>
-            </Card>
-          )
-
-          return (
-            <div className="space-y-6 animate-in fade-in duration-200">
-              <h1 className="text-xl sm:text-2xl font-black text-foreground tracking-tight">
-                Mis Puntos y Premios
-              </h1>
-              {/* 1. Torneo / Ranking General del Estudio */}
-              <div className="space-y-4">
-                <div>
-                  <div className="flex items-center gap-2 mb-1">
-                    <Badge variant="outline" className={`text-xs font-bold border-primary/30 ${currentPalette.textClass}`}>
-                      Temporada en Curso
-                    </Badge>
-                    <span className="text-xs text-muted-foreground">
-                      Compite con todos los {vertical.clientePlural.toLowerCase()} de {estudioActivo?.nombre || studioName}
-                    </span>
-                  </div>
-                  <h2 className="text-xl sm:text-2xl font-black text-foreground tracking-tight flex items-center gap-2">
-                    <Trophy className="w-6 h-6 text-amber-500" />
-                    <span>{tituloPodioGlobal}</span>
-                  </h2>
-                  <p className="text-xs sm:text-sm text-muted-foreground">
-                    Suma puntos por tus {vertical.sesionPlural.toLowerCase()}, mantén tu racha y sube al podio por premios del estudio.
-                  </p>
-                </div>
-
-                {renderPodioCard(
-                  `Premios: ${tituloPodioGlobal}`,
-                  `Los 3 ${vertical.clientePlural.toLowerCase()} con más puntos al finalizar el ciclo reclaman estos beneficios en recepción`,
-                  premiosPodioGlobal
-                )}
-
-                {renderRankingCard(
-                  `Ranking de ${vertical.clientePlural} · Torneo General`,
-                  rankingGlobal,
-                  miPosicionGlobal
-                )}
-              </div>
-
-              {/* 2. Podio y Liga de tu Plan Activo (si tiene plan activo) */}
-              {planIdActivo && (
-                <div className="space-y-4 pt-2 border-t border-border/60">
-                  <div>
-                    <div className="flex items-center gap-2 mb-1">
-                      <Badge variant="secondary" className="text-xs font-bold">
-                        Tu Plan Activo
-                      </Badge>
-                      <span className="text-xs text-muted-foreground">
-                        Compite con {vertical.clientePlural.toLowerCase()} de tu mismo plan
-                      </span>
+                        )
+                      })}
                     </div>
-                    <h3 className="text-lg sm:text-xl font-black text-foreground tracking-tight flex items-center gap-2">
-                      <Award className="w-5 h-5 text-emerald-500" />
-                      <span>{tituloPodioPlan}</span>
-                    </h3>
-                  </div>
-
-                  {premiosPodio.length > 0 &&
-                    renderPodioCard(
-                      `Premios: ${tituloPodioPlan}`,
-                      `Recompensas exclusivas para los líderes de ${tiqueteraActiva?.plan?.nombre || 'tu plan'}`,
-                      premiosPodio
-                    )}
-
-                  {renderRankingCard(
-                    `Liga de ${vertical.clientePlural} · ${tiqueteraActiva?.plan?.nombre || 'Plan Activo'}`,
-                    rankingPlan,
-                    miPosicionRanking
                   )}
-                </div>
-              )}
+                </CardContent>
+              </Card>
 
-              {/* 3. Desafíos y Reglas de Puntos Activas */}
+              {/* Desafíos y Reglas de Puntos Activas */}
               <Card className="border-border/60 shadow-xs">
                 <CardHeader className="pb-3">
                   <CardTitle className="text-sm sm:text-base font-bold flex items-center gap-2">
                     <Zap className="w-4 h-4 text-amber-500" />
-                    <span>Cómo Ganar Más Puntos</span>
+                    <span>Cómo ganar puntos</span>
                   </CardTitle>
                   <CardDescription className="text-xs">
                     Reglas de puntuación vigentes configuradas por {estudioActivo?.nombre || studioName}

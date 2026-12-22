@@ -1,6 +1,5 @@
 import { supabase } from '../lib/supabase'
 import { getColombiaHolidays } from './colombiaHolidays'
-import { bicicletasService } from './bicicletasService'
 import type {
   Tables,
   TablesInsert,
@@ -124,26 +123,14 @@ function mapBicicletasConOcupacion(
 }
 
 /**
- * Garantiza que la empresa cuente con bicicletas numeradas del 1 hasta `cantidad`,
- * sincronizando la capacidad y activando/desactivando según corresponda.
+ * No-op seguro mantenido por compatibilidad de firma.
+ * No inserta ni modifica registros en `public.bicicletas`.
  */
 export async function ensureBicicletasForEmpresa(
-  empresaId: string,
-  cantidad: number
+  _empresaId: string,
+  _cantidad: number
 ): Promise<ServiceResponse<void>> {
-  try {
-    const res = await bicicletasService.sincronizarCapacidadSala(empresaId, cantidad)
-    if (!res.success && res.error) {
-      console.warn('Aviso en sincronización de bicicletas para empresa:', res.error)
-      return { data: undefined, error: res.error }
-    }
-    return { data: undefined, error: null }
-  } catch (err) {
-    const message =
-      err instanceof Error ? err.message : 'Error inesperado al sincronizar bicicletas de la empresa'
-    console.warn('Excepción tolerada en ensureBicicletasForEmpresa:', message)
-    return { data: undefined, error: message }
-  }
+  return { data: undefined, error: null }
 }
 
 /**
@@ -452,16 +439,6 @@ export const clasesService = {
 
       if (!updated) {
         return { data: null, error: 'Clase no encontrada para esta empresa' }
-      }
-
-      if (data.capacidad !== undefined) {
-        const syncRes = await bicicletasService.sincronizarCapacidadSala(
-          empresaId,
-          updated.capacidad || data.capacidad
-        )
-        if (!syncRes.success && syncRes.error) {
-          console.warn('No se pudieron sincronizar las bicicletas tras actualizar capacidad:', syncRes.error)
-        }
       }
 
       return { data: updated, error: null }
@@ -839,6 +816,7 @@ export async function generarProgramacionMasiva(params: {
   titulo?: string
   instructorId?: string | null
   capacidad?: number
+  incluirFestivos?: boolean
 }): Promise<ServiceResponse<string[]>> {
   try {
     const {
@@ -850,6 +828,7 @@ export async function generarProgramacionMasiva(params: {
       titulo,
       instructorId = null,
       capacidad = 15,
+      incluirFestivos = false,
     } = params
 
     let horaInicio = params.horaInicio || '07:00'
@@ -916,7 +895,7 @@ export async function generarProgramacionMasiva(params: {
       const day = String(current.getDate()).padStart(2, '0')
       const fechaStr = `${year}-${month}-${day}`
 
-      if (holidays.includes(fechaStr)) continue
+      if (!incluirFestivos && holidays.includes(fechaStr)) continue
       fechasValidas.push(fechaStr)
     }
 
@@ -997,13 +976,6 @@ export async function generarProgramacionMasiva(params: {
       }
     }
 
-    if (createdIds.length > 0 && capacidad > 0) {
-      const syncRes = await ensureBicicletasForEmpresa(empresaId, capacidad)
-      if (syncRes.error) {
-        console.warn('No se pudieron sincronizar las bicicletas en programación masiva:', syncRes.error)
-      }
-    }
-
     return { data: createdIds, error: null }
   } catch (err) {
     const message = err instanceof Error ? err.message : 'Error al generar programación masiva'
@@ -1058,13 +1030,6 @@ export async function crearClaseEspecial(params: {
 
     if (!inserted || !inserted.id) {
       return { data: null, error: 'No se pudo obtener el ID de la clase creada' }
-    }
-
-    if (capacidad > 0) {
-      const syncRes = await ensureBicicletasForEmpresa(empresaId, capacidad)
-      if (syncRes.error) {
-        console.warn('No se pudieron sincronizar las bicicletas en clase especial:', syncRes.error)
-      }
     }
 
     return { data: inserted.id, error: null }

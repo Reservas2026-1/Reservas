@@ -33,6 +33,9 @@ export interface SincronizarCapacidadResponse {
   success: boolean
   totalActivas: number
   error: string | null
+  activadas?: number
+  desactivadas?: number
+  creadas?: number
 }
 
 export interface EliminarBicicletaResponse {
@@ -351,117 +354,20 @@ export const bicicletasService = {
   },
 
   /**
-   * UPDATE / SYNC: Sincroniza la capacidad de la sala.
-   * Si la capacidad N es mayor al total existente, inserta las faltantes del 1 al N.
-   * Para las existentes: activa las de número <= N y desactiva las de número > N.
+   * UPDATE / SYNC: No-op seguro mantenido por compatibilidad de firma.
+   * No inserta, activa ni desactiva registros en `public.bicicletas`.
    */
   async sincronizarCapacidadSala(
-    empresaId: string,
-    nuevaCapacidad: number
+    _empresaId: string,
+    _nuevaCapacidad: number
   ): Promise<SincronizarCapacidadResponse> {
-    try {
-      const cleanEmpresaId = empresaId?.trim()
-      if (!cleanEmpresaId) {
-        return { success: false, totalActivas: 0, error: 'empresaId es obligatorio' }
-      }
-
-      const targetCapacidad = Math.floor(nuevaCapacidad)
-      if (!Number.isFinite(nuevaCapacidad) || targetCapacidad <= 0) {
-        return {
-          success: false,
-          totalActivas: 0,
-          error: 'La capacidad debe ser un número entero mayor a 0',
-        }
-      }
-
-      // 1. Consultar todas las bicicletas existentes
-      const { data: existentes, error: fetchErr } = await supabase
-        .from('bicicletas')
-        .select('id, numero, activo')
-        .eq('empresa_id', cleanEmpresaId)
-        .order('numero', { ascending: true })
-
-      if (fetchErr) {
-        return { success: false, totalActivas: 0, error: fetchErr.message }
-      }
-
-      const listaExistente = existentes || []
-      const mapaExistentes = new Map(listaExistente.map((b) => [b.numero, b]))
-
-      // 2. Insertar faltantes del 1 al N
-      const faltantes: TablesInsert<'bicicletas'>[] = []
-      for (let i = 1; i <= targetCapacidad; i++) {
-        if (!mapaExistentes.has(i)) {
-          faltantes.push({
-            empresa_id: cleanEmpresaId,
-            numero: i,
-            codigo: `IC-${String(i).padStart(2, '0')}`,
-            modelo: 'Estándar Magnetic',
-            fila: Math.ceil(i / 5),
-            columna: ((i - 1) % 5) + 1,
-            tipo: 'indoor',
-            estado: 'disponible',
-            activo: true,
-          })
-        }
-      }
-
-      if (faltantes.length > 0) {
-        const { error: insertErr } = await supabase.from('bicicletas').insert(faltantes)
-        if (insertErr && insertErr.code !== '23505') {
-          console.warn('Aviso al insertar bicicletas faltantes en sincronización:', insertErr.message)
-        }
-      }
-
-      // 3. Asegurar activo = true para números <= N que estén inactivas
-      const idsParaActivar = listaExistente
-        .filter((b) => b.numero <= targetCapacidad && !b.activo)
-        .map((b) => b.id)
-
-      if (idsParaActivar.length > 0) {
-        const { error: actErr } = await supabase
-          .from('bicicletas')
-          .update({ activo: true, updated_at: new Date().toISOString() })
-          .in('id', idsParaActivar)
-
-        if (actErr) {
-          console.warn('Aviso al activar bicicletas dentro del rango:', actErr.message)
-        }
-      }
-
-      // 4. Marcar activo = false para números > N que estén activas
-      const idsParaDesactivar = listaExistente
-        .filter((b) => b.numero > targetCapacidad && b.activo)
-        .map((b) => b.id)
-
-      if (idsParaDesactivar.length > 0) {
-        const { error: deactErr } = await supabase
-          .from('bicicletas')
-          .update({ activo: false, updated_at: new Date().toISOString() })
-          .in('id', idsParaDesactivar)
-
-        if (deactErr) {
-          console.warn('Aviso al desactivar bicicletas fuera de rango:', deactErr.message)
-        }
-      }
-
-      // 5. Conteo exacto final de activas
-      const { count, error: countErr } = await supabase
-        .from('bicicletas')
-        .select('*', { count: 'exact', head: true })
-        .eq('empresa_id', cleanEmpresaId)
-        .eq('activo', true)
-
-      const totalActivas = countErr || count === null ? targetCapacidad : count
-
-      return {
-        success: true,
-        totalActivas,
-        error: null,
-      }
-    } catch (err) {
-      const message = err instanceof Error ? err.message : 'Error al sincronizar capacidad'
-      return { success: false, totalActivas: 0, error: message }
+    return {
+      success: true,
+      totalActivas: 0,
+      error: null,
+      activadas: 0,
+      desactivadas: 0,
+      creadas: 0,
     }
   },
 

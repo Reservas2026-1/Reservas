@@ -14,6 +14,8 @@ import {
   Power,
   Loader2,
   Table as TableIcon,
+  Upload,
+  Image as ImageIcon,
 } from 'lucide-react'
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
@@ -29,6 +31,11 @@ import {
 import { toast } from '@/components/ui/use-toast'
 import { useBranding, getConfiguracionVertical } from '@/context/BrandingContext'
 import { getVerticalConfig, getVerticalIcon } from '@/config/verticalsConfig'
+import {
+  getRecursoFoto,
+  setRecursoFoto,
+  optimizeImageFileToDataUrl,
+} from '@/lib/recursoFotoStorage'
 import {
   bicicletasService,
   type MetricasBicicletas,
@@ -73,12 +80,15 @@ export const BicicletasAdminView: React.FC = () => {
   // Formularios
   const [formSingle, setFormSingle] = useState({
     numero: '1',
+    codigo: 'REC-01',
     modelo: vertical.placeholderModelo,
+    fotoUrl: '',
     fila: '1',
     columna: '1',
     estado: 'disponible' as 'disponible' | 'mantenimiento',
     activo: true,
   })
+  const [fotoVersion, setFotoVersion] = useState(0)
 
   const [formBatch, setFormBatch] = useState({
     cantidad: '5',
@@ -175,10 +185,19 @@ export const BicicletasAdminView: React.FC = () => {
     const fila = Math.ceil(nextNum / 5)
     const columna = ((nextNum - 1) % 5) + 1
 
+    const prefijoCodigo = vertical.recursoSingular
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^a-zA-Z]/g, '')
+      .slice(0, 5)
+      .toUpperCase() || 'REC'
+
     setEditingBici(null)
     setFormSingle({
       numero: String(nextNum),
+      codigo: `${prefijoCodigo}-${String(nextNum).padStart(2, '0')}`,
       modelo: vertical.placeholderModelo,
+      fotoUrl: '',
       fila: String(fila),
       columna: String(columna),
       estado: 'disponible',
@@ -192,7 +211,9 @@ export const BicicletasAdminView: React.FC = () => {
     setEditingBici(bici)
     setFormSingle({
       numero: String(bici.numero),
+      codigo: bici.codigo || `REC-${String(bici.numero).padStart(2, '0')}`,
       modelo: bici.modelo,
+      fotoUrl: getRecursoFoto(empresaId, bici.id, bici.codigo) || '',
       fila: String(bici.fila || 1),
       columna: String(bici.columna || 1),
       estado: bici.estado === 'mantenimiento' ? 'mantenimiento' : 'disponible',
@@ -220,8 +241,10 @@ export const BicicletasAdminView: React.FC = () => {
     setSavingSingle(true)
     try {
       if (editingBici) {
+        const codigoFinal = formSingle.codigo.trim() || editingBici.codigo
         const res = await bicicletasService.actualizarBicicleta(editingBici.id, empresaId, {
           numero: num,
+          codigo: codigoFinal,
           modelo: formSingle.modelo.trim(),
           fila: isNaN(fila) ? 1 : fila,
           columna: isNaN(col) ? 1 : col,
@@ -238,10 +261,13 @@ export const BicicletasAdminView: React.FC = () => {
           return
         }
 
+        setRecursoFoto(empresaId, res.data.id, formSingle.fotoUrl, res.data.codigo)
+        setFotoVersion((v) => v + 1)
+
         toast({
           variant: 'success',
-          title: `${verticalConfig.recursoSingular} actualizada`,
-          description: `${verticalConfig.recursoSingular} #${res.data.numero} modificada correctamente.`,
+          title: `${vertical.recursoSingular} actualizada`,
+          description: `${vertical.recursoSingular} #${res.data.numero} modificada correctamente.`,
         })
       } else {
         const params: CrearBicicletaParams = {
@@ -265,10 +291,24 @@ export const BicicletasAdminView: React.FC = () => {
           return
         }
 
+        let created = res.data
+        const codigoCustom = formSingle.codigo.trim()
+        if (codigoCustom && codigoCustom !== created.codigo) {
+          const updCode = await bicicletasService.actualizarBicicleta(created.id, empresaId, {
+            codigo: codigoCustom,
+          })
+          if (updCode.data) {
+            created = updCode.data
+          }
+        }
+
+        setRecursoFoto(empresaId, created.id, formSingle.fotoUrl, created.codigo)
+        setFotoVersion((v) => v + 1)
+
         toast({
           variant: 'success',
-          title: `${verticalConfig.recursoSingular} agregada`,
-          description: `${verticalConfig.recursoSingular} #${res.data.numero} registrada con código ${res.data.codigo}.`,
+          title: `${vertical.recursoSingular} agregada`,
+          description: `${vertical.recursoSingular} #${created.numero} registrada con código ${created.codigo}.`,
         })
       }
 
@@ -552,7 +592,7 @@ export const BicicletasAdminView: React.FC = () => {
             <div className="relative flex-1 max-w-md">
               <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
               <Input
-                placeholder={`Buscar por número, código o modelo de ${vertical.recursoSingular.toLowerCase()}...`}
+                placeholder={`Buscar por número, código o ${vertical.profesionalLabel.toLowerCase()}...`}
                 value={busqueda}
                 onChange={(e) => setBusqueda(e.target.value)}
                 className="pl-9 h-9 text-xs"
@@ -822,34 +862,53 @@ export const BicicletasAdminView: React.FC = () => {
                   ) : vertical.layoutMapa === 'estaciones_cards' ? (
                     <div className="h-12 rounded-lg border border-primary/20 bg-primary/5 px-3 flex items-center justify-between">
                       <span className="text-[10px] font-bold uppercase tracking-wider text-foreground/80">
-                        {vertical.recursoSingular} #{bici.numero}
+                        {vertical.key === 'belleza_spa'
+                          ? `Silla #${bici.numero}`
+                          : `${vertical.recursoSingular} #${bici.numero}`}
                       </span>
                       <VerticalIcon className={`w-4 h-4 ${currentPalette.textClass}`} />
                     </div>
                   ) : null}
 
-                  {/* Icono central + Modelo */}
-                  <div className="flex items-center gap-2.5">
-                    <div
-                      className={`w-9 h-9 rounded-lg flex items-center justify-center shrink-0 ${
-                        enMantenimiento
-                          ? 'bg-amber-500/10 text-amber-600'
-                          : inactiva
-                          ? 'bg-muted text-muted-foreground'
-                          : `bg-primary/10 ${currentPalette.textClass}`
-                      }`}
-                    >
-                      <VerticalIcon className="w-5 h-5" />
-                    </div>
-                    <div className="min-w-0">
-                      <p className="text-xs font-bold text-foreground truncate" title={bici.modelo}>
-                        {bici.modelo || vertical.placeholderModelo}
-                      </p>
-                      <p className="text-[10px] text-muted-foreground">
-                        Fila {bici.fila || 1} • {getZonaLabel(bici.fila)} (Col {bici.columna || 1})
-                      </p>
-                    </div>
-                  </div>
+                  {/* Icono central / Foto + Profesional / Modelo */}
+                  {(() => {
+                    void fotoVersion
+                    const fotoRecurso = getRecursoFoto(empresaId, bici.id, bici.codigo)
+                    return (
+                      <div className="flex items-center gap-2.5">
+                        {fotoRecurso ? (
+                          <img
+                            src={fotoRecurso}
+                            alt={`${vertical.recursoSingular} #${bici.numero}`}
+                            className="w-10 h-10 rounded-lg object-cover border border-border shrink-0"
+                          />
+                        ) : (
+                          <div
+                            className={`w-9 h-9 rounded-lg flex items-center justify-center shrink-0 ${
+                              enMantenimiento
+                                ? 'bg-amber-500/10 text-amber-600'
+                                : inactiva
+                                ? 'bg-muted text-muted-foreground'
+                                : `bg-primary/10 ${currentPalette.textClass}`
+                            }`}
+                          >
+                            <VerticalIcon className="w-5 h-5" />
+                          </div>
+                        )}
+                        <div className="min-w-0 flex-1">
+                          <p
+                            className="text-xs font-bold text-foreground line-clamp-2 leading-snug"
+                            title={bici.modelo || vertical.placeholderModelo}
+                          >
+                            {bici.modelo || vertical.placeholderModelo}
+                          </p>
+                          <p className="text-[10px] text-muted-foreground">
+                            Fila {bici.fila || 1} • {getZonaLabel(bici.fila)} (Col {bici.columna || 1})
+                          </p>
+                        </div>
+                      </div>
+                    )
+                  })()}
 
                   {/* Acciones Rápidas */}
                   <div className="border-t pt-2.5 flex items-center justify-between gap-1 text-xs">
@@ -926,7 +985,7 @@ export const BicicletasAdminView: React.FC = () => {
                 <tr>
                   <th className="py-3 px-4">Número</th>
                   <th className="py-3 px-4">Código</th>
-                  <th className="py-3 px-4">Modelo</th>
+                  <th className="py-3 px-4">{vertical.profesionalLabel} / Modelo</th>
                   <th className="py-3 px-4">Zona / Fila</th>
                   <th className="py-3 px-4">Estado</th>
                   <th className="py-3 px-4">Activa</th>
@@ -953,7 +1012,7 @@ export const BicicletasAdminView: React.FC = () => {
                         {bici.codigo}
                       </td>
                       <td className="py-3 px-4 font-medium text-foreground">
-                        {bici.modelo || 'Estándar Magnetic'}
+                        {bici.modelo || vertical.placeholderModelo || 'Sin especificar'}
                       </td>
                       <td className="py-3 px-4 text-muted-foreground">
                         Fila {bici.fila || 1} — {getZonaLabel(bici.fila)} (Col {bici.columna || 1})
@@ -1066,15 +1125,15 @@ export const BicicletasAdminView: React.FC = () => {
                 </button>
               </div>
               <CardDescription className="text-xs">
-                Configura número, ubicación dentro de {verticalConfig.espacio.toLowerCase()} y modelo.
+                Configura número, código, {vertical.profesionalLabel.toLowerCase()} asignado y foto en {vertical.navRecursosLabel.toLowerCase()}.
               </CardDescription>
             </CardHeader>
 
             <form onSubmit={handleGuardarSingle}>
-              <CardContent className="p-5 space-y-3.5 text-xs">
+              <CardContent className="p-5 space-y-3.5 text-xs max-h-[75vh] overflow-y-auto">
                 <div className="grid grid-cols-2 gap-3">
                   <div className="space-y-1">
-                    <label className="font-bold text-foreground">Número de puesto</label>
+                    <label className="font-bold text-foreground">Número de {vertical.recursoSingular.toLowerCase()}</label>
                     <Input
                       type="number"
                       min={1}
@@ -1094,29 +1153,42 @@ export const BicicletasAdminView: React.FC = () => {
                   </div>
 
                   <div className="space-y-1">
-                    <label className="font-bold text-foreground">Estado inicial</label>
-                    <Select
-                      value={formSingle.estado}
-                      onValueChange={(val: string) =>
-                        setFormSingle((prev) => ({
-                          ...prev,
-                          estado: val as 'disponible' | 'mantenimiento',
-                        }))
+                    <label className="font-bold text-foreground">Etiqueta / Código</label>
+                    <Input
+                      placeholder="Ej: SILLA-01 o CONS-101"
+                      value={formSingle.codigo}
+                      onChange={(e) =>
+                        setFormSingle((prev) => ({ ...prev, codigo: e.target.value.toUpperCase() }))
                       }
-                    >
-                      <SelectTrigger className="h-9 text-xs">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="disponible">Disponible</SelectItem>
-                        <SelectItem value="mantenimiento">En Mantenimiento</SelectItem>
-                      </SelectContent>
-                    </Select>
+                    />
                   </div>
                 </div>
 
                 <div className="space-y-1">
-                  <label className="font-bold text-foreground">Modelo o Referencia</label>
+                  <label className="font-bold text-foreground">Estado inicial</label>
+                  <Select
+                    value={formSingle.estado}
+                    onValueChange={(val: string) =>
+                      setFormSingle((prev) => ({
+                        ...prev,
+                        estado: val as 'disponible' | 'mantenimiento',
+                      }))
+                    }
+                  >
+                    <SelectTrigger className="h-9 text-xs">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="disponible">Disponible</SelectItem>
+                      <SelectItem value="mantenimiento">En Mantenimiento</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                <div className="space-y-1">
+                  <label className="font-bold text-foreground">
+                    {vertical.profesionalLabel} asignado / Modelo
+                  </label>
                   <Input
                     placeholder={`Ej: ${vertical.placeholderModelo}`}
                     value={formSingle.modelo}
@@ -1124,6 +1196,67 @@ export const BicicletasAdminView: React.FC = () => {
                       setFormSingle((prev) => ({ ...prev, modelo: e.target.value }))
                     }
                   />
+                </div>
+
+                <div className="space-y-1.5">
+                  <label className="font-bold text-foreground flex items-center gap-1.5">
+                    <ImageIcon className="w-3.5 h-3.5 text-muted-foreground" />
+                    <span>Imagen / Foto del puesto o {vertical.profesionalLabel.toLowerCase()} (opcional)</span>
+                  </label>
+                  <div className="flex items-center gap-2">
+                    <Input
+                      placeholder="https://... o selecciona un archivo local"
+                      value={formSingle.fotoUrl}
+                      onChange={(e) =>
+                        setFormSingle((prev) => ({ ...prev, fotoUrl: e.target.value }))
+                      }
+                      className="flex-1"
+                    />
+                    <label className="inline-flex items-center gap-1 px-2.5 py-2 rounded-md border border-input bg-background hover:bg-muted cursor-pointer text-[11px] font-semibold shrink-0">
+                      <Upload className="w-3.5 h-3.5" />
+                      <span>Subir</span>
+                      <input
+                        type="file"
+                        accept="image/*"
+                        className="hidden"
+                        onChange={async (e) => {
+                          const file = e.target.files?.[0]
+                          if (!file) return
+                          try {
+                            const dataUrl = await optimizeImageFileToDataUrl(file)
+                            setFormSingle((prev) => ({ ...prev, fotoUrl: dataUrl }))
+                          } catch (err) {
+                            toast({
+                              variant: 'destructive',
+                              title: 'No se pudo cargar la imagen',
+                              description: err instanceof Error ? err.message : 'Intenta con otra imagen',
+                            })
+                          }
+                        }}
+                      />
+                    </label>
+                  </div>
+                  {formSingle.fotoUrl && (
+                    <div className="flex items-center justify-between gap-2 p-2 rounded-lg border bg-muted/30">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <img
+                          src={formSingle.fotoUrl}
+                          alt="Vista previa"
+                          className="w-10 h-10 rounded-md object-cover border shrink-0"
+                        />
+                        <span className="text-[11px] text-muted-foreground truncate">
+                          Vista previa guardada localmente por sede
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setFormSingle((prev) => ({ ...prev, fotoUrl: '' }))}
+                        className="text-[11px] font-semibold text-rose-600 hover:underline shrink-0"
+                      >
+                        Quitar
+                      </button>
+                    </div>
+                  )}
                 </div>
 
                 <div className="grid grid-cols-2 gap-3">

@@ -252,9 +252,6 @@ export const PlanesAdminView: React.FC = () => {
             <Badge variant="outline" className="text-xs font-mono">
               {studioName}
             </Badge>
-            <Badge variant="secondary" className="text-xs font-semibold">
-              {verticalConfig.etiquetaNegocio}
-            </Badge>
           </div>
           <p className="text-xs text-muted-foreground mt-0.5">
             Crea, edita, activa/desactiva o elimina los planes de {verticalConfig.sesionPlural.toLowerCase()} y créditos de{' '}

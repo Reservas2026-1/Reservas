@@ -28,6 +28,13 @@ import {
   EyeOff,
   Gift,
   Search,
+  PenTool,
+  Briefcase,
+  PawPrint,
+  Camera,
+  Car,
+  Utensils,
+  GraduationCap,
 } from 'lucide-react'
 import { Input } from '@/components/ui/input'
 import { Badge } from '@/components/ui/badge'
@@ -95,7 +102,7 @@ export const RUBROS_CATALOG: RubroInfo[] = [
   {
     id: 'Salón / Spa / Belleza',
     label: 'Salón / Spa / Belleza',
-    shortLabel: 'Belleza & Spa',
+    shortLabel: 'Barberia',
     icon: Scissors,
     defaultImage: '/Salon-de-Belleza.png',
     sampleTitle: 'Luxe Beauty Lounge',
@@ -109,6 +116,69 @@ export const RUBROS_CATALOG: RubroInfo[] = [
     defaultImage: '/Gym.png',
     sampleTitle: 'Ironbox Fitness Center',
     sampleSubtitle: 'Musculación, WODs y pases libres',
+  },
+  {
+    id: 'Tatuajes & Piercing',
+    label: 'Tatuajes & Piercing',
+    shortLabel: 'Tatuajes',
+    icon: PenTool,
+    defaultImage: '/Salon-de-Belleza.png',
+    sampleTitle: 'InkHouse Tattoo Studio',
+    sampleSubtitle: 'Cabinas privadas y agenda por artista',
+  },
+  {
+    id: 'Coworking & Oficinas',
+    label: 'Coworking & Oficinas',
+    shortLabel: 'Coworking',
+    icon: Briefcase,
+    defaultImage: '/LaptopMobil.png',
+    sampleTitle: 'WorkHub Coworking',
+    sampleSubtitle: 'Escritorios compartidos y salas de juntas',
+  },
+  {
+    id: 'Veterinaria & Pet Grooming',
+    label: 'Veterinaria & Pet Grooming',
+    shortLabel: 'Veterinaria',
+    icon: PawPrint,
+    defaultImage: '/Consulta_profesional.png',
+    sampleTitle: 'PetCare Veterinaria & Spa',
+    sampleSubtitle: 'Consultorios clínicos y peluquería canina',
+  },
+  {
+    id: 'Estudios Foto / Audio',
+    label: 'Estudios Foto / Audio',
+    shortLabel: 'Foto / Audio',
+    icon: Camera,
+    defaultImage: '/Sppining.png',
+    sampleTitle: 'Frame & Sound Studio',
+    sampleSubtitle: 'Sets fotográficos, podcast y salas de grabación',
+  },
+  {
+    id: 'Detailing / Lavadero',
+    label: 'Detailing / Lavadero',
+    shortLabel: 'Detailing',
+    icon: Car,
+    defaultImage: '/Cancha.png',
+    sampleTitle: 'Apex Car Detailing',
+    sampleSubtitle: 'Bahías de lavado, pulido y protección cerámica',
+  },
+  {
+    id: 'Restaurantes / Experiencias',
+    label: 'Restaurantes / Experiencias',
+    shortLabel: 'Restaurantes',
+    icon: Utensils,
+    defaultImage: '/Salon-de-Belleza.png',
+    sampleTitle: 'Bistro & Mesa Privada',
+    sampleSubtitle: 'Reservas de mesas, salones y catas exclusivas',
+  },
+  {
+    id: 'Academias / Tutorías',
+    label: 'Academias / Tutorías',
+    shortLabel: 'Academias',
+    icon: GraduationCap,
+    defaultImage: '/Pilates.png',
+    sampleTitle: 'Academia Nova Learning',
+    sampleSubtitle: 'Aulas, tutorías personalizadas y cupos',
   },
   {
     id: 'Otro',
@@ -127,10 +197,17 @@ function mapInitialRubro(rubro?: string): RubroInfo {
   if (lower.includes('spin') || lower.includes('ciclis')) return RUBROS_CATALOG[0]
   if (lower.includes('pilat') || lower.includes('yoga') || lower.includes('medita')) return RUBROS_CATALOG[1]
   if (lower.includes('cancha') || lower.includes('padel') || lower.includes('futbol') || lower.includes('deport')) return RUBROS_CATALOG[2]
-  if (lower.includes('consultorio') || lower.includes('salud') || lower.includes('medic') || lower.includes('terap')) return RUBROS_CATALOG[3]
+  if (lower.includes('consultorio') || lower.includes('salud') || lower.includes('medic') || lower.includes('terap') || lower.includes('odont') || lower.includes('psicolog') || lower.includes('fisio')) return RUBROS_CATALOG[3]
   if (lower.includes('belleza') || lower.includes('salon') || lower.includes('spa') || lower.includes('barber')) return RUBROS_CATALOG[4]
   if (lower.includes('gimnas') || lower.includes('gym') || lower.includes('fitness') || lower.includes('crossfit')) return RUBROS_CATALOG[5]
-  return RUBROS_CATALOG[6]
+  if (lower.includes('tatu') || lower.includes('tattoo') || lower.includes('piercing')) return RUBROS_CATALOG[6]
+  if (lower.includes('cowork') || lower.includes('oficina') || lower.includes('escritorio')) return RUBROS_CATALOG[7]
+  if (lower.includes('veterin') || lower.includes('mascota') || lower.includes('pet') || lower.includes('grooming')) return RUBROS_CATALOG[8]
+  if (lower.includes('foto') || lower.includes('audio') || lower.includes('podcast') || lower.includes('grabacion')) return RUBROS_CATALOG[9]
+  if (lower.includes('detail') || lower.includes('lavadero') || lower.includes('autolavado') || lower.includes('car wash')) return RUBROS_CATALOG[10]
+  if (lower.includes('restaur') || lower.includes('gastronom') || lower.includes('mesa')) return RUBROS_CATALOG[11]
+  if (lower.includes('academ') || lower.includes('tutor') || lower.includes('aula') || lower.includes('curso')) return RUBROS_CATALOG[12]
+  return RUBROS_CATALOG[RUBROS_CATALOG.length - 1]
 }
 
 export const AuthView: React.FC<AuthViewProps> = ({
@@ -1026,11 +1103,10 @@ export const AuthView: React.FC<AuthViewProps> = ({
                                   setNombreNegocio(e.target.value)
                                   if (studioNameError) setStudioNameError(null)
                                 }}
-                                className={`bg-slate-50 border ${
-                                  studioNameError
-                                    ? 'border-red-400 focus:border-red-500'
-                                    : 'border-slate-200 focus:border-[#C8102E]'
-                                } focus:bg-white focus-visible:ring-0 rounded-xl h-12 text-sm pl-10`}
+                                className={`bg-slate-50 border ${studioNameError
+                                  ? 'border-red-400 focus:border-red-500'
+                                  : 'border-slate-200 focus:border-[#C8102E]'
+                                  } focus:bg-white focus-visible:ring-0 rounded-xl h-12 text-sm pl-10`}
                               />
                             </div>
                             {studioNameError && (
@@ -1075,7 +1151,7 @@ export const AuthView: React.FC<AuthViewProps> = ({
                                 <button
                                   type="button"
                                   onClick={() => {
-                                    setSelectedRubro(RUBROS_CATALOG[6])
+                                    setSelectedRubro(RUBROS_CATALOG[RUBROS_CATALOG.length - 1])
                                     setRubroSearch('')
                                   }}
                                   className="font-semibold text-[#C8102E] underline cursor-pointer"

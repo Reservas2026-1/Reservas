@@ -319,9 +319,6 @@ export const BrandSettingsView: React.FC = () => {
         </div>
 
         <div className="flex items-center gap-2">
-          <Badge variant="secondary" className="text-xs font-semibold">
-            {verticalConfig.etiquetaNegocio}
-          </Badge>
           <Badge variant="outline" className="text-xs font-mono">
             Tenant ID: {empresaId.substring(0, 12)}...
           </Badge>

@@ -243,7 +243,21 @@ export const gamificacionService = {
         .order('puntos_xp', { ascending: false })
 
       if (seedError) {
-        return { data: null, error: seedError.message }
+        const nowIso = new Date().toISOString()
+        const fallbackReglas: ReglasXpRow[] = verticalConfig.reglasXpSugeridas
+          .map((regla, index) => ({
+            id: `default-${empresaId.trim()}-${index}`,
+            empresa_id: empresaId.trim(),
+            criterio: regla.nombre,
+            puntos_xp: regla.puntos,
+            descripcion: regla.descripcion ?? null,
+            activo: true,
+            created_at: nowIso,
+            updated_at: nowIso,
+          }))
+          .sort((a, b) => b.puntos_xp - a.puntos_xp)
+
+        return { data: fallbackReglas, error: null }
       }
 
       return { data: reglasCreadas || [], error: null }
@@ -646,65 +660,127 @@ export const gamificacionService = {
 
       const cleanEmpresaId = empresaId.trim()
 
-      // 1. Obtener alumnos clientes activos de la empresa
-      const { data: perfiles, error: perfilesError } = await supabase
-        .from('perfiles')
-        .select('id, nombre_completo, email, documento, telefono, avatar_url, codigo_qr')
-        .eq('empresa_id', cleanEmpresaId)
-        .eq('rol', 'cliente')
-        .eq('activo', true)
+      // 1. Obtener alumnos clientes de la empresa y actividad en paralelo (tiqueteras, reservas, pagos)
+      const [
+        perfilesRes,
+        tiqueterasClientesRes,
+        reservasClientesRes,
+        pagosClientesRes,
+        tiqueterasRes,
+        metricasRes,
+      ] = await Promise.all([
+        supabase
+          .from('perfiles')
+          .select('id, nombre_completo, email, documento, telefono, avatar_url, codigo_qr')
+          .eq('empresa_id', cleanEmpresaId)
+          .eq('rol', 'cliente')
+          .neq('activo', false),
+        supabase
+          .from('tiqueteras')
+          .select('cliente_id')
+          .eq('empresa_id', cleanEmpresaId),
+        supabase
+          .from('reservas')
+          .select('cliente_id')
+          .eq('empresa_id', cleanEmpresaId),
+        supabase
+          .from('pagos')
+          .select('cliente_id')
+          .eq('empresa_id', cleanEmpresaId),
+        supabase
+          .from('tiqueteras')
+          .select(`
+            id,
+            cliente_id,
+            plan_id,
+            estado,
+            fecha_vencimiento,
+            creditos_totales,
+            creditos_disponibles,
+            premio_entregado,
+            created_at,
+            plan:planes!tiqueteras_plan_id_fkey(id, nombre)
+          `)
+          .eq('empresa_id', cleanEmpresaId)
+          .eq('estado', 'activa')
+          .order('created_at', { ascending: false }),
+        supabase
+          .from('metricas_gamificacion')
+          .select('*')
+          .eq('empresa_id', cleanEmpresaId),
+      ])
 
-      if (perfilesError) {
-        return { data: null, error: perfilesError.message }
+      if (perfilesRes.error) {
+        return { data: null, error: perfilesRes.error.message }
+      }
+      if (tiqueterasRes.error) {
+        return { data: null, error: tiqueterasRes.error.message }
+      }
+      if (metricasRes.error) {
+        return { data: null, error: metricasRes.error.message }
       }
 
-      // 2. Obtener tiqueteras activas de la empresa cruzando con planes
-      const { data: tiqueteras, error: tiqueterasError } = await supabase
-        .from('tiqueteras')
-        .select(`
-          id,
-          cliente_id,
-          plan_id,
-          creditos_totales,
-          creditos_disponibles,
-          premio_entregado,
-          created_at,
-          plan:planes!tiqueteras_plan_id_fkey(id, nombre)
-        `)
-        .eq('empresa_id', cleanEmpresaId)
-        .eq('estado', 'activa')
-        .order('created_at', { ascending: false })
-
-      if (tiqueterasError) {
-        return { data: null, error: tiqueterasError.message }
+      type PerfilResumen = NonNullable<typeof perfilesRes.data>[number]
+      const perfilesMap = new Map<string, PerfilResumen>()
+      for (const p of perfilesRes.data || []) {
+        perfilesMap.set(p.id, p)
       }
 
-      // Mapear la tiquetera activa más reciente por cliente
+      const idsActividad = new Set<string>()
+      for (const row of tiqueterasClientesRes.data || []) {
+        if (row.cliente_id) idsActividad.add(row.cliente_id)
+      }
+      for (const row of reservasClientesRes.data || []) {
+        if (row.cliente_id) idsActividad.add(row.cliente_id)
+      }
+      for (const row of pagosClientesRes.data || []) {
+        if (row.cliente_id) idsActividad.add(row.cliente_id)
+      }
+
+      const idsFaltantes = Array.from(idsActividad).filter((id) => !perfilesMap.has(id))
+      if (idsFaltantes.length > 0) {
+        const { data: perfilesFaltantes, error: faltantesError } = await supabase
+          .from('perfiles')
+          .select('id, nombre_completo, email, documento, telefono, avatar_url, codigo_qr')
+          .in('id', idsFaltantes)
+          .eq('rol', 'cliente')
+
+        if (faltantesError) {
+          return { data: null, error: faltantesError.message }
+        }
+
+        for (const p of perfilesFaltantes || []) {
+          if (!perfilesMap.has(p.id)) {
+            perfilesMap.set(p.id, p)
+          }
+        }
+      }
+
+      const todosPerfiles = Array.from(perfilesMap.values())
+      const tiqueteras = tiqueterasRes.data
+      const metricas = metricasRes.data
+
+      // 2. Mapear la tiquetera activa y vigente más reciente por cliente
       type TiqueteraConPlanInfo = NonNullable<typeof tiqueteras>[number]
+      const ahoraMs = Date.now()
       const tiqueterasMap = new Map<string, TiqueteraConPlanInfo>()
       for (const t of tiqueteras || []) {
-        if (!tiqueterasMap.has(t.cliente_id)) {
+        const estaVigente =
+          t.estado === 'activa' &&
+          (!t.fecha_vencimiento || new Date(t.fecha_vencimiento).getTime() >= ahoraMs)
+        if (estaVigente && !tiqueterasMap.has(t.cliente_id)) {
           tiqueterasMap.set(t.cliente_id, t)
         }
       }
 
-      // 3. Obtener métricas acumuladas de la empresa
-      const { data: metricas, error: metricasError } = await supabase
-        .from('metricas_gamificacion')
-        .select('*')
-        .eq('empresa_id', cleanEmpresaId)
-
-      if (metricasError) {
-        return { data: null, error: metricasError.message }
-      }
-
+      // 3. Mapear métricas acumuladas de la empresa (left join en memoria)
       const metricasMap = new Map<string, MetricasGamificacionRow>()
       for (const m of metricas || []) {
         metricasMap.set(m.usuario_id, m)
       }
 
       // 4. Mapear alumnos con segmentación de plan, progreso y métricas
-      const alumnosResumen: AlumnoGamificacionResumen[] = (perfiles || []).map((p) => {
+      const alumnosResumen: AlumnoGamificacionResumen[] = todosPerfiles.map((p) => {
         const t = tiqueterasMap.get(p.id)
         const m = metricasMap.get(p.id)
 
@@ -718,10 +794,9 @@ export const gamificacionService = {
           tiqueteraId = t.id
           planId = t.plan_id || null
           const planData = t.plan as unknown as { id: string; nombre: string } | null
-          planNombre = planData?.nombre || 'Plan Personalizado'
-          diasProgramados = t.creditos_totales || m?.dias_programados || 0
-          const consumidos = Math.max(0, (t.creditos_totales || 0) - (t.creditos_disponibles || 0))
-          diasCumplidos = consumidos > 0 ? consumidos : (m?.dias_cumplidos || 0)
+          planNombre = planData?.nombre || 'Sin Plan'
+          diasProgramados = t.creditos_totales || 0
+          diasCumplidos = Math.max(0, (t.creditos_totales || 0) - (t.creditos_disponibles || 0))
         } else if (m) {
           diasProgramados = m.dias_programados || 0
           diasCumplidos = m.dias_cumplidos || 0
@@ -817,6 +892,7 @@ export const gamificacionService = {
           .select('cliente_id')
           .eq('empresa_id', cleanEmpresaId)
           .eq('plan_id', cleanPlanId)
+          .eq('estado', 'activa')
 
         if (errTiqueteras) {
           return {
@@ -1618,4 +1694,77 @@ export const eliminarPremioPlan = gamificacionService.eliminarPremioPlan.bind(ga
 export const marcarPremioEntregado = gamificacionService.marcarPremioEntregado.bind(gamificacionService)
 export const obtenerInsigniasUsuario = gamificacionService.obtenerInsigniasUsuario.bind(gamificacionService)
 export const obtenerHistorialAsistencias = gamificacionService.obtenerHistorialAsistencias.bind(gamificacionService)
+
+export type ModalidadCortePodio = 'corte_mensual' | 'tope_puntos'
+
+export interface ConfiguracionCortePodio {
+  modalidad: ModalidadCortePodio
+  metaPuntos?: number
+}
+
+const DEFAULT_CONFIG_CORTE_PODIO: ConfiguracionCortePodio = {
+  modalidad: 'corte_mensual',
+}
+
+function getCortePodioStorageKey(empresaId: string, planId?: string | null): string {
+  const cleanEmpresa = empresaId.trim()
+  const cleanPlan = planId?.trim() || 'global'
+  return `reserly_podio_corte_${cleanEmpresa}_${cleanPlan}`
+}
+
+export function obtenerConfiguracionCortePodio(
+  empresaId: string,
+  planId?: string | null
+): ConfiguracionCortePodio {
+  try {
+    if (!empresaId?.trim() || typeof window === 'undefined' || !window.localStorage) {
+      return { ...DEFAULT_CONFIG_CORTE_PODIO }
+    }
+    const raw = window.localStorage.getItem(getCortePodioStorageKey(empresaId, planId))
+    if (!raw) return { ...DEFAULT_CONFIG_CORTE_PODIO }
+    const parsed = JSON.parse(raw) as Partial<ConfiguracionCortePodio>
+    const modalidad: ModalidadCortePodio =
+      parsed.modalidad === 'tope_puntos' ? 'tope_puntos' : 'corte_mensual'
+    if (modalidad === 'tope_puntos') {
+      const meta = Number(parsed.metaPuntos)
+      return {
+        modalidad,
+        metaPuntos: Number.isFinite(meta) && meta > 0 ? Math.round(meta) : 5000,
+      }
+    }
+    return { modalidad: 'corte_mensual' }
+  } catch {
+    return { ...DEFAULT_CONFIG_CORTE_PODIO }
+  }
+}
+
+export function guardarConfiguracionCortePodio(
+  empresaId: string,
+  planId: string | null | undefined,
+  config: ConfiguracionCortePodio
+): ConfiguracionCortePodio {
+  const normalized: ConfiguracionCortePodio =
+    config.modalidad === 'tope_puntos'
+      ? {
+          modalidad: 'tope_puntos',
+          metaPuntos:
+            Number.isFinite(Number(config.metaPuntos)) && Number(config.metaPuntos) > 0
+              ? Math.round(Number(config.metaPuntos))
+              : 5000,
+        }
+      : { modalidad: 'corte_mensual' }
+
+  try {
+    if (empresaId?.trim() && typeof window !== 'undefined' && window.localStorage) {
+      window.localStorage.setItem(
+        getCortePodioStorageKey(empresaId, planId),
+        JSON.stringify(normalized)
+      )
+    }
+  } catch {
+    // Ignorar errores de almacenamiento (modo privado o cuota excedida)
+  }
+
+  return normalized
+}
 

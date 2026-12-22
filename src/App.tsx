@@ -26,6 +26,7 @@ import {
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Toaster } from '@/components/ui/toaster'
+import { toast } from '@/components/ui/use-toast'
 import { BrandingProvider, useBranding, getConfiguracionVertical } from '@/context/BrandingContext'
 import { getVerticalConfig, getVerticalIcon } from '@/config/verticalsConfig'
 import SidebarLayout, { type SidebarNavSection } from '@/components/layout/SidebarLayout'
@@ -164,15 +165,78 @@ const ADMIN_ONLY_TABS: readonly TabMode[] = [
   'config-marca',
 ]
 
-function isValidTabForRole(tab: string | null, isAdmin: boolean): tab is TabMode {
+const KNOWN_APP_PATHS = new Set<string>([
+  '/',
+  '/dashboard',
+  '/reservas-y-turnos',
+  '/reservas-y-clases',
+  '/usuarios',
+  '/turnos-recurrentes',
+  '/planificaciones',
+  '/tarifas-y-bonos',
+  '/planes',
+  '/asignar-bonos',
+  '/gamificacion',
+  '/pagos',
+  '/check-in',
+  '/canchas',
+  '/spinning',
+  '/pilates-yoga',
+  '/gimnasio',
+  '/belleza-spa',
+  '/salud',
+  '/servicios',
+  '/bicicletas',
+  '/caja',
+  '/marca-blanca',
+  '/mi-panel',
+  '/reservar',
+  '/mis-planes',
+  '/mi-perfil',
+  '/estudios',
+])
+
+function extractPublicSlugFromUrl(): string | null {
+  if (typeof window === 'undefined' || isNative) return null
+  const params = new URLSearchParams(window.location.search)
+  const querySlug = (params.get('estudio') || params.get('empresa') || '').trim()
+  if (querySlug) return querySlug
+
+  const cleanPath = window.location.pathname.replace(/\/+$/, '') || '/'
+  if (cleanPath === '/' || KNOWN_APP_PATHS.has(cleanPath.toLowerCase())) {
+    return null
+  }
+  const segments = cleanPath.replace(/^\/+/, '').split('/').filter(Boolean)
+  if (segments.length === 1) {
+    return decodeURIComponent(segments[0]).trim() || null
+  }
+  return null
+}
+
+const PROFESIONAL_ALLOWED_TABS: TabMode[] = [
+  'admin-planificaciones',
+  'admin-reservas',
+  'admin-calendario',
+]
+
+function isValidTabForRole(
+  tab: string | null,
+  isAdmin: boolean,
+  isProfesional: boolean = false
+): tab is TabMode {
   if (!tab) return false
   if (CLIENT_TABS.includes(tab as TabMode)) return true
   if (isAdmin && ADMIN_ONLY_TABS.includes(tab as TabMode)) return true
+  if (isProfesional && PROFESIONAL_ALLOWED_TABS.includes(tab as TabMode)) return true
   return false
 }
 
 function isAdminUser(profile: Tables<'perfiles'> | null): boolean {
   return profile?.rol === 'admin' || profile?.rol === 'superadmin'
+}
+
+function isProfesionalUser(profile: Tables<'perfiles'> | null): boolean {
+  return profile?.rol === 'instructor'
 }
 
 function canUseBrowserHistory(): boolean {
@@ -250,6 +314,13 @@ function getTabFromPath(pathname: string, isAdmin: boolean): TabMode | null {
     '/belleza-spa': 'admin-bicicletas',
     '/salud': 'admin-bicicletas',
     '/servicios': 'admin-bicicletas',
+    '/tatuajes': 'admin-bicicletas',
+    '/coworking': 'admin-bicicletas',
+    '/veterinaria': 'admin-bicicletas',
+    '/foto-audio': 'admin-bicicletas',
+    '/detailing': 'admin-bicicletas',
+    '/restaurantes': 'admin-bicicletas',
+    '/academias': 'admin-bicicletas',
     '/bicicletas': 'admin-bicicletas',
     '/caja': 'admin-caja',
     '/marca-blanca': 'admin-branding',
@@ -289,6 +360,11 @@ function MainApp() {
   const [isLoggedIn, setIsLoggedIn] = useState(false)
   const [estudiosDisponiblesModal, setEstudiosDisponiblesModal] = useState<EstudioActivo[]>([])
   const [creatingNewStudio, setCreatingNewStudio] = useState(false)
+  const [publicSlugTarget] = useState<string | null>(() => extractPublicSlugFromUrl())
+  const [resolvingPublicSlug, setResolvingPublicSlug] = useState<boolean>(() =>
+    Boolean(extractPublicSlugFromUrl())
+  )
+  const [publicSlugResolved, setPublicSlugResolved] = useState<boolean>(false)
   const [activeTab, setActiveTab] = useState<TabMode>(() => {
     try {
       const saved = sessionStorage.getItem(ADMIN_TAB_STORAGE_KEY) as TabMode | null
@@ -447,6 +523,68 @@ function MainApp() {
     }
   }, [isLoggedIn, currentUser, syncEstudioForProfile])
 
+  // Resolver enlace público /<slug>, ?estudio=<slug> o ?empresa=<slug> cuando no hay sesión
+  useEffect(() => {
+    if (isLoggedIn || !publicSlugTarget) {
+      setResolvingPublicSlug(false)
+      return
+    }
+
+    let cancelled = false
+    setResolvingPublicSlug(true)
+
+    const resolverEstudioPublico = async () => {
+      try {
+        const res = await empresasService.getEstudioBySlug(publicSlugTarget)
+        if (cancelled) return
+
+        if (res.data) {
+          setEstudioActivo({
+            ...res.data,
+            tipo_negocio: res.data.tipo_negocio ?? null,
+          })
+          setPublicSlugResolved(true)
+        } else {
+          setPublicSlugResolved(false)
+          toast({
+            title: 'Estudio no encontrado',
+            description: `No encontramos "${publicSlugTarget}". Mostrando el portal general de Reserly.`,
+          })
+        }
+      } catch {
+        if (!cancelled) {
+          setPublicSlugResolved(false)
+          toast({
+            title: 'Estudio no disponible',
+            description: 'Mostrando el portal general de Reserly.',
+          })
+        }
+      } finally {
+        if (!cancelled) {
+          setResolvingPublicSlug(false)
+        }
+      }
+    }
+
+    void resolverEstudioPublico()
+    return () => {
+      cancelled = true
+    }
+  }, [isLoggedIn, publicSlugTarget, setEstudioActivo])
+
+  // Escuchar navegación directa al calendario desde PlanificacionesView
+  useEffect(() => {
+    const handleNavigateCalendarDate = () => {
+      if (isLoggedIn && isAdminUser(currentUser)) {
+        setActiveTab('admin-reservas')
+      }
+    }
+    window.addEventListener('reserly:navigate-calendar-date', handleNavigateCalendarDate)
+    return () => {
+      window.removeEventListener('reserly:navigate-calendar-date', handleNavigateCalendarDate)
+    }
+  }, [isLoggedIn, currentUser])
+
   // Derivar la pestaña activa segura cuando el vertical del estudio oculta un módulo o si es single-tenant
   const resolvedActiveTab = useMemo<TabMode>(() => {
     if ((activeTab === 'admin-branding' || activeTab === 'config-marca') && !isAdminUser(currentUser)) {
@@ -461,24 +599,25 @@ function MainApp() {
     if (activeTab === 'admin-calendario') {
       return 'admin-reservas'
     }
-    const hasResourcesModule =
-      verticalConfig.showBicycleMap ||
-      verticalConfig.showCourtManagement ||
-      verticalConfig.showResourceMap
     if (activeTab === 'admin-canchas') {
-      return hasResourcesModule ? 'admin-bicicletas' : 'admin-dashboard'
-    }
-    if (activeTab === 'admin-bicicletas' && !hasResourcesModule) {
-      return 'admin-dashboard'
+      return 'admin-bicicletas'
     }
     if (activeTab === 'admin-asignar-planes' && !verticalConfig.enableTiqueteras) {
       return 'admin-dashboard'
     }
-    if (activeTab === 'admin-planificaciones' && !verticalConfig.enablePlanificaciones) {
-      return 'admin-dashboard'
-    }
     if (activeTab === 'AsistenciasView' && !verticalConfig.enableAsistenciasQR) {
       return 'admin-dashboard'
+    }
+    if (isProfesionalUser(currentUser) && !isAdminUser(currentUser)) {
+      if (
+        activeTab.startsWith('admin-') &&
+        !PROFESIONAL_ALLOWED_TABS.includes(activeTab)
+      ) {
+        return 'admin-planificaciones'
+      }
+      if (activeTab === 'AsistenciasView') {
+        return 'admin-planificaciones'
+      }
     }
     return activeTab
   }, [activeTab, verticalConfig, isSingleTenant, currentUser])
@@ -496,7 +635,10 @@ function MainApp() {
     if (!canUseBrowserHistory()) return
     const handlePopState = () => {
       if (!isLoggedIn || !currentUser) return
-      const tabFromUrl = getTabFromPath(window.location.pathname, isAdminUser(currentUser))
+      const tabFromUrl = getTabFromPath(
+        window.location.pathname,
+        isAdminUser(currentUser) || isProfesionalUser(currentUser)
+      )
       if (tabFromUrl) {
         setActiveTab(tabFromUrl)
       }
@@ -518,8 +660,9 @@ function MainApp() {
           setCurrentUser(profileRes.data)
           setIsLoggedIn(true)
           const admin = isAdminUser(profileRes.data)
+          const profesional = isProfesionalUser(profileRes.data)
           const tabFromUrl = canUseBrowserHistory()
-            ? getTabFromPath(window.location.pathname, admin)
+            ? getTabFromPath(window.location.pathname, admin || profesional)
             : null
           let savedTab: TabMode | null = null
           try {
@@ -527,12 +670,14 @@ function MainApp() {
           } catch {
             savedTab = null
           }
-          if (tabFromUrl) {
+          if (tabFromUrl && isValidTabForRole(tabFromUrl, admin, profesional)) {
             setActiveTab(tabFromUrl)
-          } else if (isValidTabForRole(savedTab, admin)) {
+          } else if (isValidTabForRole(savedTab, admin, profesional)) {
             setActiveTab((prev) => (prev === savedTab ? prev : savedTab))
           } else {
-            setActiveTab(admin ? 'admin-dashboard' : defaultClientTab)
+            setActiveTab(
+              admin ? 'admin-dashboard' : profesional ? 'admin-planificaciones' : defaultClientTab
+            )
           }
         }
       }
@@ -585,16 +730,19 @@ function MainApp() {
           setIsLoggedIn(true)
           if (!wasSameUser) {
             const admin = isAdminUser(profileRes.data)
+            const profesional = isProfesionalUser(profileRes.data)
             let savedTab: TabMode | null = null
             try {
               savedTab = sessionStorage.getItem(ADMIN_TAB_STORAGE_KEY) as TabMode | null
             } catch {
               savedTab = null
             }
-            if (isValidTabForRole(savedTab, admin)) {
+            if (isValidTabForRole(savedTab, admin, profesional)) {
               setActiveTab((prev) => (prev === savedTab ? prev : savedTab))
             } else {
-              setActiveTab(admin ? 'admin-dashboard' : defaultClientTab)
+              setActiveTab(
+                admin ? 'admin-dashboard' : profesional ? 'admin-planificaciones' : defaultClientTab
+              )
             }
           }
         }
@@ -617,6 +765,7 @@ function MainApp() {
   }, [checkUserSession, defaultClientTab])
 
   const userIsAdmin = isAdminUser(currentUser)
+  const userIsProfesional = isProfesionalUser(currentUser)
 
   // Ref para mantener el estado actualizado dentro del listener nativo backButton
   const backStateRef = useRef({
@@ -692,12 +841,13 @@ function MainApp() {
     userIsAdmin &&
     (resolvedActiveTab.startsWith('cliente-') || resolvedActiveTab === 'saas-directorio')
 
-  const showClientMapTab =
-    verticalConfig.showBicycleMap ||
-    verticalConfig.showResourceMap ||
-    verticalConfig.showCourtManagement
+  const showClientMapTab = true
 
   const navigationSections = useMemo<SidebarNavSection[]>(() => {
+    const clientMapLabel = vertical.soportaVistaProfesional
+      ? `Reservar ${vertical.sesionSingular}`
+      : `Mapa de ${vertical.recursoPlural}`
+
     const portalClienteItems: SidebarNavSection['items'] = [
       ...(!isSingleTenant
         ? [{ id: 'saas-directorio', label: 'Directorio Estudios', icon: Building2 }]
@@ -707,7 +857,7 @@ function MainApp() {
         ? [
           {
             id: 'cliente-mapa',
-            label: `Mapa de ${vertical.recursoPlural}`,
+            label: clientMapLabel,
             icon: VerticalRecursoIcon,
           },
         ]
@@ -721,6 +871,10 @@ function MainApp() {
       },
     ]
 
+    const planificacionLabel = vertical.soportaVistaProfesional
+      ? 'Planificación de Turnos'
+      : 'Planificación'
+
     const adminItems: SidebarNavSection['items'] = [
       { id: 'admin-dashboard', label: 'Dashboard', icon: LayoutDashboard },
       {
@@ -729,15 +883,11 @@ function MainApp() {
         icon: CalendarCheck,
       },
       { id: 'admin-clientes', label: 'Usuarios', icon: Users },
-      ...(verticalConfig.enablePlanificaciones
-        ? [
-          {
-            id: 'admin-planificaciones',
-            label: verticalConfig.navPlanificacionesLabel,
-            icon: ClipboardList,
-          },
-        ]
-        : []),
+      {
+        id: 'admin-planificaciones',
+        label: planificacionLabel,
+        icon: ClipboardList,
+      },
       { id: 'admin-planes', label: verticalConfig.navPlanesLabel, icon: Package },
       ...(verticalConfig.enableTiqueteras
         ? [
@@ -753,11 +903,7 @@ function MainApp() {
       ...(verticalConfig.enableAsistenciasQR
         ? [{ id: 'AsistenciasView', label: verticalConfig.navAsistenciasLabel, icon: QrCode }]
         : []),
-      ...(verticalConfig.showBicycleMap ||
-      verticalConfig.showCourtManagement ||
-      verticalConfig.showResourceMap
-        ? [{ id: 'admin-bicicletas', label: vertical.recursoPlural, icon: VerticalRecursoIcon }]
-        : []),
+      { id: 'admin-bicicletas', label: vertical.navRecursosLabel, icon: VerticalRecursoIcon },
     ]
 
     const operacionItems: SidebarNavSection['items'] = [
@@ -782,15 +928,51 @@ function MainApp() {
       ]
     }
 
+    // Si el usuario es Profesional (barbero / especialista / instructor):
+    if (userIsProfesional) {
+      return [
+        {
+          title: vertical.profesionalSingularLabel,
+          items: [
+            {
+              id: 'admin-reservas',
+              label: `Reservas y ${vertical.sesionPlural}`,
+              icon: CalendarCheck,
+            },
+            {
+              id: 'admin-planificaciones',
+              label: planificacionLabel,
+              icon: ClipboardList,
+            },
+          ],
+        },
+      ]
+    }
+
     // Si es un cliente regular
     return [{ title: 'Portal Cliente', items: portalClienteItems }]
-  }, [showClientMapTab, verticalConfig, vertical, VerticalRecursoIcon, userIsAdmin, isInClientPreview, isSingleTenant])
+  }, [
+    showClientMapTab,
+    verticalConfig,
+    vertical,
+    VerticalRecursoIcon,
+    userIsAdmin,
+    userIsProfesional,
+    isInClientPreview,
+    isSingleTenant,
+  ])
 
   const handleAuthSuccess = (profile: Tables<'perfiles'> | null) => {
     currentUserIdRef.current = profile?.id ?? null
     setCurrentUser(profile)
     setIsLoggedIn(true)
-    setActiveTab(isAdminUser(profile) ? 'admin-dashboard' : defaultClientTab)
+    setActiveTab(
+      isAdminUser(profile)
+        ? 'admin-dashboard'
+        : isProfesionalUser(profile)
+        ? 'admin-planificaciones'
+        : defaultClientTab
+    )
   }
 
   const handleSkipToDemo = (rol: 'cliente' | 'admin') => {
@@ -862,17 +1044,20 @@ function MainApp() {
   // En modo single-tenant mostramos la vista a pantalla completa con la marca exclusiva del estudio
   // En web mostramos la Landing Comercial general Reserly
   if (!isLoggedIn) {
-    if (isNative) {
+    if (resolvingPublicSlug) {
       return (
-        <AuthView
-          initialMode="signin"
-          onAuthSuccess={handleAuthSuccess}
-          onSkipToDemo={handleSkipToDemo}
-        />
+        <div
+          role="status"
+          aria-label="Cargando estudio"
+          className="min-h-screen flex flex-col items-center justify-center gap-3 bg-background text-muted-foreground"
+        >
+          <Loader2 className="w-8 h-8 animate-spin text-primary" />
+          <span className="text-xs font-semibold">Cargando estudio...</span>
+        </div>
       )
     }
 
-    if (isSingleTenant) {
+    if (isNative || isSingleTenant || publicSlugResolved) {
       return (
         <AuthView
           initialMode="signin"
@@ -985,13 +1170,8 @@ function MainApp() {
         {!isSingleTenant && resolvedActiveTab === 'saas-directorio' && (
           <EstudiosDirectoryView
             allowCreateStudio={userIsAdmin}
-            onEstudioSeleccionado={(estudio) => {
-              const nextConfig = getConfiguracionVertical(estudio.tipo_negocio)
-              const hasMap =
-                nextConfig.showBicycleMap ||
-                nextConfig.showResourceMap ||
-                nextConfig.showCourtManagement
-              setActiveTab(hasMap ? 'cliente-mapa' : 'cliente-dashboard')
+            onEstudioSeleccionado={() => {
+              setActiveTab('cliente-mapa')
             }}
             onVolver={() => setActiveTab('cliente-dashboard')}
           />
@@ -1045,13 +1225,13 @@ function MainApp() {
         )}
 
         {(resolvedActiveTab === 'admin-reservas' || resolvedActiveTab === 'admin-calendario') && (
-          <CalendarView />
+          <CalendarView currentUser={currentUser} />
         )}
 
         {resolvedActiveTab === 'admin-clientes' && <ClientsView adminId={currentUser?.id} />}
 
-        {resolvedActiveTab === 'admin-planificaciones' && verticalConfig.enablePlanificaciones && (
-          <PlanificacionesView empresaId={empresaId} />
+        {resolvedActiveTab === 'admin-planificaciones' && (
+          <PlanificacionesView empresaId={empresaId} currentUser={currentUser} />
         )}
 
         {resolvedActiveTab === 'admin-planes' && <PlanesAdminView />}
@@ -1074,18 +1254,15 @@ function MainApp() {
           <AsistenciasView />
         )}
 
-        {resolvedActiveTab === 'admin-bicicletas' &&
-          (verticalConfig.showBicycleMap ||
-            verticalConfig.showCourtManagement ||
-            verticalConfig.showResourceMap) && (
-            <>
-              <AdminSectionBanner
-                title={`Gestión de ${vertical.recursoPlural}`}
-                description={`Monitorea y gestiona el inventario de ${vertical.recursoPlural.toLowerCase()}, estados de mantenimiento y capacidad activa en ${verticalConfig.espacio.toLowerCase()}.`}
-              />
-              <BicicletasAdminView />
-            </>
-          )}
+        {resolvedActiveTab === 'admin-bicicletas' && (
+          <>
+            <AdminSectionBanner
+              title={vertical.navRecursosLabel}
+              description={`Monitorea y gestiona el inventario de ${vertical.recursoPlural.toLowerCase()}, ${vertical.profesionalLabel.toLowerCase()}s asignados, estados de mantenimiento y capacidad activa en ${verticalConfig.espacio.toLowerCase()}.`}
+            />
+            <BicicletasAdminView />
+          </>
+        )}
 
         {resolvedActiveTab === 'admin-caja' && (
           <CashRegister

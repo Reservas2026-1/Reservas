@@ -118,7 +118,7 @@ export default function SidebarLayout({
   onSelectTab,
   currentUser,
   onSignOut,
-  onLogoClick,
+  onLogoClick: _onLogoClick,
   onCreateStudio,
   headerActions,
   footer,
@@ -500,8 +500,11 @@ export default function SidebarLayout({
   }
 
   const getItemLabel = (item: SidebarNavSection['items'][number]): string => {
-    if (item.id === 'cliente-mapa' || item.label === 'Mapa 15 Bicis') {
+    if (item.label === 'Mapa 15 Bicis') {
       return mapNavLabel
+    }
+    if (item.id === 'cliente-mapa') {
+      return item.label || mapNavLabel
     }
     if (item.id === 'admin-bicicletas') {
       return vertical.recursoPlural
@@ -557,74 +560,8 @@ export default function SidebarLayout({
         className={`fixed inset-y-0 left-0 z-50 bg-card border-r border-border flex flex-col pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] transition-all duration-200 ease-in-out shadow-sm ${desktopCollapsed ? 'w-64 lg:w-20' : 'w-64 lg:w-64'
           } ${mobileOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'}`}
       >
-        {/* Cabecera superior del Sidebar con Logo Oficial de Reserly */}
-        <div className="h-16 px-3 border-b border-border flex items-center justify-between gap-2 shrink-0">
-          <button
-            type="button"
-            onClick={() => {
-              if (desktopCollapsed) {
-                setDesktopCollapsed(false)
-              } else {
-                onLogoClick?.()
-                setMobileOpen(false)
-              }
-            }}
-            className={`flex items-center gap-2.5 min-w-0 rounded-lg p-1.5 hover:bg-muted/60 transition-colors text-left ${desktopCollapsed ? 'lg:justify-center' : ''
-              }`}
-            title={desktopCollapsed ? 'Expandir barra lateral' : 'Ir al inicio de Reserly'}
-          >
-            <img
-              src="/Logo_sin_fondo.png"
-              alt="Reserly Logo"
-              className="w-8 h-8 object-contain shrink-0 drop-shadow-xs"
-            />
-            <div className={`flex flex-col min-w-0 ${desktopCollapsed ? 'lg:hidden' : ''}`}>
-              <div className="flex items-center gap-1.5">
-                <span className="font-extrabold text-base tracking-tight text-foreground">
-                  Reserly
-                </span>
-                <span className="text-[10px] uppercase font-bold text-red-600 bg-red-500/10 dark:bg-red-950/40 px-1 py-0.2 rounded border border-red-500/20">
-                  PRO
-                </span>
-              </div>
-              <span className="text-[10px] text-muted-foreground truncate font-medium">
-                Gestión de Reservas
-              </span>
-            </div>
-          </button>
-
-          {/* Botón cerrar en móvil */}
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            className="lg:hidden h-8 w-8 shrink-0 text-muted-foreground hover:text-foreground"
-            onClick={() => setMobileOpen(false)}
-            aria-label="Cerrar menú lateral"
-          >
-            <X className="w-4 h-4" />
-          </Button>
-
-          {/* Único botón para colapsar / expandir en escritorio */}
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            className="hidden lg:inline-flex h-8 w-8 shrink-0 text-muted-foreground hover:text-foreground rounded-lg"
-            onClick={() => setDesktopCollapsed((prev) => !prev)}
-            title={desktopCollapsed ? 'Expandir barra lateral' : 'Colapsar barra lateral'}
-            aria-label={desktopCollapsed ? 'Expandir barra lateral' : 'Colapsar barra lateral'}
-          >
-            {desktopCollapsed ? (
-              <PanelLeftOpen className="w-4 h-4" />
-            ) : (
-              <PanelLeftClose className="w-4 h-4" />
-            )}
-          </Button>
-        </div>
-
         {/* Tarjeta Visual de Identidad del Negocio Activo */}
-        <div className="px-3 pt-3 pb-1 shrink-0">
+        <div className="p-2.5 border-b border-border shrink-0">
           {!desktopCollapsed ? (
             <div className="rounded-xl border border-border/80 bg-white dark:bg-slate-900/90 overflow-hidden shadow-xs hover:border-primary/40 transition-colors">
               {/* Portada del estudio con gradiente suave */}
@@ -639,6 +576,14 @@ export default function SidebarLayout({
                   }}
                 />
                 <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/30 to-transparent" />
+                <button
+                  type="button"
+                  onClick={() => setMobileOpen(false)}
+                  aria-label="Cerrar menú lateral"
+                  className="lg:hidden absolute top-1.5 left-1.5 h-6 w-6 rounded-full bg-black/60 text-white hover:bg-black/80 flex items-center justify-center backdrop-blur-xs transition-colors"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
                 <div className="absolute top-1.5 right-1.5">
                   <Badge
                     variant="secondary"
@@ -705,7 +650,7 @@ export default function SidebarLayout({
             </div>
           ) : (
             /* Vista colapsada en escritorio */
-            <div className="hidden lg:flex flex-col items-center gap-1.5 py-1">
+            <div className="hidden lg:flex flex-col items-center gap-1.5 py-0.5">
               <button
                 type="button"
                 onClick={() => setDesktopCollapsed(false)}
@@ -779,6 +724,136 @@ export default function SidebarLayout({
             </div>
           ))}
         </div>
+
+        {/* Bloque inferior de Perfil de Usuario */}
+        {currentUser && (
+          <div className="relative border-t border-border p-2.5 shrink-0 bg-card" ref={userMenuRef}>
+            {userMenuOpen && (
+              <div className="absolute left-2.5 bottom-full mb-2 w-60 rounded-xl border border-border bg-popover text-popover-foreground shadow-2xl p-2 z-50 animate-in fade-in zoom-in-95 duration-150">
+                {/* Información del usuario */}
+                <div className="p-2.5 border-b border-border/80 mb-1 space-y-1 bg-muted/40 rounded-lg">
+                  <div className="flex items-center gap-2">
+                    <div className="w-8 h-8 rounded-full bg-primary/15 text-primary font-bold flex items-center justify-center text-xs border border-primary/25 shrink-0">
+                      {currentUser.nombre_completo?.charAt(0) || 'U'}
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <p className="text-xs font-bold text-foreground truncate">
+                        {currentUser.nombre_completo}
+                      </p>
+                      <p className="text-[10px] text-muted-foreground truncate font-mono">
+                        {currentUser.email}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-1.5 pt-0.5">
+                    <Badge variant="secondary" className="text-[9px] uppercase font-bold py-0 h-4">
+                      {currentUser.rol}
+                    </Badge>
+                    <span className="text-[10px] text-muted-foreground truncate">
+                      • {studioName}
+                    </span>
+                  </div>
+                </div>
+
+                {/* Acciones de Perfil según rol */}
+                <div className="space-y-0.5">
+                  {currentUser.rol === 'cliente' ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onSelectTab('cliente-perfil')
+                        setUserMenuOpen(false)
+                        setMobileOpen(false)
+                      }}
+                      className="w-full flex items-center gap-2 px-2.5 py-2 rounded-lg text-xs font-medium hover:bg-muted transition-colors text-foreground text-left cursor-pointer"
+                    >
+                      <Sliders className="w-3.5 h-3.5 text-primary" />
+                      <span>Mi Perfil</span>
+                    </button>
+                  ) : (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setPasswordError(null)
+                          setPasswordSuccess(null)
+                          setNewPassword('')
+                          setConfirmPassword('')
+                          setShowNewPassword(false)
+                          setShowConfirmPassword(false)
+                          setUserMenuOpen(false)
+                          setMobileOpen(false)
+                          setPasswordModalOpen(true)
+                        }}
+                        className="w-full flex items-center gap-2 px-2.5 py-2 rounded-lg text-xs font-medium hover:bg-muted transition-colors text-foreground text-left cursor-pointer"
+                      >
+                        <Lock className="w-3.5 h-3.5 text-primary" />
+                        <span>Perfil / Cambiar Contraseña</span>
+                      </button>
+
+                      {(currentUser.rol === 'admin' || currentUser.rol === 'superadmin') && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            handleIrAConfigMarca()
+                            setUserMenuOpen(false)
+                          }}
+                          className="w-full flex items-center gap-2 px-2.5 py-2 rounded-lg text-xs font-medium hover:bg-muted transition-colors text-foreground text-left cursor-pointer"
+                        >
+                          <Sliders className="w-3.5 h-3.5 text-primary" />
+                          <span>Configurar Marca Blanca</span>
+                        </button>
+                      )}
+                    </>
+                  )}
+                </div>
+
+                {/* Cerrar Sesión */}
+                <div className="border-t border-border/80 my-1 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setUserMenuOpen(false)
+                      setMobileOpen(false)
+                      onSignOut()
+                    }}
+                    className="w-full flex items-center gap-2 px-2.5 py-2 rounded-lg text-xs font-bold text-destructive hover:bg-destructive/10 transition-colors text-left cursor-pointer"
+                  >
+                    <LogOut className="w-3.5 h-3.5" />
+                    <span>Cerrar Sesión</span>
+                  </button>
+                </div>
+              </div>
+            )}
+
+            <button
+              type="button"
+              onClick={() => setUserMenuOpen((prev) => !prev)}
+              className={`w-full flex items-center gap-2.5 p-1.5 rounded-xl hover:bg-muted/70 transition-colors border border-transparent hover:border-border text-left group cursor-pointer ${
+                desktopCollapsed ? 'lg:justify-center lg:px-1' : ''
+              }`}
+              title={`Perfil — ${currentUser.nombre_completo || 'Usuario'}`}
+              aria-expanded={userMenuOpen}
+            >
+              <div className="w-8 h-8 rounded-full bg-primary/10 text-primary font-bold flex items-center justify-center text-xs shrink-0 border border-primary/20">
+                {currentUser.nombre_completo?.charAt(0) || 'U'}
+              </div>
+              <div className={`flex-1 min-w-0 leading-tight ${desktopCollapsed ? 'lg:hidden' : ''}`}>
+                <p className="text-xs font-bold text-foreground truncate group-hover:text-primary transition-colors">
+                  {currentUser.nombre_completo}
+                </p>
+                <p className="text-[10px] text-muted-foreground truncate">
+                  {currentUser.email || currentUser.rol}
+                </p>
+              </div>
+              <ChevronsUpDown
+                className={`w-3.5 h-3.5 text-muted-foreground group-hover:text-foreground shrink-0 ${
+                  desktopCollapsed ? 'lg:hidden' : ''
+                }`}
+              />
+            </button>
+          </div>
+        )}
       </aside>
 
       {/* Área de contenido principal con margen izquierdo dinámico en escritorio (lg:) */}
@@ -789,7 +864,7 @@ export default function SidebarLayout({
         {/* Topbar Superior Enriquecido */}
         <header className="sticky top-0 z-40 w-full bg-white/95 dark:bg-slate-950/95 backdrop-blur border-b border-slate-200 dark:border-slate-800 pt-[env(safe-area-inset-top)] shadow-2xs">
           <div className="h-16 px-3 sm:px-6 flex items-center justify-between gap-2 sm:gap-4">
-          {/* A la izquierda: Botón menú móvil + Breadcrumb limpio y discreto */}
+          {/* A la izquierda: Botón menú móvil + Colapsar sidebar escritorio + Breadcrumb limpio */}
           <div className="flex items-center gap-2 sm:gap-3 min-w-0">
             {/* Botón hamburguesa móvil */}
             <Button
@@ -801,6 +876,23 @@ export default function SidebarLayout({
               aria-label="Abrir menú lateral"
             >
               <Menu className="w-5 h-5" />
+            </Button>
+
+            {/* Botón para colapsar / expandir sidebar en escritorio */}
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              className="hidden lg:inline-flex h-9 w-9 shrink-0 text-muted-foreground hover:text-foreground rounded-lg"
+              onClick={() => setDesktopCollapsed((prev) => !prev)}
+              title={desktopCollapsed ? 'Expandir barra lateral' : 'Colapsar barra lateral'}
+              aria-label={desktopCollapsed ? 'Expandir barra lateral' : 'Colapsar barra lateral'}
+            >
+              {desktopCollapsed ? (
+                <PanelLeftOpen className="w-4 h-4" />
+              ) : (
+                <PanelLeftClose className="w-4 h-4" />
+              )}
             </Button>
 
             {/* Breadcrumb sobrio y discreto (sin duplicar títulos ni badges) */}
@@ -906,7 +998,7 @@ export default function SidebarLayout({
               )}
           </div>
 
-          {/* A la derecha: Botón Nueva Reserva + Claro/Oscuro + Notificaciones + Perfil de Usuario */}
+          {/* A la derecha: Acciones + Claro/Oscuro + Notificaciones */}
           <div className="flex items-center gap-1.5 sm:gap-3 shrink-0">
             {/* Acciones adicionales heredadas (ej. botón Vista Previa Alumno) */}
             {headerActions}
@@ -1034,119 +1126,6 @@ export default function SidebarLayout({
               )}
             </div>
 
-            {/* Bloque de usuario interactivo con Dropdown elegante */}
-            {currentUser && (
-              <div className="relative pl-2 border-l border-border" ref={userMenuRef}>
-                <button
-                  type="button"
-                  onClick={() => setUserMenuOpen((prev) => !prev)}
-                  className="flex items-center gap-2 p-1 sm:px-2 sm:py-1 rounded-xl hover:bg-muted/70 transition-colors border border-transparent hover:border-border text-left group cursor-pointer"
-                  title="Opciones de cuenta"
-                  aria-expanded={userMenuOpen}
-                >
-                  <div className="w-8 h-8 rounded-full bg-primary/10 text-primary font-bold flex items-center justify-center text-xs shrink-0 border border-primary/20">
-                    {currentUser.nombre_completo?.charAt(0) || 'U'}
-                  </div>
-                  <div className="hidden lg:flex flex-col text-left leading-tight min-w-0 max-w-[130px]">
-                    <span className="text-xs font-bold text-foreground truncate group-hover:text-primary transition-colors">
-                      {currentUser.nombre_completo}
-                    </span>
-                    <span className="text-[10px] text-muted-foreground truncate font-mono">
-                      {currentUser.email || studioName}
-                    </span>
-                  </div>
-                  <ChevronsUpDown className="w-3.5 h-3.5 text-muted-foreground group-hover:text-foreground hidden sm:block shrink-0" />
-                </button>
-
-                {/* Menú Desplegable Elegante */}
-                {userMenuOpen && (
-                  <div className="absolute right-0 top-full mt-2 w-64 rounded-xl border border-border bg-popover text-popover-foreground shadow-2xl p-2 z-50 animate-in fade-in zoom-in-95 duration-150">
-                    {/* Información del usuario */}
-                    <div className="p-2.5 border-b border-border/80 mb-1 space-y-1 bg-muted/40 rounded-lg">
-                      <div className="flex items-center gap-2">
-                        <div className="w-9 h-9 rounded-full bg-primary/15 text-primary font-bold flex items-center justify-center text-sm border border-primary/25 shrink-0">
-                          {currentUser.nombre_completo?.charAt(0) || 'U'}
-                        </div>
-                        <div className="min-w-0 flex-1">
-                          <p className="text-xs font-bold text-foreground truncate">
-                            {currentUser.nombre_completo}
-                          </p>
-                          <p className="text-[10px] text-muted-foreground truncate font-mono">
-                            {currentUser.email}
-                          </p>
-                        </div>
-                      </div>
-                      <div className="flex items-center gap-1.5 pt-1">
-                        <Badge variant="secondary" className="text-[9px] uppercase font-bold py-0 h-4">
-                          {currentUser.rol}
-                        </Badge>
-                        <span className="text-[10px] text-muted-foreground truncate">
-                          • {studioName}
-                        </span>
-                      </div>
-                    </div>
-
-                    {/* Acceso a Mi Perfil / Marca Blanca */}
-                    <div className="space-y-0.5">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          onSelectTab(
-                            (currentUser?.rol === 'admin' || currentUser?.rol === 'superadmin')
-                              ? 'admin-branding'
-                              : 'cliente-perfil'
-                          )
-                          setUserMenuOpen(false)
-                        }}
-                        className="w-full flex items-center gap-2 px-2.5 py-2 rounded-lg text-xs font-medium hover:bg-muted transition-colors text-foreground text-left cursor-pointer"
-                      >
-                        <Sliders className="w-3.5 h-3.5 text-primary" />
-                        <span>
-                          {(currentUser?.rol === 'admin' || currentUser?.rol === 'superadmin')
-                            ? 'Mi Perfil / Configuración'
-                            : 'Mi Perfil'}
-                        </span>
-                      </button>
-
-                      {(currentUser.rol === 'admin' || currentUser.rol === 'superadmin') && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setPasswordError(null)
-                            setPasswordSuccess(null)
-                            setNewPassword('')
-                            setConfirmPassword('')
-                            setShowNewPassword(false)
-                            setShowConfirmPassword(false)
-                            setUserMenuOpen(false)
-                            setPasswordModalOpen(true)
-                          }}
-                          className="w-full flex items-center gap-2 px-2.5 py-2 rounded-lg text-xs font-medium hover:bg-muted transition-colors text-foreground text-left cursor-pointer"
-                        >
-                          <Lock className="w-3.5 h-3.5 text-primary" />
-                          <span>Seguridad / Cambiar Contraseña</span>
-                        </button>
-                      )}
-                    </div>
-
-                    {/* Cerrar Sesión Destacado */}
-                    <div className="border-t border-border/80 my-1 pt-1">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setUserMenuOpen(false)
-                          onSignOut()
-                        }}
-                        className="w-full flex items-center gap-2 px-2.5 py-2 rounded-lg text-xs font-bold text-destructive hover:bg-destructive/10 transition-colors text-left cursor-pointer"
-                      >
-                        <LogOut className="w-3.5 h-3.5" />
-                        <span>Cerrar Sesión</span>
-                      </button>
-                    </div>
-                  </div>
-                )}
-              </div>
-            )}
           </div>
           </div>
         </header>

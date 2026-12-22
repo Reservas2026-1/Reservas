@@ -45,6 +45,21 @@ interface FormPremiosState {
   puesto3: { premio: string; icono: string }
 }
 
+type ModalidadCortePodio = 'tope_puntos' | 'fin_de_mes'
+
+interface CortePodioConfig {
+  modalidad: ModalidadCortePodio
+  topePuntos: number
+}
+
+const DEFAULT_CORTE_PODIO: CortePodioConfig = {
+  modalidad: 'fin_de_mes',
+  topePuntos: 5000,
+}
+
+const getCortePodioStorageKey = (empresaId: string, planId: string) =>
+  `reserly_podio_corte_${empresaId}_${planId || 'global'}`
+
 const PREMIOS_DEFAULT_CONFIG: Omit<FormPremiosState, 'titulo'> = {
   puesto1: { premio: '1 Mes Gratis + Merchandising', icono: '🥇' },
   puesto2: { premio: '50% de Descuento en renovación', icono: '🥈' },
@@ -103,8 +118,48 @@ export const GamificacionAdminView: React.FC = () => {
   // Estado Entrega de Premios
   const [entregandoPremioId, setEntregandoPremioId] = useState<string | null>(null)
 
+  // Modalidad de corte del podio (persistida en localStorage por empresa y plan/global)
+  const [cortePodio, setCortePodio] = useState<CortePodioConfig>(DEFAULT_CORTE_PODIO)
+
   // Modal Visualización Código QR
   const [alumnoQrSeleccionado, setAlumnoQrSeleccionado] = useState<AlumnoGamificacionResumen | null>(null)
+
+  // Cargar preferencia de corte del podio cuando cambia empresa o plan seleccionado
+  useEffect(() => {
+    if (!empresaId) return
+    const key = getCortePodioStorageKey(empresaId, planSeleccionadoId || 'global')
+    try {
+      const raw = localStorage.getItem(key)
+      if (raw) {
+        const parsed = JSON.parse(raw) as Partial<CortePodioConfig>
+        setCortePodio({
+          modalidad: parsed.modalidad === 'tope_puntos' ? 'tope_puntos' : 'fin_de_mes',
+          topePuntos:
+            typeof parsed.topePuntos === 'number' && parsed.topePuntos > 0
+              ? parsed.topePuntos
+              : 5000,
+        })
+        return
+      }
+    } catch {
+      // Ignorar errores de lectura de localStorage
+    }
+    setCortePodio(DEFAULT_CORTE_PODIO)
+  }, [empresaId, planSeleccionadoId])
+
+  const actualizarCortePodio = useCallback(
+    (next: CortePodioConfig) => {
+      setCortePodio(next)
+      if (!empresaId) return
+      const key = getCortePodioStorageKey(empresaId, planSeleccionadoId || 'global')
+      try {
+        localStorage.setItem(key, JSON.stringify(next))
+      } catch {
+        // Ignorar errores de escritura en localStorage
+      }
+    },
+    [empresaId, planSeleccionadoId]
+  )
 
   // 1. Cargar Reglas XP
   const cargarReglas = useCallback(async () => {
@@ -113,11 +168,8 @@ export const GamificacionAdminView: React.FC = () => {
     try {
       const res = await gamificacionService.obtenerReglasXP(empresaId)
       if (res.error) {
-        toast({
-          variant: 'destructive',
-          title: 'Error al cargar reglas de puntos',
-          description: res.error,
-        })
+        console.warn('No se pudieron cargar reglas_xp (se muestra estado vacío amigable):', res.error)
+        setReglas([])
       } else {
         setReglas(res.data || [])
       }
@@ -173,19 +225,19 @@ export const GamificacionAdminView: React.FC = () => {
       if (res.error) {
         toast({
           variant: 'destructive',
-          title: `Error al cargar ${vertical.clientePlural.toLowerCase()}`,
+          title: 'Error al cargar participantes',
           description: res.error,
         })
       } else {
         setAlumnos(res.data || [])
       }
     } catch (err) {
-      const msg = err instanceof Error ? err.message : `Error al consultar ${vertical.clientePlural.toLowerCase()}`
+      const msg = err instanceof Error ? err.message : 'Error al consultar participantes'
       toast({ variant: 'destructive', title: 'Error', description: msg })
     } finally {
       setLoadingAlumnos(false)
     }
-  }, [empresaId, vertical.clientePlural])
+  }, [empresaId])
 
   // 4. Cargar Premios del Plan o Torneo Global
   const cargarPremios = useCallback(async (planId: string | null) => {
@@ -256,9 +308,10 @@ export const GamificacionAdminView: React.FC = () => {
     )
   }, [reglas, vertical.reglasXpSugeridas])
 
-  // Conteo de alumnos por plan
+  // Conteo de participantes por plan (y total global)
   const conteoAlumnosPorPlan = useMemo(() => {
     const map = new Map<string, number>()
+    map.set('global', alumnos.length)
     for (const a of alumnos) {
       if (a.plan_id) {
         map.set(a.plan_id, (map.get(a.plan_id) || 0) + 1)
@@ -694,12 +747,9 @@ export const GamificacionAdminView: React.FC = () => {
             <Badge variant="outline" className="text-xs font-mono">
               {studioName}
             </Badge>
-            <Badge variant="secondary" className="text-xs font-semibold">
-              {vertical.label}
-            </Badge>
           </div>
           <p className="text-xs text-muted-foreground mt-1">
-            Gestiona las reglas de puntos por esfuerzo y premia la constancia de tus {vertical.clientePlural.toLowerCase()}.
+            Gestiona las reglas de puntos por esfuerzo y premia la constancia de tus participantes.
           </p>
         </div>
 
@@ -765,8 +815,8 @@ export const GamificacionAdminView: React.FC = () => {
             </div>
             <p className="text-[11px] text-muted-foreground">
               {metricasResumen.totalAlumnos > 0
-                ? `${Math.round((metricasResumen.completados / metricasResumen.totalAlumnos) * 100)}% de los ${vertical.clientePlural.toLowerCase()} activos`
-                : `0% de ${vertical.clientePlural.toLowerCase()}`}
+                ? `${Math.round((metricasResumen.completados / metricasResumen.totalAlumnos) * 100)}% de los participantes activos`
+                : '0% de participantes'}
             </p>
           </CardContent>
         </Card>
@@ -988,10 +1038,10 @@ export const GamificacionAdminView: React.FC = () => {
           <div>
             <h2 className="text-lg font-black tracking-tight flex items-center gap-2">
               <Award className="w-5 h-5 text-emerald-500" />
-              <span>Torneo General y Ranking de {vertical.clientePlural}</span>
+              <span>Torneo General y Ranking</span>
             </h2>
             <p className="text-xs text-muted-foreground">
-              Incluye el Ranking General del estudio y ligas segmentadas por cada plan de {vertical.sesionPlural.toLowerCase()}. Premia a los mejores {vertical.clientePlural.toLowerCase()} con podio de recompensas.
+              Incluye el Ranking General del estudio y ligas segmentadas por cada plan. Premia a los mejores participantes con podio de recompensas.
             </p>
           </div>
 
@@ -999,7 +1049,7 @@ export const GamificacionAdminView: React.FC = () => {
             <div className="relative w-full sm:w-64">
               <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground" />
               <Input
-                placeholder={`Buscar ${vertical.clienteSingular.toLowerCase()}...`}
+                placeholder="Buscar participante..."
                 value={busquedaAlumno}
                 onChange={(e) => setBusquedaAlumno(e.target.value)}
                 className="h-9 text-xs pl-8 font-sans"
@@ -1067,7 +1117,7 @@ export const GamificacionAdminView: React.FC = () => {
                     : 'bg-muted text-muted-foreground'
                 }`}
               >
-                {alumnos.length} {alumnos.length === 1 ? vertical.clienteSingular.toLowerCase() : vertical.clientePlural.toLowerCase()}
+                {(conteoAlumnosPorPlan.get('global') ?? alumnos.length)} {(conteoAlumnosPorPlan.get('global') ?? alumnos.length) === 1 ? 'participante' : 'participantes'}
               </Badge>
             </button>
 
@@ -1105,7 +1155,7 @@ export const GamificacionAdminView: React.FC = () => {
                           : 'bg-muted text-muted-foreground'
                       }`}
                     >
-                      {cantAlumnos} {cantAlumnos === 1 ? vertical.clienteSingular.toLowerCase() : vertical.clientePlural.toLowerCase()}
+                      {cantAlumnos} {cantAlumnos === 1 ? 'participante' : 'participantes'}
                     </Badge>
                   </button>
                 )
@@ -1133,8 +1183,8 @@ export const GamificacionAdminView: React.FC = () => {
                 </CardTitle>
                 <CardDescription className="text-xs">
                   {esModoGlobal
-                    ? `Recompensas para los ${vertical.clientePlural.toLowerCase()} que lideren el puntaje general del estudio.`
-                    : `Recompensas para los ${vertical.clientePlural.toLowerCase()} que completen el 100% del plan y lideren el ranking de constancia.`}
+                    ? 'Recompensas para los participantes que lideren el puntaje general del estudio.'
+                    : 'Recompensas para los participantes que completen el 100% del plan y lideren el ranking de constancia.'}
                 </CardDescription>
               </div>
 
@@ -1149,6 +1199,88 @@ export const GamificacionAdminView: React.FC = () => {
                 <span>Configurar Premios</span>
               </Button>
             </CardHeader>
+
+            {/* Selector de Modalidad de Corte del Podio */}
+            <div className="px-4 sm:px-5 py-3 border-b bg-muted/30 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-[11px] font-bold text-muted-foreground uppercase tracking-wider mr-1">
+                  Modalidad de corte:
+                </span>
+                <div className="inline-flex rounded-lg border border-border p-0.5 bg-background">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      actualizarCortePodio({ ...cortePodio, modalidad: 'fin_de_mes' })
+                    }
+                    className={`text-[11px] font-bold px-2.5 py-1 rounded-md transition-colors ${
+                      cortePodio.modalidad === 'fin_de_mes'
+                        ? `${currentPalette.bgClass} text-white shadow-xs`
+                        : 'text-muted-foreground hover:text-foreground'
+                    }`}
+                  >
+                    Corte mensual / fin de mes
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      actualizarCortePodio({ ...cortePodio, modalidad: 'tope_puntos' })
+                    }
+                    className={`text-[11px] font-bold px-2.5 py-1 rounded-md transition-colors ${
+                      cortePodio.modalidad === 'tope_puntos'
+                        ? `${currentPalette.bgClass} text-white shadow-xs`
+                        : 'text-muted-foreground hover:text-foreground'
+                    }`}
+                  >
+                    Por tope de puntos
+                  </button>
+                </div>
+              </div>
+
+              {cortePodio.modalidad === 'tope_puntos' ? (
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-[11px] text-muted-foreground font-semibold">
+                    Meta de puntos:
+                  </span>
+                  {[5000, 10000].map((preset) => (
+                    <button
+                      key={preset}
+                      type="button"
+                      onClick={() =>
+                        actualizarCortePodio({ modalidad: 'tope_puntos', topePuntos: preset })
+                      }
+                      className={`text-[11px] font-mono font-bold px-2.5 py-1 rounded-md border transition-colors ${
+                        cortePodio.topePuntos === preset
+                          ? 'border-amber-500 bg-amber-500/15 text-amber-700 dark:text-amber-300'
+                          : 'border-border bg-background text-muted-foreground hover:text-foreground'
+                      }`}
+                    >
+                      {preset.toLocaleString('es-CO')} pts
+                    </button>
+                  ))}
+                  <div className="flex items-center gap-1.5">
+                    <Input
+                      type="number"
+                      min={100}
+                      step={500}
+                      aria-label="Tope personalizado de puntos"
+                      value={cortePodio.topePuntos}
+                      onChange={(e) => {
+                        const val = Number.parseInt(e.target.value, 10)
+                        if (!Number.isNaN(val) && val > 0) {
+                          actualizarCortePodio({ modalidad: 'tope_puntos', topePuntos: val })
+                        }
+                      }}
+                      className="h-7 w-24 text-xs font-mono"
+                    />
+                    <span className="text-[11px] text-muted-foreground font-mono">pts</span>
+                  </div>
+                </div>
+              ) : (
+                <Badge variant="outline" className="text-[11px] font-medium self-start lg:self-auto">
+                  Cierre automático al finalizar el mes
+                </Badge>
+              )}
+            </div>
 
             <CardContent className="p-4 sm:p-5">
               {loadingPremios ? (
@@ -1237,7 +1369,7 @@ export const GamificacionAdminView: React.FC = () => {
                 <div className="h-56 flex items-center justify-center">
                   <Loader2 className="w-6 h-6 animate-spin text-muted-foreground" />
                   <span className="text-xs text-muted-foreground ml-2">
-                    Cargando ranking de {vertical.clientePlural.toLowerCase()}...
+                    Cargando ranking de participantes...
                   </span>
                 </div>
               ) : alumnosDelPlan.length === 0 ? (
@@ -1245,11 +1377,11 @@ export const GamificacionAdminView: React.FC = () => {
                   <Award className="w-8 h-8 mx-auto opacity-30 text-emerald-500" />
                   <p className="font-semibold text-foreground">
                     {esModoGlobal
-                      ? `Aún no hay ${vertical.clientePlural.toLowerCase()} registrados con actividad en el estudio.`
-                      : `No hay ${vertical.clientePlural.toLowerCase()} inscritos con el plan "${planActual?.nombre || 'seleccionado'}".`}
+                      ? 'Aún no hay participantes registrados con actividad en el estudio.'
+                      : `No hay participantes inscritos con el plan "${planActual?.nombre || 'seleccionado'}".`}
                   </p>
                   <p className="text-[11px] text-muted-foreground">
-                    Los {vertical.clientePlural.toLowerCase()} aparecerán aquí automáticamente en cuanto acumulen asistencias o puntos.
+                    Los participantes aparecerán aquí automáticamente en cuanto acumulen asistencias o puntos.
                   </p>
                 </div>
               ) : (
@@ -1270,7 +1402,7 @@ export const GamificacionAdminView: React.FC = () => {
                           key={alumno.usuario_id}
                           className="p-4 sm:p-5 flex flex-col md:flex-row md:items-center justify-between gap-4 hover:bg-muted/10 transition-colors"
                         >
-                          {/* Columna Alumno y Puesto */}
+                          {/* Columna Participante y Puesto */}
                           <div className="flex items-center gap-3 min-w-0">
                             {/* Medalla o Puesto */}
                             <div
@@ -1311,6 +1443,23 @@ export const GamificacionAdminView: React.FC = () => {
                                 >
                                   Nivel {alumno.nivel}
                                 </Badge>
+                                {alumno.plan_nombre && (
+                                  <Badge
+                                    variant="outline"
+                                    className="text-[10px] font-semibold bg-primary/5 text-foreground border-primary/25"
+                                  >
+                                    {alumno.plan_nombre}
+                                  </Badge>
+                                )}
+                                {cortePodio.modalidad === 'tope_puntos' &&
+                                  alumno.puntos_acumulados >= cortePodio.topePuntos && (
+                                    <Badge
+                                      variant="secondary"
+                                      className="text-[10px] font-black bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30"
+                                    >
+                                      Tope {cortePodio.topePuntos.toLocaleString('es-CO')} pts
+                                    </Badge>
+                                  )}
                                 {planCompletado && (
                                   <Badge
                                     variant="secondary"
@@ -1325,10 +1474,10 @@ export const GamificacionAdminView: React.FC = () => {
                               <div className="text-xs text-muted-foreground flex flex-wrap items-center gap-2">
                                 <span>{alumno.email}</span>
                                 {alumno.codigo_qr && (
-                                  <button
-                                    type="button"
-                                    onClick={() => setAlumnoQrSeleccionado(alumno)}
-                                    title={`Ver código QR del ${vertical.clienteSingular.toLowerCase()}`}
+                                    <button
+                                      type="button"
+                                      onClick={() => setAlumnoQrSeleccionado(alumno)}
+                                      title="Ver código QR del participante"
                                     className="inline-flex items-center gap-1 font-mono text-[10px] bg-muted hover:bg-muted/80 text-foreground px-1.5 py-0.5 rounded border border-border/60 transition-colors cursor-pointer"
                                   >
                                     <QrCode className="w-3 h-3 text-primary" />
@@ -1619,7 +1768,7 @@ export const GamificacionAdminView: React.FC = () => {
         </div>
       )}
 
-      {/* MODAL VISUALIZACIÓN CÓDIGO QR DEL ALUMNO */}
+      {/* MODAL VISUALIZACIÓN CÓDIGO QR DEL PARTICIPANTE */}
       {alumnoQrSeleccionado && (
         <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
           <Card className="w-full max-w-sm shadow-2xl border-border bg-card overflow-hidden animate-in fade-in zoom-in-95 duration-150">
@@ -1724,7 +1873,7 @@ export const GamificacionAdminView: React.FC = () => {
                     onChange={(e) => setFormRegla({ ...formRegla, puntosXp: e.target.value })}
                   />
                   <p className="text-[10px] text-muted-foreground">
-                    Cada 300 pts el {vertical.clienteSingular.toLowerCase()} sube 1 nivel de maestría.
+                    Cada 300 pts el participante sube 1 nivel de maestría.
                   </p>
                 </div>
 
@@ -1787,7 +1936,7 @@ export const GamificacionAdminView: React.FC = () => {
             <CardHeader className="p-5 pb-3 border-b">
               <CardTitle className="text-base text-destructive">Eliminar Regla de Puntos</CardTitle>
               <CardDescription className="text-xs">
-                ¿Estás seguro de eliminar la regla <strong>{deletingRegla.criterio}</strong>? Los puntos ya otorgados a los {vertical.clientePlural.toLowerCase()} no se verán afectados.
+                ¿Estás seguro de eliminar la regla <strong>{deletingRegla.criterio}</strong>? Los puntos ya otorgados a los participantes no se verán afectados.
               </CardDescription>
             </CardHeader>
             <div className="p-5 flex items-center justify-end gap-2">

@@ -51,6 +51,7 @@ import {
 import { reservasService, type AsistenciaQRResponse } from '@/services/reservasService'
 import { authService, type AlumnoBusqueda } from '@/services/authService'
 import { bicicletasService } from '@/services/bicicletasService'
+import { getRecursoFoto } from '@/lib/recursoFotoStorage'
 import type { EstadoClase, Tables } from '@/types/database'
 
 // Constantes de Fecha y Etiquetas en Español
@@ -116,21 +117,77 @@ function formatHora12(horaStr?: string | null): string {
   return `${String(h12).padStart(2, '0')}:${m} ${ampm}`
 }
 
-export const CalendarView: React.FC = () => {
+export interface CalendarViewProps {
+  currentUser?: Tables<'perfiles'> | null
+}
+
+export const CalendarView: React.FC<CalendarViewProps> = ({ currentUser = null }) => {
   const { currentPalette, empresaId, studioName, estudioActivo } = useBranding()
   const verticalConfig = getConfiguracionVertical(estudioActivo?.tipo_negocio)
   const vertical = getVerticalConfig(estudioActivo?.tipo_negocio)
   const sesionMasculina = ['Turno', 'WOD'].includes(verticalConfig.sesionSingular)
   const capacidadDefault = estudioActivo?.capacidad_sala || 15
+  const esProfesional = currentUser?.rol === 'instructor'
+  const [filtroProfesionalId, setFiltroProfesionalId] = useState<string>(
+    esProfesional && currentUser?.id ? currentUser.id : 'todos'
+  )
+
+  useEffect(() => {
+    if (esProfesional && currentUser?.id) {
+      setFiltroProfesionalId(currentUser.id)
+    }
+  }, [esProfesional, currentUser?.id])
 
   // Pestañas principales
-  const [vistaTab, setVistaTab] = useState<'calendario' | 'horarios_base'>('calendario')
+  const [vistaTab, setVistaTab] = useState<'calendario' | 'por_profesional' | 'horarios_base'>('calendario')
   const [tipoVista, setTipoVista] = useState<'mes' | 'semana'>('mes')
+  const soportaVistaPorProfesional = Boolean(
+    vertical.soportaVistaProfesional || vertical.layoutMapa === 'estaciones_cards'
+  )
 
   // Fecha de referencia del calendario y fecha seleccionada para el panel lateral
   const hoyStr = useMemo(() => toISODate(new Date()), [])
   const [fechaReferencia, setFechaReferencia] = useState<Date>(new Date())
   const [fechaSeleccionada, setFechaSeleccionada] = useState<string>(hoyStr)
+
+  const aplicarFechaObjetivoCalendario = useCallback((fechaStr: string) => {
+    if (!fechaStr || !/^\d{4}-\d{2}-\d{2}$/.test(fechaStr)) return
+    const parsed = new Date(`${fechaStr}T12:00:00`)
+    if (Number.isNaN(parsed.getTime())) return
+    setFechaReferencia(parsed)
+    setFechaSeleccionada(fechaStr)
+    setTipoVista('semana')
+  }, [])
+
+  useEffect(() => {
+    try {
+      const targetDate = sessionStorage.getItem('reserly_calendar_target_date')
+      if (targetDate) {
+        aplicarFechaObjetivoCalendario(targetDate)
+        sessionStorage.removeItem('reserly_calendar_target_date')
+      }
+    } catch {
+      // Ignorar errores de almacenamiento
+    }
+
+    const handleNavigateDate = (event: Event) => {
+      const customEvent = event as CustomEvent<{ fecha?: string }>
+      const fecha = customEvent.detail?.fecha
+      if (fecha) {
+        aplicarFechaObjetivoCalendario(fecha)
+        try {
+          sessionStorage.removeItem('reserly_calendar_target_date')
+        } catch {
+          // Ignorar errores de almacenamiento
+        }
+      }
+    }
+
+    window.addEventListener('reserly:navigate-calendar-date', handleNavigateDate)
+    return () => {
+      window.removeEventListener('reserly:navigate-calendar-date', handleNavigateDate)
+    }
+  }, [aplicarFechaObjetivoCalendario])
 
   // Datos del rango (Mes / Semana) y Datos detallados del Día seleccionado
   const [clasesRango, setClasesRango] = useState<ClaseConOcupacion[]>([])
@@ -400,13 +457,17 @@ export const CalendarView: React.FC = () => {
   // Mapa de clases agrupadas por fecha (YYYY-MM-DD) para acceso rápido en la cuadrícula
   const clasesPorFechaMap = useMemo(() => {
     const map = new Map<string, ClaseConOcupacion[]>()
+    const profActivo = esProfesional && currentUser?.id ? currentUser.id : filtroProfesionalId
     for (const c of clasesRango) {
+      if (profActivo && profActivo !== 'todos' && c.instructor_id !== profActivo) {
+        continue
+      }
       const arr = map.get(c.fecha) || []
       arr.push(c)
       map.set(c.fecha, arr)
     }
     return map
-  }, [clasesRango])
+  }, [clasesRango, esProfesional, currentUser?.id, filtroProfesionalId])
 
   // Carga las clases detalladas del día seleccionado (para el panel lateral y mapa)
   const cargarClasesDia = useCallback(
@@ -550,26 +611,34 @@ export const CalendarView: React.FC = () => {
 
   // Clases del día filtradas
   const clasesDiaFiltradas = useMemo(() => {
-    if (filtroDia === 'todas') return clasesDia
+    const profActivo = esProfesional && currentUser?.id ? currentUser.id : filtroProfesionalId
+    const base =
+      profActivo && profActivo !== 'todos'
+        ? clasesDia.filter((c) => c.instructor_id === profActivo)
+        : clasesDia
+    if (filtroDia === 'todas') return base
     if (filtroDia === 'confirmadas') {
-      return clasesDia.filter(esClaseConfirmada)
+      return base.filter(esClaseConfirmada)
     }
     if (filtroDia === 'pendientes') {
-      return clasesDia.filter(esClaseConCupos)
+      return base.filter(esClaseConCupos)
     }
-    return clasesDia
-  }, [clasesDia, filtroDia])
+    return base
+  }, [clasesDia, filtroDia, esProfesional, currentUser?.id, filtroProfesionalId])
 
   // ==========================================
   // DRAWER: NUEVA RESERVA ADMINISTRATIVA (2 PASOS)
   // ==========================================
 
-  // Abrir Drawer de reserva (opcionalmente preseleccionando una clase)
-  const abrirDrawerNuevaReserva = (clasePreseleccionada?: ClaseAdminDetalle) => {
+  // Abrir Drawer de reserva (opcionalmente preseleccionando una clase y puesto)
+  const abrirDrawerNuevaReserva = (
+    clasePreseleccionada?: ClaseAdminDetalle,
+    puestoNumeroPreseleccionado?: number
+  ) => {
     const claseTarget = clasePreseleccionada || (clasesDia.length > 0 ? clasesDia[0] : null)
     setReservaClaseId(claseTarget?.id || '')
-    setReservaPuestoNumero(null)
-    setReservaModoPuesto('auto')
+    setReservaPuestoNumero(puestoNumeroPreseleccionado ?? null)
+    setReservaModoPuesto(puestoNumeroPreseleccionado ? 'manual' : 'auto')
     setReservaClienteNombre('')
     setReservaClienteEmail('')
     setReservaClienteTelefono('')
@@ -1102,9 +1171,6 @@ export const CalendarView: React.FC = () => {
             <Badge variant="secondary" className="text-xs">
               {studioName}
             </Badge>
-            <Badge variant="outline" className="text-xs font-semibold">
-              {vertical.label}
-            </Badge>
           </div>
           <p className="text-xs text-muted-foreground mt-0.5">
             Gestión full-width interactiva de {vertical.sesionPlural.toLowerCase()} mensuales/semanales,
@@ -1127,6 +1193,20 @@ export const CalendarView: React.FC = () => {
               <CalendarIcon className="w-3.5 h-3.5 mr-1" />
               <span>Calendario</span>
             </Button>
+            {soportaVistaPorProfesional && (
+              <Button
+                type="button"
+                size="sm"
+                variant={vistaTab === 'por_profesional' ? 'default' : 'ghost'}
+                onClick={() => setVistaTab('por_profesional')}
+                className={`h-8 text-xs font-bold gap-1 ${
+                  vistaTab === 'por_profesional' ? `${currentPalette.bgClass} text-white` : ''
+                }`}
+              >
+                <Users className="w-3.5 h-3.5" />
+                <span>Por Profesional / Puesto</span>
+              </Button>
+            )}
             <Button
               type="button"
               size="sm"
@@ -1141,8 +1221,37 @@ export const CalendarView: React.FC = () => {
             </Button>
           </div>
 
-          {vistaTab === 'calendario' && (
+          {(vistaTab === 'calendario' || vistaTab === 'por_profesional') && (
             <>
+              {/* Filtro por Profesional */}
+              <div className="flex items-center gap-1.5">
+                <select
+                  value={esProfesional && currentUser?.id ? currentUser.id : filtroProfesionalId}
+                  disabled={esProfesional}
+                  onChange={(e) => {
+                    if (!esProfesional) setFiltroProfesionalId(e.target.value)
+                  }}
+                  aria-label={`Filtrar por ${vertical.profesionalSingularLabel}`}
+                  className="h-8 px-2.5 text-xs rounded-md border border-input bg-background font-medium disabled:opacity-70"
+                >
+                  {!esProfesional && (
+                    <option value="todos">Todos ({vertical.profesionalesPlural})</option>
+                  )}
+                  {instructoresEstudio.map((inst) => (
+                    <option key={inst.id} value={inst.id}>
+                      {vertical.profesionalSingularLabel}: {inst.nombre_completo}
+                    </option>
+                  ))}
+                  {esProfesional &&
+                    currentUser &&
+                    !instructoresEstudio.some((i) => i.id === currentUser.id) && (
+                      <option value={currentUser.id}>
+                        {vertical.profesionalSingularLabel}: {currentUser.nombre_completo}
+                      </option>
+                    )}
+                </select>
+              </div>
+
               {/* Botón de Escáner QR de Recepción */}
               <Button
                 type="button"
@@ -1205,9 +1314,204 @@ export const CalendarView: React.FC = () => {
       )}
 
       {/* ========================================== */}
-      {/* 2. VISTA DE HORARIOS BASE (PLANTILLAS)     */}
+      {/* 2. VISTA POR PROFESIONAL / PUESTO          */}
       {/* ========================================== */}
-      {vistaTab === 'horarios_base' ? (
+      {vistaTab === 'por_profesional' ? (
+        <Card className="border-border/80 shadow-sm overflow-hidden">
+          <CardHeader className="p-4 sm:p-5 border-b bg-muted/20 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <CardTitle className="text-base flex items-center gap-2">
+                <Users className={`w-4 h-4 ${currentPalette.textClass}`} />
+                <span>Agenda por {vertical.profesionalLabel} / {vertical.recursoSingular}</span>
+              </CardTitle>
+              <CardDescription className="text-xs">
+                Visualiza la disponibilidad por cada {vertical.recursoSingular.toLowerCase()} activo en {vertical.navRecursosLabel.toLowerCase()}.
+              </CardDescription>
+            </div>
+
+            <div className="flex items-center gap-1.5 flex-wrap">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="h-8 px-2 text-xs"
+                onClick={() => {
+                  const d = new Date(`${fechaSeleccionada}T12:00:00`)
+                  d.setDate(d.getDate() - 1)
+                  setFechaSeleccionada(toISODate(d))
+                }}
+              >
+                <ChevronLeft className="w-4 h-4" />
+              </Button>
+              <Input
+                type="date"
+                value={fechaSeleccionada}
+                onChange={(e) => {
+                  if (e.target.value) setFechaSeleccionada(e.target.value)
+                }}
+                className="h-8 w-auto text-xs font-semibold"
+              />
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="h-8 px-2 text-xs"
+                onClick={() => {
+                  const d = new Date(`${fechaSeleccionada}T12:00:00`)
+                  d.setDate(d.getDate() + 1)
+                  setFechaSeleccionada(toISODate(d))
+                }}
+              >
+                <ChevronRight className="w-4 h-4" />
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="h-8 text-xs font-semibold"
+                onClick={() => setFechaSeleccionada(hoyStr)}
+              >
+                Hoy
+              </Button>
+            </div>
+          </CardHeader>
+
+          <CardContent className="p-4">
+            {loadingDia ? (
+              <div className="h-52 flex items-center justify-center">
+                <Loader2 className={`w-6 h-6 animate-spin ${currentPalette.textClass}`} />
+              </div>
+            ) : bicicletasActivas.length === 0 ? (
+              <div className="p-8 text-center text-xs text-muted-foreground">
+                No hay {vertical.recursoPlural.toLowerCase()} activos registrados en{' '}
+                <span className="font-semibold text-foreground">{vertical.navRecursosLabel}</span>.
+              </div>
+            ) : clasesDia.length === 0 ? (
+              <div className="p-8 text-center text-xs text-muted-foreground space-y-2">
+                <p>
+                  No hay franjas horarias ni {vertical.sesionPlural.toLowerCase()} programadas para el{' '}
+                  <span className="font-semibold text-foreground">{fechaSeleccionada}</span>.
+                </p>
+              </div>
+            ) : (
+              <div className="overflow-x-auto pb-2">
+                <div className="grid grid-flow-col auto-cols-[minmax(240px,1fr)] gap-3 min-w-max">
+                  {bicicletasActivas.map((bici) => {
+                    const foto = getRecursoFoto(empresaId, bici.id, bici.codigo)
+                    const nombreProfesional =
+                      bici.modelo && bici.modelo !== vertical.placeholderModelo
+                        ? bici.modelo
+                        : `${vertical.profesionalLabel} #${bici.numero}`
+
+                    return (
+                      <div
+                        key={bici.id}
+                        className="rounded-xl border border-border bg-card flex flex-col overflow-hidden"
+                      >
+                        <div className="p-3 border-b bg-muted/30 flex items-center gap-2.5">
+                          {foto ? (
+                            <img
+                              src={foto}
+                              alt={nombreProfesional}
+                              className="w-10 h-10 rounded-full object-cover border border-border shrink-0"
+                            />
+                          ) : (
+                            <div
+                              className={`w-10 h-10 rounded-full flex items-center justify-center shrink-0 bg-primary/10 ${currentPalette.textClass} font-bold text-xs`}
+                            >
+                              {nombreProfesional.slice(0, 2).toUpperCase()}
+                            </div>
+                          )}
+                          <div className="min-w-0">
+                            <p className="text-xs font-black text-foreground truncate" title={nombreProfesional}>
+                              {nombreProfesional}
+                            </p>
+                            <p className="text-[11px] text-muted-foreground truncate">
+                              {vertical.recursoSingular} #{bici.numero}
+                              {bici.codigo ? ` • ${bici.codigo}` : ''}
+                            </p>
+                          </div>
+                        </div>
+
+                        <div className="p-2.5 space-y-2 flex-1">
+                          {clasesDia.map((clase) => {
+                            const reservaPuesto = clase.alumnos.find(
+                              (a) =>
+                                a.estado !== 'cancelada' &&
+                                (a.bicicletaId === bici.id || a.bicicletaNumero === bici.numero)
+                            )
+                            const horaLabel = `${formatHora12(clase.hora_inicio)} - ${formatHora12(clase.hora_fin)}`
+
+                            if (reservaPuesto) {
+                              return (
+                                <div
+                                  key={`${bici.id}-${clase.id}`}
+                                  className="rounded-lg border border-amber-500/30 bg-amber-500/10 p-2.5 space-y-1 text-xs"
+                                >
+                                  <div className="flex items-center justify-between gap-1">
+                                    <span className="font-mono text-[10px] font-bold text-muted-foreground">
+                                      {horaLabel}
+                                    </span>
+                                    <Badge
+                                      variant="secondary"
+                                      className="text-[9px] font-bold bg-amber-500/20 text-amber-800 dark:text-amber-300"
+                                    >
+                                      Ocupado
+                                    </Badge>
+                                  </div>
+                                  <p className="font-bold text-foreground truncate" title={reservaPuesto.clienteNombre}>
+                                    {reservaPuesto.clienteNombre}
+                                  </p>
+                                  <p className="text-[11px] text-muted-foreground truncate" title={clase.titulo}>
+                                    {clase.titulo}
+                                  </p>
+                                </div>
+                              )
+                            }
+
+                            return (
+                              <div
+                                key={`${bici.id}-${clase.id}`}
+                                className="rounded-lg border border-emerald-500/25 bg-emerald-500/5 p-2.5 flex items-center justify-between gap-2 text-xs"
+                              >
+                                <div className="min-w-0">
+                                  <div className="flex items-center gap-1.5">
+                                    <span className="font-mono text-[10px] font-bold text-muted-foreground">
+                                      {horaLabel}
+                                    </span>
+                                    <Badge
+                                      variant="secondary"
+                                      className="text-[9px] font-bold bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+                                    >
+                                      Libre
+                                    </Badge>
+                                  </div>
+                                  <p className="text-[11px] font-medium text-foreground truncate mt-0.5" title={clase.titulo}>
+                                    {clase.titulo}
+                                  </p>
+                                </div>
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  variant="outline"
+                                  onClick={() => abrirDrawerNuevaReserva(clase, bici.numero)}
+                                  className="h-7 px-2 text-[11px] font-bold shrink-0"
+                                >
+                                  Agendar
+                                </Button>
+                              </div>
+                            )
+                          })}
+                        </div>
+                      </div>
+                    )
+                  })}
+                </div>
+              </div>
+            )}
+          </CardContent>
+        </Card>
+      ) : vistaTab === 'horarios_base' ? (
         <Card className="border-border/80 shadow-sm">
           <CardHeader className="p-5 pb-3 border-b flex flex-row items-center justify-between">
             <div>

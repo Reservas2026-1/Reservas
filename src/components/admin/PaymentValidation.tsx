@@ -228,9 +228,6 @@ export const PaymentValidation: React.FC<PaymentValidationProps> = ({
                 <Badge variant="outline" className="text-xs font-mono">
                   {studioName}
                 </Badge>
-                <Badge variant="secondary" className="text-xs font-semibold">
-                  {verticalConfig.etiquetaNegocio}
-                </Badge>
                 <Badge variant="destructive" className="text-xs font-mono font-bold">
                   {pagos.length} pendientes
                 </Badge>

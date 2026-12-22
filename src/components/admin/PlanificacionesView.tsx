@@ -2,7 +2,7 @@ import { useEffect, useState, useCallback, useMemo } from 'react'
 import {
   Loader2,
   CalendarDays,
-  Sparkles,
+  // Sparkles,
   RefreshCw,
   Trash2,
   ClipboardList,
@@ -35,16 +35,20 @@ import {
 import { toast } from '@/components/ui/use-toast'
 import { useBranding } from '@/context/BrandingContext'
 import { getVerticalConfig } from '@/config/verticalsConfig'
-import { HybridHourSelector, addMinutesToTime } from '@/components/admin/HybridHourSelector'
+import { /* HybridHourSelector, */ addMinutesToTime } from '@/components/admin/HybridHourSelector'
 import {
   generarProgramacionMasiva,
-  crearClaseEspecial,
 } from '@/services/clasesService'
 import { bicicletasService } from '@/services/bicicletasService'
 import { adminService, type ClaseAdminDetalle } from '@/services/adminService'
 import type { Tables } from '@/types/database'
 
-const DIAS_SEMANA = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom']
+const DIAS_POR_PERIODICIDAD: Record<'diaria' | 'semanal' | 'quincenal' | 'mensual', number> = {
+  diaria: 4,
+  semanal: 7,
+  quincenal: 15,
+  mensual: 30,
+}
 const DURACION_PRESETS = [30, 45, 60, 90, 120]
 const HORAS_RAPIDAS_MASIVAS = Array.from({ length: 19 }, (_, idx) => {
   const hour = idx + 5
@@ -74,29 +78,38 @@ function sortUniqueTimes(times: string[]): string[] {
 
 interface PlanificacionesViewProps {
   empresaId?: string
+  currentUser?: Tables<'perfiles'> | null
 }
 
-export default function PlanificacionesView({ empresaId: propEmpresaId }: PlanificacionesViewProps) {
+export default function PlanificacionesView({
+  empresaId: propEmpresaId,
+  currentUser = null,
+}: PlanificacionesViewProps) {
   const { empresaId: ctxEmpresaId, currentPalette, studioName, estudioActivo, verticalConfig } = useBranding()
   const vertical = getVerticalConfig(estudioActivo?.tipo_negocio)
   const sesionMasculina = ['Turno', 'WOD'].includes(verticalConfig.sesionSingular)
   const empresaId = propEmpresaId || ctxEmpresaId
+  const esProfesional = currentUser?.rol === 'instructor'
+
+  // Profesionales de la empresa
+  const [profesionales, setProfesionales] = useState<Tables<'perfiles'>[]>([])
+  const [loadingProfesionales, setLoadingProfesionales] = useState<boolean>(false)
+  const [selectedProfesionalId, setSelectedProfesionalId] = useState<string>(
+    esProfesional && currentUser?.id ? currentUser.id : 'todos'
+  )
 
   // Form masivo
   const [periodicidad, setPeriodicidad] = useState<'diaria' | 'semanal' | 'quincenal' | 'mensual'>('semanal')
-  const [numClases, setNumClases] = useState<number>(7)
   const [fechaInicio, setFechaInicio] = useState<Date | undefined>(new Date())
   const [tituloMasivo, setTituloMasivo] = useState<string>(verticalConfig.ejemploSesion)
-  const [capacidadMasiva, setCapacidadMasiva] = useState<number>(estudioActivo?.capacidad_sala || 15)
-  const [horarioBaseId, setHorarioBaseId] = useState<string>('manual')
   const [duracionMinutos, setDuracionMinutos] = useState<number>(vertical.duracionDefaultMinutos)
   const [selectedStartTimes, setSelectedStartTimes] = useState<string[]>(['06:00'])
-  const [customHoraInput, setCustomHoraInput] = useState<string>('08:30')
   const [bloqueInicio, setBloqueInicio] = useState<string>('17:00')
   const [bloqueFin, setBloqueFin] = useState<string>('21:00')
+  const [incluirFestivos, setIncluirFestivos] = useState<boolean>(false)
   const [generando, setGenerando] = useState<boolean>(false)
 
-  // Form clase especial
+  /* Form clase especial (oculto temporalmente)
   const [especialFecha, setEspecialFecha] = useState<Date | undefined>(new Date())
   const [especialTitulo, setEspecialTitulo] = useState<string>(
     `${verticalConfig.sesionSingular} Especial`
@@ -107,10 +120,9 @@ export default function PlanificacionesView({ empresaId: propEmpresaId }: Planif
   const [especialHoraInicio, setEspecialHoraInicio] = useState<string>('18:00')
   const [especialHoraFin, setEspecialHoraFin] = useState<string>('18:45')
   const [creandoEspecial, setCreandoEspecial] = useState<boolean>(false)
+  */
 
   // Datos reales del backend
-  const [horariosBase, setHorariosBase] = useState<Tables<'horarios_base'>[]>([])
-  const [loadingHorarios, setLoadingHorarios] = useState<boolean>(true)
   const [clasesProgramadas, setClasesProgramadas] = useState<ClaseAdminDetalle[]>([])
   const [loadingClases, setLoadingClases] = useState<boolean>(true)
   const [eliminandoId, setEliminandoId] = useState<string | null>(null)
@@ -187,9 +199,26 @@ export default function PlanificacionesView({ empresaId: propEmpresaId }: Planif
         }
       }
 
+      // 5. Filtro por Profesional
+      const profFiltro = esProfesional && currentUser?.id ? currentUser.id : selectedProfesionalId
+      if (profFiltro && profFiltro !== 'todos') {
+        if (clase.instructor_id !== profFiltro) {
+          return false
+        }
+      }
+
       return true
     })
-  }, [clasesProgramadas, filtroFechaPuntual, filtroRango, filtroTurno, busquedaTitulo])
+  }, [
+    clasesProgramadas,
+    filtroFechaPuntual,
+    filtroRango,
+    filtroTurno,
+    busquedaTitulo,
+    esProfesional,
+    currentUser?.id,
+    selectedProfesionalId,
+  ])
 
   const totalClasesFiltradas = clasesFiltradas.length
   const totalPaginas = Math.max(1, Math.ceil(totalClasesFiltradas / ITEMS_PER_PAGE))
@@ -201,30 +230,9 @@ export default function PlanificacionesView({ empresaId: propEmpresaId }: Planif
   }, [clasesFiltradas, paginaValida])
 
   const cargarHorariosYClases = useCallback(async () => {
-    setLoadingHorarios(true)
     setLoadingClases(true)
     try {
-      const [horariosRes, clasesRes] = await Promise.all([
-        adminService.getHorariosBase(empresaId, true),
-        adminService.getClasesAdmin(empresaId),
-      ])
-
-      if (horariosRes.error) {
-        toast({
-          variant: 'destructive',
-          title: 'Error cargando horarios base',
-          description: horariosRes.error,
-        })
-      } else {
-        const list = horariosRes.data || []
-        setHorariosBase(list)
-        if (list.length > 0) {
-          setHorarioBaseId(list[0].id)
-          setSelectedStartTimes([list[0].hora_inicio.slice(0, 5)])
-        } else {
-          setHorarioBaseId('manual')
-        }
-      }
+      const clasesRes = await adminService.getClasesAdmin(empresaId)
 
       if (clasesRes.error) {
         toast({
@@ -236,53 +244,61 @@ export default function PlanificacionesView({ empresaId: propEmpresaId }: Planif
         setClasesProgramadas(clasesRes.data || [])
       }
     } finally {
-      setLoadingHorarios(false)
       setLoadingClases(false)
     }
   }, [empresaId])
 
+  /* Sincronización de capacidad para clase especial (oculta temporalmente)
   const estudioCapacidadKey = `${estudioActivo?.id ?? ''}:${estudioActivo?.capacidad_sala ?? ''}`
   const [prevEstudioCapacidadKey, setPrevEstudioCapacidadKey] = useState(estudioCapacidadKey)
   if (estudioCapacidadKey !== prevEstudioCapacidadKey) {
     setPrevEstudioCapacidadKey(estudioCapacidadKey)
     if (estudioActivo?.capacidad_sala && estudioActivo.capacidad_sala > 0) {
-      setCapacidadMasiva(estudioActivo.capacidad_sala)
       setEspecialCapacidad(estudioActivo.capacidad_sala)
     }
   }
+  */
 
   useEffect(() => {
     setDuracionMinutos(vertical.duracionDefaultMinutos)
   }, [vertical.key, vertical.duracionDefaultMinutos])
 
   useEffect(() => {
+    if (esProfesional && currentUser?.id) {
+      setSelectedProfesionalId(currentUser.id)
+    }
+  }, [esProfesional, currentUser?.id])
+
+  useEffect(() => {
+    let cancelled = false
+    const cargarProfesionales = async () => {
+      if (!empresaId) return
+      setLoadingProfesionales(true)
+      try {
+        const res = await adminService.getClientesConTiqueteras(empresaId, undefined, 'instructor')
+        if (!cancelled && res.data) {
+          setProfesionales(res.data.map((item) => item.cliente))
+        }
+      } finally {
+        if (!cancelled) setLoadingProfesionales(false)
+      }
+    }
+    void cargarProfesionales()
+    return () => {
+      cancelled = true
+    }
+  }, [empresaId])
+
+  useEffect(() => {
     cargarHorariosYClases()
   }, [cargarHorariosYClases])
 
-  const handleSelectHorarioBase = (id: string) => {
-    setHorarioBaseId(id)
-    if (id !== 'manual') {
-      const h = horariosBase.find((item) => item.id === id)
-      if (h) {
-        setSelectedStartTimes([h.hora_inicio.slice(0, 5)])
-      }
-    }
-  }
-
   const toggleStartTime = (hhmm: string) => {
-    setHorarioBaseId('manual')
     setSelectedStartTimes((prev) =>
       prev.includes(hhmm)
         ? prev.filter((item) => item !== hhmm)
         : sortUniqueTimes([...prev, hhmm])
     )
-  }
-
-  const handleAddCustomTime = () => {
-    const clean = customHoraInput.trim().slice(0, 5)
-    if (!clean) return
-    setHorarioBaseId('manual')
-    setSelectedStartTimes((prev) => sortUniqueTimes([...prev, clean]))
   }
 
   const handleGenerarBloque = () => {
@@ -308,12 +324,11 @@ export default function PlanificacionesView({ empresaId: propEmpresaId }: Planif
       generated.push(`${hh}:${mm}`)
     }
 
-    setHorarioBaseId('manual')
     setSelectedStartTimes((prev) => sortUniqueTimes([...prev, ...generated]))
   }
 
   const handleGenerate = async () => {
-    if (selectedStartTimes.length === 0 && horarioBaseId === 'manual') {
+    if (selectedStartTimes.length === 0) {
       toast({
         variant: 'destructive',
         title: 'Selecciona al menos una hora',
@@ -325,27 +340,41 @@ export default function PlanificacionesView({ empresaId: propEmpresaId }: Planif
     const fechaStr = fechaInicio
       ? fechaInicio.toISOString().split('T')[0]
       : new Date().toISOString().split('T')[0]
-    const capacidadObjetivo = capacidadMasiva || estudioActivo?.capacidad_sala || 15
+    const diasCalculados = DIAS_POR_PERIODICIDAD[periodicidad]
     const duracionEfectiva = Math.max(15, Math.min(240, duracionMinutos || vertical.duracionDefaultMinutos))
-    const horariosPayload =
-      selectedStartTimes.length > 0
-        ? selectedStartTimes.map((h) => ({
-            horaInicio: h,
-            horaFin: addMinutesToTime(h, duracionEfectiva),
-          }))
+    const horariosPayload = selectedStartTimes.map((h) => ({
+      horaInicio: h,
+      horaFin: addMinutesToTime(h, duracionEfectiva),
+    }))
+
+    const instructorAsignado =
+      esProfesional && currentUser?.id
+        ? currentUser.id
+        : selectedProfesionalId !== 'todos'
+        ? selectedProfesionalId
         : undefined
 
     setGenerando(true)
     try {
+      const biciRes = await bicicletasService.obtenerBicicletas(empresaId, {
+        soloActivas: true,
+      })
+      const disponibles = (biciRes.data || []).filter(
+        (b) => b.activo && b.estado === 'disponible'
+      )
+      const capacidadObjetivo =
+        disponibles.length > 0 ? disponibles.length : estudioActivo?.capacidad_sala || 1
+
       const res = await generarProgramacionMasiva({
         empresaId,
         tipo: periodicidad,
-        dias: numClases,
+        dias: diasCalculados,
         fechaInicio: fechaStr,
-        horarioBaseId: horarioBaseId !== 'manual' ? horarioBaseId : undefined,
         horarios: horariosPayload,
         titulo: tituloMasivo.trim() || undefined,
+        instructorId: instructorAsignado,
         capacidad: capacidadObjetivo,
+        incluirFestivos,
       })
 
       if (res.error) {
@@ -357,16 +386,34 @@ export default function PlanificacionesView({ empresaId: propEmpresaId }: Planif
         return
       }
 
-      const syncRes = await bicicletasService.sincronizarCapacidadSala(empresaId, capacidadObjetivo)
-      if (!syncRes.success && syncRes.error) {
-        console.warn('Aviso al sincronizar los puestos para la programación:', syncRes.error)
-      }
-
       const count = res.data?.length || 0
+      try {
+        sessionStorage.setItem('reserly_calendar_target_date', fechaStr)
+      } catch {
+        // Ignorar errores de almacenamiento
+      }
+      window.dispatchEvent(
+        new CustomEvent('reserly:navigate-calendar-date', { detail: { fecha: fechaStr } })
+      )
       toast({
         variant: 'success',
         title: 'Programación generada con éxito',
-        description: `Se crearon ${count} ${verticalConfig.sesionPlural.toLowerCase()} (excluyendo domingos y festivos). Sala y puestos sincronizados a ${capacidadObjetivo} ${verticalConfig.recursoPlural.toLowerCase()}.`,
+        description: `Se crearon ${count} ${verticalConfig.sesionPlural.toLowerCase()} (${
+          incluirFestivos ? 'incluyendo festivos, excluyendo domingos' : 'excluyendo domingos y festivos'
+        }). Capacidad aplicada: ${capacidadObjetivo} ${verticalConfig.recursoPlural.toLowerCase()}.`,
+        action: {
+          label: 'Ver semana programada',
+          onClick: () => {
+            try {
+              sessionStorage.setItem('reserly_calendar_target_date', fechaStr)
+            } catch {
+              // Ignorar errores de almacenamiento
+            }
+            window.dispatchEvent(
+              new CustomEvent('reserly:navigate-calendar-date', { detail: { fecha: fechaStr } })
+            )
+          },
+        },
       })
       cargarHorariosYClases()
     } catch (err) {
@@ -380,11 +427,19 @@ export default function PlanificacionesView({ empresaId: propEmpresaId }: Planif
     }
   }
 
+  /* Handler de clase especial (oculto temporalmente)
   const handleAddEspecial = async () => {
     const fechaStr = especialFecha
       ? especialFecha.toISOString().split('T')[0]
       : new Date().toISOString().split('T')[0]
     const capacidadObjetivo = especialCapacidad || estudioActivo?.capacidad_sala || 15
+
+    const instructorAsignado =
+      esProfesional && currentUser?.id
+        ? currentUser.id
+        : selectedProfesionalId !== 'todos'
+        ? selectedProfesionalId
+        : undefined
 
     setCreandoEspecial(true)
     try {
@@ -393,6 +448,7 @@ export default function PlanificacionesView({ empresaId: propEmpresaId }: Planif
         fecha: fechaStr,
         horaInicio: `${especialHoraInicio.slice(0, 5)}:00`,
         horaFin: `${especialHoraFin.slice(0, 5)}:00`,
+        instructorId: instructorAsignado,
         titulo: especialTitulo.trim() || 'Clase Especial',
         capacidad: capacidadObjetivo,
       })
@@ -406,15 +462,10 @@ export default function PlanificacionesView({ empresaId: propEmpresaId }: Planif
         return
       }
 
-      const syncRes = await bicicletasService.sincronizarCapacidadSala(empresaId, capacidadObjetivo)
-      if (!syncRes.success && syncRes.error) {
-        console.warn('Aviso al sincronizar los puestos para la clase especial:', syncRes.error)
-      }
-
       toast({
         variant: 'success',
         title: `${verticalConfig.sesionSingular} especial agregada`,
-        description: `Programada para el ${fechaStr} (${especialHoraInicio} - ${especialHoraFin}). Sala y puestos sincronizados a ${capacidadObjetivo} ${verticalConfig.recursoPlural.toLowerCase()}.`,
+        description: `Programada para el ${fechaStr} (${especialHoraInicio} - ${especialHoraFin}). Capacidad aplicada: ${capacidadObjetivo} ${verticalConfig.recursoPlural.toLowerCase()}.`,
       })
       cargarHorariosYClases()
     } catch (err) {
@@ -427,6 +478,7 @@ export default function PlanificacionesView({ empresaId: propEmpresaId }: Planif
       setCreandoEspecial(false)
     }
   }
+  */
 
   const handleEliminarClase = async (clase: ClaseAdminDetalle) => {
     setEliminandoId(clase.id)
@@ -464,9 +516,6 @@ export default function PlanificacionesView({ empresaId: propEmpresaId }: Planif
             <Badge variant="outline" className="text-xs font-mono">
               {studioName}
             </Badge>
-            <Badge variant="secondary" className="text-xs font-semibold">
-              {verticalConfig.etiquetaNegocio}
-            </Badge>
           </div>
           <p className="text-xs text-muted-foreground mt-0.5">
             Genera programación masiva omitiendo domingos/festivos en Colombia o programa{' '}
@@ -490,13 +539,49 @@ export default function PlanificacionesView({ empresaId: propEmpresaId }: Planif
       {/* Formulario principal: Planificación Masiva */}
       <Card className="border-border/80 shadow-sm">
         <CardHeader className="p-5 pb-3 border-b">
-          <CardTitle className="text-base flex items-center gap-2">
-            <CalendarDays className={`w-4 h-4 ${currentPalette.textClass}`} />
-            <span>Generar Planificación Masiva</span>
-          </CardTitle>
-          <CardDescription className="text-xs">
-            Selecciona una plantilla de horario base o define múltiples horas con duración configurable (+{duracionMinutos} min).
-          </CardDescription>
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+            <div>
+              <CardTitle className="text-base flex items-center gap-2">
+                <CalendarDays className={`w-4 h-4 ${currentPalette.textClass}`} />
+                <span>Generar Planificación Masiva</span>
+              </CardTitle>
+              <CardDescription className="text-xs mt-0.5">
+                Define múltiples horas con duración configurable (+{duracionMinutos} min) y periodicidad automática.
+              </CardDescription>
+            </div>
+
+            <div className="min-w-[200px]">
+              <Select
+                value={esProfesional && currentUser?.id ? currentUser.id : selectedProfesionalId}
+                onValueChange={(val) => {
+                  if (!esProfesional) {
+                    setSelectedProfesionalId(val)
+                    setPaginaActual(1)
+                  }
+                }}
+              >
+                <SelectTrigger
+                  className="h-9 text-xs"
+                  disabled={esProfesional || loadingProfesionales}
+                >
+                  <SelectValue placeholder={`Seleccionar ${vertical.profesionalSingularLabel}`} />
+                </SelectTrigger>
+                <SelectContent>
+                  {!esProfesional && <SelectItem value="todos">Todos / Sin asignar</SelectItem>}
+                  {profesionales.map((prof) => (
+                    <SelectItem key={prof.id} value={prof.id}>
+                      {prof.nombre_completo}
+                    </SelectItem>
+                  ))}
+                  {esProfesional &&
+                    currentUser &&
+                    !profesionales.some((p) => p.id === currentUser.id) && (
+                      <SelectItem value={currentUser.id}>{currentUser.nombre_completo}</SelectItem>
+                    )}
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
         </CardHeader>
 
         <CardContent className="p-5 grid gap-6 lg:grid-cols-12">
@@ -536,58 +621,6 @@ export default function PlanificacionesView({ empresaId: propEmpresaId }: Planif
                   </SelectContent>
                 </Select>
               </div>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div className="space-y-1.5">
-                <Label htmlFor="numClases" className="text-xs font-bold">
-                  Número de Días a Generar
-                </Label>
-                <Input
-                  id="numClases"
-                  type="number"
-                  min={1}
-                  max={31}
-                  value={numClases}
-                  onChange={(e) => setNumClases(Number.parseInt(e.target.value, 10) || 1)}
-                  className="text-xs"
-                />
-              </div>
-
-              <div className="space-y-1.5">
-                <Label htmlFor="capacidadMasiva" className="text-xs font-bold">
-                  Capacidad ({verticalConfig.recursoPlural})
-                </Label>
-                <Input
-                  id="capacidadMasiva"
-                  type="number"
-                  min={1}
-                  max={30}
-                  value={capacidadMasiva}
-                  onChange={(e) => setCapacidadMasiva(Number.parseInt(e.target.value, 10) || 15)}
-                  className="text-xs"
-                />
-              </div>
-            </div>
-
-            <div className="space-y-1.5">
-              <Label htmlFor="horarioBase" className="text-xs font-bold">
-                Plantilla de Horario Base {loadingHorarios ? '(Cargando...)' : ''}
-              </Label>
-              <Select value={horarioBaseId} onValueChange={handleSelectHorarioBase}>
-                <SelectTrigger id="horarioBase" className="h-9 text-xs">
-                  <SelectValue placeholder="Seleccione horario" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="manual">Personalizado (Selector Híbrido)</SelectItem>
-                  {horariosBase.map((h) => (
-                    <SelectItem key={h.id} value={h.id}>
-                      {DIAS_SEMANA[h.dia_semana] || `Día ${h.dia_semana}`} •{' '}
-                      {h.hora_inicio.slice(0, 5)} - {h.hora_fin.slice(0, 5)}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
             </div>
 
             <div className="p-3.5 rounded-xl border bg-muted/20 space-y-4">
@@ -654,7 +687,6 @@ export default function PlanificacionesView({ empresaId: propEmpresaId }: Planif
                       variant="outline"
                       disabled={generando}
                       onClick={() => {
-                        setHorarioBaseId('manual')
                         setSelectedStartTimes(HORAS_MANANA)
                       }}
                       className="h-6 px-2 text-[10px] font-semibold"
@@ -667,7 +699,6 @@ export default function PlanificacionesView({ empresaId: propEmpresaId }: Planif
                       variant="outline"
                       disabled={generando}
                       onClick={() => {
-                        setHorarioBaseId('manual')
                         setSelectedStartTimes(HORAS_TARDE_NOCHE)
                       }}
                       className="h-6 px-2 text-[10px] font-semibold"
@@ -680,7 +711,6 @@ export default function PlanificacionesView({ empresaId: propEmpresaId }: Planif
                       variant="ghost"
                       disabled={generando || selectedStartTimes.length === 0}
                       onClick={() => {
-                        setHorarioBaseId('manual')
                         setSelectedStartTimes([])
                       }}
                       className="h-6 px-2 text-[10px] font-semibold text-destructive hover:text-destructive"
@@ -714,34 +744,8 @@ export default function PlanificacionesView({ empresaId: propEmpresaId }: Planif
                 </div>
               </div>
 
-              {/* Agregar hora personalizada & Generador de bloque continuo */}
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-2 border-t border-border/60">
-                <div className="space-y-1.5">
-                  <Label htmlFor="customHoraInput" className="text-[11px] font-bold">
-                    Agregar hora personalizada
-                  </Label>
-                  <div className="flex items-center gap-2">
-                    <Input
-                      id="customHoraInput"
-                      type="time"
-                      disabled={generando}
-                      value={customHoraInput}
-                      onChange={(e) => setCustomHoraInput(e.target.value)}
-                      className="h-8 text-xs font-mono"
-                    />
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="outline"
-                      disabled={generando || !customHoraInput}
-                      onClick={handleAddCustomTime}
-                      className="h-8 text-xs font-semibold shrink-0"
-                    >
-                      + Agregar
-                    </Button>
-                  </div>
-                </div>
-
+              {/* Generador de bloque continuo */}
+              <div className="pt-2 border-t border-border/60">
                 <div className="space-y-1.5">
                   <Label className="text-[11px] font-bold">
                     Generar franjas seguidas desde / hasta
@@ -819,6 +823,23 @@ export default function PlanificacionesView({ empresaId: propEmpresaId }: Planif
               </div>
             </div>
 
+            <label className="flex items-start gap-2.5 rounded-xl border border-border/80 bg-muted/20 p-3 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={incluirFestivos}
+                onChange={(e) => setIncluirFestivos(e.target.checked)}
+                className="mt-0.5 rounded border-input"
+              />
+              <div className="space-y-0.5">
+                <span className="text-xs font-bold text-foreground block">
+                  Incluir días festivos
+                </span>
+                <span className="text-[11px] text-muted-foreground block">
+                  Actívalo si tu estudio opera en festivos. Los domingos siguen excluidos por defecto.
+                </span>
+              </div>
+            </label>
+
             <Button
               type="button"
               onClick={handleGenerate}
@@ -848,7 +869,7 @@ export default function PlanificacionesView({ empresaId: propEmpresaId }: Planif
         </CardContent>
       </Card>
 
-      {/* Agregar clases especiales */}
+      {/* Agregar clases especiales (oculto temporalmente)
       <Card className="border-border/80 shadow-sm">
         <CardHeader className="p-5 pb-3 border-b">
           <CardTitle className="text-base flex items-center gap-2">
@@ -936,6 +957,7 @@ export default function PlanificacionesView({ empresaId: propEmpresaId }: Planif
           </div>
         </CardContent>
       </Card>
+      */}
 
       {/* Tabla real de clases programadas con Filtros y Paginación */}
       <Card className="border-border/80 shadow-sm">

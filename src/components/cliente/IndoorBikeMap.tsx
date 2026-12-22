@@ -2,10 +2,10 @@ import React, { useState, useEffect, useId, useMemo } from 'react'
 import {
   Bike,
   Calendar,
-  CalendarDays,
   CheckCircle2,
   AlertTriangle,
   Sparkles,
+  ChevronLeft,
   ChevronRight,
   Loader2,
   Zap,
@@ -32,6 +32,7 @@ import { clasesService, type ClaseConOcupacion, type BicicletaOcupacion } from '
 import { reservasService, type CrearReservaParams } from '@/services/reservasService'
 import { tiqueterasService, type TiqueteraConPlan } from '@/services/tiqueterasService'
 import { offlineService } from '@/services/offlineService'
+import { getRecursoFoto } from '@/lib/recursoFotoStorage'
 import type { Tables, CrearReservaSeguraResponse } from '@/types/database'
 
 interface IndoorBikeMapProps {
@@ -124,9 +125,8 @@ export const IndoorBikeMap: React.FC<IndoorBikeMapProps> = ({
   currentUser,
   onReservaCompletada,
   onVolverAlDashboard,
-  onCambiarEstudio,
 }) => {
-  const { currentPalette, empresaId, studioName, estudioActivo, verticalConfig, isSingleTenant } = useBranding()
+  const { currentPalette, empresaId, studioName, estudioActivo, verticalConfig } = useBranding()
   const vertical = useMemo(
     () => getVerticalConfig(estudioActivo?.tipo_negocio),
     [estudioActivo?.tipo_negocio]
@@ -149,6 +149,7 @@ export const IndoorBikeMap: React.FC<IndoorBikeMapProps> = ({
   const cantidadReservas = 1
   const [filtroTurno, setFiltroTurno] = useState<TurnoFiltro>('todas')
   const [filtroRecursoClase, setFiltroRecursoClase] = useState<string>('todos')
+  const [filtroProfesionalId, setFiltroProfesionalId] = useState<string>('todos')
   const [clasesSemana, setClasesSemana] = useState<ClaseConOcupacion[]>([])
   const [loadingSemana, setLoadingSemana] = useState<boolean>(false)
   const [selectedSlotIds, setSelectedSlotIds] = useState<string[]>([])
@@ -316,21 +317,45 @@ export const IndoorBikeMap: React.FC<IndoorBikeMapProps> = ({
     return Array.from(set)
   }, [clases, clasesSemana])
 
+  // Profesionales con sesiones disponibles en el día seleccionado
+  const opcionesProfesionales = useMemo(() => {
+    const map = new Map<string, string>()
+    clases.forEach((c) => {
+      if (c.instructor_id && c.instructor?.nombre_completo) {
+        map.set(c.instructor_id, c.instructor.nombre_completo)
+      }
+    })
+    return Array.from(map.entries()).map(([id, nombre]) => ({ id, nombre }))
+  }, [clases])
+
   const clasesFiltradas = useMemo(() => {
     return clases.filter((c) => {
       const pasaFranja = filtroTurno === 'todas' || getFranjaHoraria(c.hora_inicio) === filtroTurno
       const pasaRecurso =
         filtroRecursoClase === 'todos' || c.titulo?.trim() === filtroRecursoClase
-      return pasaFranja && pasaRecurso
+      const pasaProfesional =
+        filtroProfesionalId === 'todos' || c.instructor_id === filtroProfesionalId
+      return pasaFranja && pasaRecurso && pasaProfesional
     })
-  }, [clases, filtroTurno, filtroRecursoClase])
+  }, [clases, filtroTurno, filtroRecursoClase, filtroProfesionalId])
 
   // Cambiar de día limpia la selección de hora y recurso para forzar Paso 1 -> Paso 2
   const handleCambiarFecha = (nuevaFecha: string) => {
     setFechaSeleccionada(nuevaFecha)
+    setFiltroProfesionalId('todos')
     setClaseSeleccionada(null)
     setSelectedBici(null)
     setSelectedSlotIds([])
+  }
+
+  const handleCambiarSemana = (deltaDias: number) => {
+    const [y, m, d] = fechaSeleccionada.split('-').map((n) => Number.parseInt(n, 10))
+    const base = new Date(y, (m || 1) - 1, d || 1)
+    base.setDate(base.getDate() + deltaDias)
+    const yyyy = base.getFullYear()
+    const mm = String(base.getMonth() + 1).padStart(2, '0')
+    const dd = String(base.getDate()).padStart(2, '0')
+    handleCambiarFecha(`${yyyy}-${mm}-${dd}`)
   }
 
   // Cambiar filtro de franja horaria sin preseleccionar automáticamente una hora
@@ -340,7 +365,9 @@ export const IndoorBikeMap: React.FC<IndoorBikeMapProps> = ({
       const pasaFranja = nuevoFiltro === 'todas' || getFranjaHoraria(c.hora_inicio) === nuevoFiltro
       const pasaRecurso =
         filtroRecursoClase === 'todos' || c.titulo?.trim() === filtroRecursoClase
-      return pasaFranja && pasaRecurso
+      const pasaProfesional =
+        filtroProfesionalId === 'todos' || c.instructor_id === filtroProfesionalId
+      return pasaFranja && pasaRecurso && pasaProfesional
     })
     if (claseSeleccionada && !filtradas.some((c) => c.id === claseSeleccionada.id)) {
       setClaseSeleccionada(null)
@@ -355,7 +382,26 @@ export const IndoorBikeMap: React.FC<IndoorBikeMapProps> = ({
     const filtradas = clases.filter((c) => {
       const pasaFranja = filtroTurno === 'todas' || getFranjaHoraria(c.hora_inicio) === filtroTurno
       const pasaRecurso = nuevoRecurso === 'todos' || c.titulo?.trim() === nuevoRecurso
-      return pasaFranja && pasaRecurso
+      const pasaProfesional =
+        filtroProfesionalId === 'todos' || c.instructor_id === filtroProfesionalId
+      return pasaFranja && pasaRecurso && pasaProfesional
+    })
+    if (claseSeleccionada && !filtradas.some((c) => c.id === claseSeleccionada.id)) {
+      setClaseSeleccionada(null)
+      setSelectedBici(null)
+      setSelectedSlotIds([])
+    }
+  }
+
+  // Cambiar filtro por Profesional sin preseleccionar automáticamente una hora
+  const handleChangeFiltroProfesional = (nuevoProfId: string) => {
+    setFiltroProfesionalId(nuevoProfId)
+    const filtradas = clases.filter((c) => {
+      const pasaFranja = filtroTurno === 'todas' || getFranjaHoraria(c.hora_inicio) === filtroTurno
+      const pasaRecurso =
+        filtroRecursoClase === 'todos' || c.titulo?.trim() === filtroRecursoClase
+      const pasaProfesional = nuevoProfId === 'todos' || c.instructor_id === nuevoProfId
+      return pasaFranja && pasaRecurso && pasaProfesional
     })
     if (claseSeleccionada && !filtradas.some((c) => c.id === claseSeleccionada.id)) {
       setClaseSeleccionada(null)
@@ -835,9 +881,6 @@ export const IndoorBikeMap: React.FC<IndoorBikeMapProps> = ({
               <Building2 className={`w-3.5 h-3.5 ${currentPalette.textClass}`} />
               <span>{studioName}</span>
             </Badge>
-            <Badge variant="secondary" className="text-xs font-semibold">
-              {verticalConfig.etiquetaNegocio}
-            </Badge>
           </div>
           <p className="text-xs text-muted-foreground">
             Selecciona tu sesión semanal, filtra por turno Mañana o Noche y aparta tu{' '}
@@ -845,7 +888,7 @@ export const IndoorBikeMap: React.FC<IndoorBikeMapProps> = ({
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5">
+        <div className="flex items-center shrink-0">
           <div className="flex items-center gap-2 bg-card border rounded-lg px-3 py-1.5 shadow-xs">
             <Calendar className="w-4 h-4 text-muted-foreground" />
             <input
@@ -856,127 +899,121 @@ export const IndoorBikeMap: React.FC<IndoorBikeMapProps> = ({
               className="text-xs font-semibold bg-transparent outline-none cursor-pointer"
             />
           </div>
-
-          {!isSingleTenant && onCambiarEstudio && (
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={onCambiarEstudio}
-              className="text-xs font-semibold gap-1.5"
-            >
-              <Building2 className="w-3.5 h-3.5" />
-              <span>Cambiar de Estudio</span>
-            </Button>
-          )}
-
-          {onVolverAlDashboard && (
-            <Button variant="outline" size="sm" onClick={onVolverAlDashboard} className="text-xs">
-              Mi Dashboard
-            </Button>
-          )}
         </div>
       </div>
 
-      {/* 0. Planificador Semanal: Selector compacto móvil y Grilla Lunes-Domingo en escritorio */}
+      {/* 0. Calendario semanal compacto móvil (Lun–Dom + franjas) y Grilla Lunes-Domingo en escritorio */}
       <Card className="border-border/80 shadow-sm overflow-hidden">
-        <CardHeader className="p-4 sm:p-5 border-b bg-card space-y-3">
-          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-            <div>
-              <CardTitle className="text-base flex items-center gap-2">
-                <CalendarDays className={`w-5 h-5 ${currentPalette.textClass}`} />
-                Planificador Semanal de Horarios (Lunes a Domingo)
-              </CardTitle>
-              <CardDescription className="text-xs mt-0.5">
-                Semana del {semanaDias[0]?.etiquetaFecha} al {semanaDias[6]?.etiquetaFecha}. Elige un día y luego selecciona tu hora.
-              </CardDescription>
-            </div>
-
-            {/* Filtro rápido de franja en escritorio */}
-            <div className="hidden md:flex items-center gap-1.5 flex-wrap">
-              <Button
-                type="button"
-                size="sm"
-                variant={filtroTurno === 'todas' ? 'default' : 'outline'}
-                onClick={() => handleChangeFiltroTurno('todas')}
-                className="h-8 text-xs font-semibold"
-              >
-                Todas
-              </Button>
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                onClick={() => handleChangeFiltroTurno(filtroTurno === 'manana' ? 'todas' : 'manana')}
-                aria-pressed={filtroTurno === 'manana'}
-                className={`h-8 text-xs font-bold gap-1.5 transition-all ${
-                  filtroTurno === 'manana'
-                    ? 'bg-blue-600 hover:bg-blue-700 text-white border-blue-600 shadow-sm'
-                    : 'border-blue-300 bg-blue-50/70 text-blue-700 hover:bg-blue-100 hover:text-blue-800 dark:border-blue-800 dark:bg-blue-950/30 dark:text-blue-300 dark:hover:bg-blue-900/50'
-                }`}
-              >
-                <Sun className="w-3.5 h-3.5" />
-                <span>Mañana</span>
-              </Button>
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                onClick={() => handleChangeFiltroTurno(filtroTurno === 'tarde' ? 'todas' : 'tarde')}
-                aria-pressed={filtroTurno === 'tarde'}
-                className={`h-8 text-xs font-bold gap-1.5 transition-all ${
-                  filtroTurno === 'tarde'
-                    ? 'bg-amber-600 hover:bg-amber-700 text-white border-amber-600 shadow-sm'
-                    : 'border-amber-300 bg-amber-50/70 text-amber-700 hover:bg-amber-100 hover:text-amber-800 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-300 dark:hover:bg-amber-900/50'
-                }`}
-              >
-                <Clock4 className="w-3.5 h-3.5" />
-                <span>Tarde</span>
-              </Button>
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                onClick={() => handleChangeFiltroTurno(filtroTurno === 'noche' ? 'todas' : 'noche')}
-                aria-pressed={filtroTurno === 'noche'}
-                className={`h-8 text-xs font-bold gap-1.5 transition-all ${
-                  filtroTurno === 'noche'
-                    ? 'bg-purple-600 hover:bg-purple-700 text-white border-purple-600 shadow-sm'
-                    : 'border-purple-300 bg-purple-50/70 text-purple-700 hover:bg-purple-100 hover:text-purple-800 dark:border-purple-800 dark:bg-purple-950/30 dark:text-purple-300 dark:hover:bg-purple-900/50'
-                }`}
-              >
-                <Moon className="w-3.5 h-3.5" />
-                <span>Noche</span>
-              </Button>
-            </div>
+        {/* Barra superior de filtros en escritorio */}
+        <div className="hidden md:flex items-center justify-between gap-3 px-5 py-3 border-b bg-card flex-wrap">
+          <div className="flex items-center gap-1.5">
+            <Button
+              type="button"
+              variant="outline"
+              size="icon"
+              onClick={() => handleCambiarSemana(-7)}
+              aria-label="Semana anterior"
+              className="h-8 w-8"
+            >
+              <ChevronLeft className="w-4 h-4" />
+            </Button>
+            <span className="text-xs font-semibold text-muted-foreground px-1">
+              {semanaDias[0]?.etiquetaFecha} – {semanaDias[6]?.etiquetaFecha}
+            </span>
+            <Button
+              type="button"
+              variant="outline"
+              size="icon"
+              onClick={() => handleCambiarSemana(7)}
+              aria-label="Semana siguiente"
+              className="h-8 w-8"
+            >
+              <ChevronRight className="w-4 h-4" />
+            </Button>
           </div>
 
-          {/* Indicador sutil del bloque seleccionado en la grilla */}
-          {selectedSlotIds.length > 0 && selectedBloques[0] && (
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-2 border-t text-xs">
-              <span className="text-muted-foreground">
-                Horario seleccionado:{' '}
-                <strong className="text-foreground">
-                  {selectedBloques[0].titulo} ({selectedBloques[0].diaNombre} {selectedBloques[0].etiquetaFecha} • {formatHora12h(selectedBloques[0].horaInicio)})
-                </strong>
-              </span>
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                onClick={() => {
-                  handleLimpiarSeleccionSemanal()
-                  setClaseSeleccionada(null)
-                  setSelectedBici(null)
-                }}
-                className="h-7 text-xs text-muted-foreground hover:text-destructive gap-1 self-start sm:self-auto"
-              >
-                <RotateCcw className="w-3 h-3" />
-                <span>Desmarcar horario</span>
-              </Button>
-            </div>
-          )}
-        </CardHeader>
+          <div className="flex items-center gap-1.5 flex-wrap">
+            <Button
+              type="button"
+              size="sm"
+              variant={filtroTurno === 'todas' ? 'default' : 'outline'}
+              onClick={() => handleChangeFiltroTurno('todas')}
+              className="h-8 text-xs font-semibold"
+            >
+              Todas
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={() => handleChangeFiltroTurno(filtroTurno === 'manana' ? 'todas' : 'manana')}
+              aria-pressed={filtroTurno === 'manana'}
+              className={`h-8 text-xs font-bold gap-1.5 transition-all ${
+                filtroTurno === 'manana'
+                  ? 'bg-blue-600 hover:bg-blue-700 text-white border-blue-600 shadow-sm'
+                  : 'border-blue-300 bg-blue-50/70 text-blue-700 hover:bg-blue-100 hover:text-blue-800 dark:border-blue-800 dark:bg-blue-950/30 dark:text-blue-300 dark:hover:bg-blue-900/50'
+              }`}
+            >
+              <Sun className="w-3.5 h-3.5" />
+              <span>Mañana</span>
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={() => handleChangeFiltroTurno(filtroTurno === 'tarde' ? 'todas' : 'tarde')}
+              aria-pressed={filtroTurno === 'tarde'}
+              className={`h-8 text-xs font-bold gap-1.5 transition-all ${
+                filtroTurno === 'tarde'
+                  ? 'bg-amber-600 hover:bg-amber-700 text-white border-amber-600 shadow-sm'
+                  : 'border-amber-300 bg-amber-50/70 text-amber-700 hover:bg-amber-100 hover:text-amber-800 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-300 dark:hover:bg-amber-900/50'
+              }`}
+            >
+              <Clock4 className="w-3.5 h-3.5" />
+              <span>Tarde</span>
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={() => handleChangeFiltroTurno(filtroTurno === 'noche' ? 'todas' : 'noche')}
+              aria-pressed={filtroTurno === 'noche'}
+              className={`h-8 text-xs font-bold gap-1.5 transition-all ${
+                filtroTurno === 'noche'
+                  ? 'bg-purple-600 hover:bg-purple-700 text-white border-purple-600 shadow-sm'
+                  : 'border-purple-300 bg-purple-50/70 text-purple-700 hover:bg-purple-100 hover:text-purple-800 dark:border-purple-800 dark:bg-purple-950/30 dark:text-purple-300 dark:hover:bg-purple-900/50'
+              }`}
+            >
+              <Moon className="w-3.5 h-3.5" />
+              <span>Noche</span>
+            </Button>
+          </div>
+        </div>
+
+        {selectedSlotIds.length > 0 && selectedBloques[0] && (
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 px-4 sm:px-5 py-2.5 border-b bg-muted/20 text-xs">
+            <span className="text-muted-foreground">
+              Horario seleccionado:{' '}
+              <strong className="text-foreground">
+                {selectedBloques[0].titulo} ({selectedBloques[0].diaNombre} {selectedBloques[0].etiquetaFecha} • {formatHora12h(selectedBloques[0].horaInicio)})
+              </strong>
+            </span>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={() => {
+                handleLimpiarSeleccionSemanal()
+                setClaseSeleccionada(null)
+                setSelectedBici(null)
+              }}
+              className="h-7 text-xs text-muted-foreground hover:text-destructive gap-1 self-start sm:self-auto"
+            >
+              <RotateCcw className="w-3 h-3" />
+              <span>Desmarcar horario</span>
+            </Button>
+          </div>
+        )}
 
         <CardContent className="p-3 sm:p-5">
           {loadingSemana ? (
@@ -986,9 +1023,35 @@ export const IndoorBikeMap: React.FC<IndoorBikeMapProps> = ({
             </div>
           ) : (
             <>
-              {/* MÓVIL (< md): Selector horizontal compacto de los 7 días de la semana */}
-              <div className="md:hidden">
-                <div className="flex overflow-x-auto gap-2 pb-1">
+              {/* MÓVIL (< md): Calendario semanal compacto Lun–Dom (7 días completos) + horarios por franja */}
+              <div className="md:hidden space-y-4">
+                <div className="flex items-center justify-between gap-2">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="icon"
+                    onClick={() => handleCambiarSemana(-7)}
+                    aria-label="Semana anterior"
+                    className="h-8 w-8 shrink-0"
+                  >
+                    <ChevronLeft className="w-4 h-4" />
+                  </Button>
+                  <span className="text-xs font-bold text-foreground text-center">
+                    {semanaDias[0]?.etiquetaFecha} – {semanaDias[6]?.etiquetaFecha}
+                  </span>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="icon"
+                    onClick={() => handleCambiarSemana(7)}
+                    aria-label="Semana siguiente"
+                    className="h-8 w-8 shrink-0"
+                  >
+                    <ChevronRight className="w-4 h-4" />
+                  </Button>
+                </div>
+
+                <div className="grid grid-cols-7 gap-1">
                   {semanaDias.map((dia) => {
                     const esDiaActivo = dia.fecha === fechaSeleccionada
                     const sesionesDia = bloquesSemanales.filter((b) => {
@@ -1005,16 +1068,17 @@ export const IndoorBikeMap: React.FC<IndoorBikeMapProps> = ({
                         key={dia.fecha}
                         type="button"
                         onClick={() => handleCambiarFecha(dia.fecha)}
-                        className={`shrink-0 min-w-[66px] rounded-xl border px-2.5 py-2 text-center transition-all flex flex-col items-center gap-1 cursor-pointer ${
+                        className={`rounded-xl border px-1 py-2 text-center transition-all flex flex-col items-center gap-1 cursor-pointer ${
                           esDiaActivo
                             ? `${currentPalette.bgClass} text-white border-transparent shadow-sm`
                             : 'bg-card border-border/70 text-foreground hover:border-primary/50'
                         }`}
                       >
-                        <span className="text-[11px] font-bold leading-none">
-                          {dia.diaCorto} {diaNumero}
+                        <span className="text-[10px] font-bold leading-none uppercase">
+                          {dia.diaCorto}
                         </span>
-                        <span className="flex items-center gap-1 text-[10px] leading-none">
+                        <span className="text-xs font-extrabold leading-none">{diaNumero}</span>
+                        <span className="flex items-center gap-0.5 text-[9px] leading-none">
                           <span
                             className={`w-1.5 h-1.5 rounded-full ${
                               disponiblesCount > 0
@@ -1027,13 +1091,151 @@ export const IndoorBikeMap: React.FC<IndoorBikeMapProps> = ({
                             }`}
                           />
                           <span className={esDiaActivo ? 'text-white/90 font-semibold' : 'text-muted-foreground'}>
-                            {disponiblesCount > 0 ? `${disponiblesCount}` : '0'}
+                            {disponiblesCount}
                           </span>
                         </span>
                       </button>
                     )
                   })}
                 </div>
+
+                {/* Horarios disponibles del día seleccionado agrupados por Mañana, Tarde y Noche */}
+                {(() => {
+                  const bloquesDiaSeleccionado = bloquesSemanales.filter((b) => {
+                    const pasaTurno = filtroTurno === 'todas' || b.turno === filtroTurno
+                    const pasaRecurso =
+                      filtroRecursoClase === 'todos' || b.titulo.trim() === filtroRecursoClase
+                    return b.fecha === fechaSeleccionada && pasaTurno && pasaRecurso
+                  })
+
+                  const franjasConfig: Array<{
+                    key: 'manana' | 'tarde' | 'noche'
+                    label: string
+                    icon: typeof Sun
+                    headerClass: string
+                    cardClass: string
+                    selectedClass: string
+                    timeClass: string
+                  }> = [
+                    {
+                      key: 'manana',
+                      label: 'Mañana',
+                      icon: Sun,
+                      headerClass: 'text-blue-700 dark:text-blue-300',
+                      cardClass:
+                        'bg-blue-50/50 hover:bg-blue-100/70 border-blue-200 dark:bg-blue-950/20 dark:border-blue-900',
+                      selectedClass: 'bg-blue-600 text-white border-blue-600 ring-2 ring-blue-400 shadow-sm',
+                      timeClass: 'text-blue-700 dark:text-blue-300',
+                    },
+                    {
+                      key: 'tarde',
+                      label: 'Tarde',
+                      icon: Clock4,
+                      headerClass: 'text-amber-700 dark:text-amber-300',
+                      cardClass:
+                        'bg-amber-50/50 hover:bg-amber-100/70 border-amber-200 dark:bg-amber-950/20 dark:border-amber-900',
+                      selectedClass: 'bg-amber-600 text-white border-amber-600 ring-2 ring-amber-400 shadow-sm',
+                      timeClass: 'text-amber-700 dark:text-amber-300',
+                    },
+                    {
+                      key: 'noche',
+                      label: 'Noche',
+                      icon: Moon,
+                      headerClass: 'text-purple-700 dark:text-purple-300',
+                      cardClass:
+                        'bg-purple-50/50 hover:bg-purple-100/70 border-purple-200 dark:bg-purple-950/20 dark:border-purple-900',
+                      selectedClass: 'bg-purple-600 text-white border-purple-600 ring-2 ring-purple-400 shadow-sm',
+                      timeClass: 'text-purple-700 dark:text-purple-300',
+                    },
+                  ]
+
+                  if (bloquesDiaSeleccionado.length === 0) {
+                    return (
+                      <div className="rounded-xl border border-dashed p-4 text-center text-xs text-muted-foreground">
+                        Sin horarios disponibles para este día.
+                      </div>
+                    )
+                  }
+
+                  return (
+                    <div className="space-y-3 pt-1">
+                      {franjasConfig.map((franja) => {
+                        const items = bloquesDiaSeleccionado.filter((b) => b.turno === franja.key)
+                        if (items.length === 0) return null
+                        const IconFranja = franja.icon
+
+                        return (
+                          <div key={franja.key} className="space-y-1.5">
+                            <div className={`flex items-center gap-1.5 text-xs font-bold ${franja.headerClass}`}>
+                              <IconFranja className="w-3.5 h-3.5" />
+                              <span>{franja.label}</span>
+                              <span className="text-[10px] font-normal text-muted-foreground">
+                                ({items.length})
+                              </span>
+                            </div>
+
+                            <div className="grid grid-cols-2 gap-2">
+                              {items.map((bloque) => {
+                                const isSelected = selectedSlotIds.includes(bloque.id)
+                                const sinCupos = bloque.cuposDisponibles === 0
+
+                                return (
+                                  <button
+                                    key={bloque.id}
+                                    type="button"
+                                    disabled={sinCupos}
+                                    onClick={() => handleToggleBloqueSemanal(bloque)}
+                                    aria-pressed={isSelected}
+                                    className={`rounded-xl border p-2.5 text-left transition-all flex flex-col justify-between gap-1 cursor-pointer min-h-[68px] ${
+                                      sinCupos
+                                        ? 'bg-muted/50 border-border/50 opacity-55 cursor-not-allowed'
+                                        : isSelected
+                                        ? franja.selectedClass
+                                        : franja.cardClass
+                                    }`}
+                                  >
+                                    <div className="flex items-center justify-between gap-1 w-full">
+                                      <span
+                                        className={`text-xs font-mono font-bold ${
+                                          isSelected ? 'text-white' : franja.timeClass
+                                        }`}
+                                      >
+                                        {formatHora12h(bloque.horaInicio)}
+                                      </span>
+                                      <span
+                                        className={`text-[10px] font-semibold ${
+                                          isSelected
+                                            ? 'text-white/90'
+                                            : sinCupos
+                                            ? 'text-muted-foreground'
+                                            : 'text-emerald-600 dark:text-emerald-400'
+                                        }`}
+                                      >
+                                        {sinCupos ? 'Lleno' : `${bloque.cuposDisponibles} lib.`}
+                                      </span>
+                                    </div>
+                                    <div className="text-xs font-bold leading-tight line-clamp-1">
+                                      {bloque.titulo}
+                                    </div>
+                                    {bloque.instructorNombre && (
+                                      <div
+                                        className={`text-[10px] truncate ${
+                                          isSelected ? 'text-white/85' : 'text-muted-foreground'
+                                        }`}
+                                      >
+                                        {bloque.instructorNombre}
+                                      </div>
+                                    )}
+                                  </button>
+                                )
+                              })}
+                            </div>
+                          </div>
+                        )
+                      })}
+                    </div>
+                  )
+                })()}
               </div>
 
               {/* ESCRITORIO (>= md): Grilla semanal Lunes a Domingo sin alturas forzadas ni superposiciones */}
@@ -1402,6 +1604,45 @@ export const IndoorBikeMap: React.FC<IndoorBikeMapProps> = ({
               })}
             </div>
           )}
+
+          {/* Filtro 3: Por Profesional (barbero / especialista / instructor) */}
+          {opcionesProfesionales.length > 0 && (
+            <div className="flex items-center gap-2 overflow-x-auto pb-1 pt-1 border-t border-border/50">
+              <span className="text-[11px] font-semibold text-muted-foreground shrink-0">
+                {vertical.profesionalSingularLabel}:
+              </span>
+              <button
+                type="button"
+                onClick={() => handleChangeFiltroProfesional('todos')}
+                aria-pressed={filtroProfesionalId === 'todos'}
+                className={`shrink-0 rounded-full px-3 py-1 text-xs font-bold border transition-all cursor-pointer ${
+                  filtroProfesionalId === 'todos'
+                    ? `${currentPalette.bgClass} text-white border-transparent shadow-xs`
+                    : 'bg-background border-border text-muted-foreground hover:text-foreground hover:border-primary/40'
+                }`}
+              >
+                Todos
+              </button>
+              {opcionesProfesionales.map((prof) => {
+                const active = filtroProfesionalId === prof.id
+                return (
+                  <button
+                    key={prof.id}
+                    type="button"
+                    onClick={() => handleChangeFiltroProfesional(prof.id)}
+                    aria-pressed={active}
+                    className={`shrink-0 rounded-full px-3 py-1 text-xs font-bold border transition-all cursor-pointer ${
+                      active
+                        ? `${currentPalette.bgClass} text-white border-transparent shadow-xs`
+                        : 'bg-background border-border text-muted-foreground hover:text-foreground hover:border-primary/40'
+                    }`}
+                  >
+                    {prof.nombre}
+                  </button>
+                )
+              })}
+            </div>
+          )}
         </div>
 
         {loadingClases ? (
@@ -1706,19 +1947,30 @@ export const IndoorBikeMap: React.FC<IndoorBikeMapProps> = ({
                   )
                 })()
               ) : vertical.layoutMapa === 'estaciones_cards' ? (
-                /* LAYOUT 4: Belleza & Spa / Salud - Tarjetas por estación o consultorio */
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                /* LAYOUT 4: Belleza & Spa / Salud - Tarjetas compactas por silla/estación o consultorio */
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
                   {bicicletas.map((estacion) => {
                     const isAvailable = estacion.activo && !estacion.ocupada && estacion.estado === 'disponible'
                     const isSelected = selectedBici?.id === estacion.id
-                    const actionLabel =
-                      vertical.recursoSingular === 'Consultorio'
-                        ? 'Agendar en este Consultorio'
-                        : `Agendar en esta ${vertical.recursoSingular}`
+                    const isBelleza = vertical.key === 'belleza_spa'
+                    const tituloEstacion = isBelleza
+                      ? `Silla #${estacion.numero}`
+                      : `${vertical.recursoSingular} #${estacion.numero}`
+                    const modeloLimpio = estacion.modelo?.trim() || ''
+                    const especialistaNombre =
+                      (modeloLimpio && modeloLimpio !== vertical.placeholderModelo ? modeloLimpio : '') ||
+                      claseSeleccionada?.instructor?.nombre_completo ||
+                      ''
+                    const actionLabel = isBelleza
+                      ? 'Elegir Silla'
+                      : vertical.recursoSingular === 'Consultorio'
+                      ? 'Agendar en este Consultorio'
+                      : `Agendar en esta ${vertical.recursoSingular}`
+                    const fotoEstacion = getRecursoFoto(empresaId, estacion.id, estacion.codigo)
                     return (
                       <div
                         key={estacion.id}
-                        className={`rounded-2xl border p-4 flex flex-col justify-between gap-3 transition-all ${
+                        className={`rounded-2xl border p-3.5 flex flex-col justify-between gap-2.5 transition-all ${
                           isSelected
                             ? `${currentPalette.borderClass} ring-2 ${currentPalette.ringClass} bg-card shadow-md`
                             : isAvailable
@@ -1727,22 +1979,42 @@ export const IndoorBikeMap: React.FC<IndoorBikeMapProps> = ({
                         }`}
                       >
                         <div className="flex items-start justify-between gap-2">
-                          <div className="flex items-center gap-2.5">
-                            <div className="w-10 h-10 rounded-xl bg-primary/10 flex items-center justify-center shrink-0">
-                              <VerticalIcon className={`w-5 h-5 ${currentPalette.textClass}`} />
-                            </div>
-                            <div>
-                              <h4 className="text-sm font-black text-foreground">
-                                {vertical.recursoSingular} #{estacion.numero}
+                          <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                            {fotoEstacion ? (
+                              <img
+                                src={fotoEstacion}
+                                alt={tituloEstacion}
+                                className="w-10 h-10 rounded-xl object-cover border border-border shrink-0"
+                              />
+                            ) : (
+                              <div className="w-9 h-9 rounded-xl bg-primary/10 flex items-center justify-center shrink-0">
+                                <VerticalIcon className={`w-4 h-4 ${currentPalette.textClass}`} />
+                              </div>
+                            )}
+                            <div className="min-w-0 flex-1">
+                              <h4 className="text-sm font-black text-foreground truncate">
+                                {tituloEstacion}
                               </h4>
-                              <p className="text-[11px] text-muted-foreground">
-                                {estacion.modelo || vertical.placeholderModelo}
-                              </p>
+                              {especialistaNombre ? (
+                                <p
+                                  className="text-[11px] font-bold text-foreground/85 line-clamp-2 leading-snug"
+                                  title={especialistaNombre}
+                                >
+                                  {especialistaNombre}
+                                </p>
+                              ) : (
+                                <p
+                                  className="text-[11px] text-muted-foreground line-clamp-2 leading-snug"
+                                  title={vertical.placeholderModelo}
+                                >
+                                  {vertical.placeholderModelo}
+                                </p>
+                              )}
                             </div>
                           </div>
                           <Badge
                             variant="secondary"
-                            className={`text-[10px] font-bold ${
+                            className={`text-[10px] font-bold shrink-0 ${
                               isSelected
                                 ? `${currentPalette.bgClass} text-white`
                                 : isAvailable
@@ -1760,7 +2032,7 @@ export const IndoorBikeMap: React.FC<IndoorBikeMapProps> = ({
                           disabled={!isAvailable}
                           onClick={() => handleSelectBike(estacion)}
                           variant={isSelected ? 'default' : 'outline'}
-                          className={`w-full text-xs font-bold ${
+                          className={`w-full h-8 text-xs font-bold ${
                             isSelected ? `${currentPalette.bgClass} text-white` : ''
                           }`}
                         >
@@ -2028,9 +2300,10 @@ export const IndoorBikeMap: React.FC<IndoorBikeMapProps> = ({
                     </span>
                   </div>
                   <div className="text-muted-foreground text-[11px] flex justify-between">
-                    <span>Instructor:</span>
+                    <span>{vertical.key === 'belleza_spa' ? 'Barbero / Estilista:' : 'Instructor:'}</span>
                     <span className="font-medium text-foreground">
-                      {claseSeleccionada.instructor?.nombre_completo || 'Coach Master'}
+                      {claseSeleccionada.instructor?.nombre_completo ||
+                        (vertical.key === 'belleza_spa' ? 'Por asignar' : 'Coach Master')}
                     </span>
                   </div>
                   <div className="text-muted-foreground text-[11px] flex justify-between">
@@ -2055,6 +2328,8 @@ export const IndoorBikeMap: React.FC<IndoorBikeMapProps> = ({
                   <span>
                     {selectedBloques.length > 1
                       ? `Confirmar ${selectedBloques.length} Reservas`
+                      : vertical.key === 'belleza_spa'
+                      ? 'Confirmar cita'
                       : `Confirmar Reserva de ${vertical.recursoSingular}`}
                   </span>
                   <ChevronRight className="w-4 h-4 ml-1" />

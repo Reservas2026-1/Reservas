@@ -433,9 +433,6 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             >
               {studioName}
             </Badge>
-            <Badge variant="outline" className="text-xs font-medium">
-              {verticalConfig.etiquetaNegocio}
-            </Badge>
           </div>
           <p className="text-xs sm:text-sm text-muted-foreground mt-1 flex items-center gap-1.5">
             <Calendar className="w-3.5 h-3.5 text-muted-foreground shrink-0" />

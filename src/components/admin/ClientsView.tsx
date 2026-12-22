@@ -21,6 +21,7 @@ import { Badge } from '@/components/ui/badge'
 import { Input } from '@/components/ui/input'
 import { toast } from '@/components/ui/use-toast'
 import { useBranding, getConfiguracionVertical } from '@/context/BrandingContext'
+import { getVerticalConfig } from '@/config/verticalsConfig'
 import { adminService, type ClienteConTiqueteraResumen } from '@/services/adminService'
 import type { TiqueteraConPlan } from '@/services/tiqueterasService'
 import type { EstadoTiquetera, Tables } from '@/types/database'
@@ -32,6 +33,7 @@ interface ClientsViewProps {
 export const ClientsView: React.FC<ClientsViewProps> = ({ adminId = 'usr-admin-01' }) => {
   const { currentPalette, empresaId, studioName, estudioActivo } = useBranding()
   const verticalConfig = getConfiguracionVertical(estudioActivo?.tipo_negocio)
+  const vertical = getVerticalConfig(estudioActivo?.tipo_negocio)
 
   const [clientes, setClientes] = useState<ClienteConTiqueteraResumen[]>([])
   const [loading, setLoading] = useState<boolean>(true)
@@ -366,7 +368,8 @@ export const ClientsView: React.FC<ClientsViewProps> = ({ adminId = 'usr-admin-0
         })
         return
       }
-      const nombreRol = nuevoRol === 'instructor' ? 'Instructor' : 'Alumno'
+      const nombreRol =
+        nuevoRol === 'instructor' ? vertical.profesionalSingularLabel : vertical.clienteSingularLabel
       toast({
         variant: 'success',
         title: 'Rol actualizado',
@@ -431,12 +434,9 @@ export const ClientsView: React.FC<ClientsViewProps> = ({ adminId = 'usr-admin-0
                 <Badge variant="outline" className="text-xs font-mono">
                   {studioName}
                 </Badge>
-                <Badge variant="secondary" className="text-xs font-semibold">
-                  {verticalConfig.etiquetaNegocio}
-                </Badge>
               </div>
               <CardDescription className="text-xs mt-1">
-                Gestiona alumnos, instructores, roles y tiqueteras de tu estudio.
+                Gestiona {vertical.clientesPlural.toLowerCase()}, {vertical.profesionalesPlural.toLowerCase()}, roles y tiqueteras de tu estudio.
               </CardDescription>
             </div>
 
@@ -495,7 +495,7 @@ export const ClientsView: React.FC<ClientsViewProps> = ({ adminId = 'usr-admin-0
                   : 'bg-muted/70 text-muted-foreground hover:bg-muted hover:text-foreground'
               }`}
             >
-              <span>Alumnos</span>
+              <span>{vertical.clientesPlural}</span>
               <span
                 className={`text-[10px] px-1.5 py-0.5 rounded-full ${
                   filtroRol === 'cliente' ? 'bg-white/20 text-white' : 'bg-background text-foreground'
@@ -514,7 +514,7 @@ export const ClientsView: React.FC<ClientsViewProps> = ({ adminId = 'usr-admin-0
                   : 'bg-muted/70 text-muted-foreground hover:bg-muted hover:text-foreground'
               }`}
             >
-              <span>Instructores</span>
+              <span>{vertical.profesionalesPlural}</span>
               <span
                 className={`text-[10px] px-1.5 py-0.5 rounded-full ${
                   filtroRol === 'instructor' ? 'bg-white/20 text-white' : 'bg-background text-foreground'
@@ -607,14 +607,14 @@ export const ClientsView: React.FC<ClientsViewProps> = ({ adminId = 'usr-admin-0
                             variant="outline"
                             className="border-purple-500/50 text-purple-700 dark:text-purple-400 bg-purple-500/10 text-[10px] font-bold"
                           >
-                            Instructor
+                            {vertical.profesionalSingularLabel}
                           </Badge>
                         ) : (
                           <Badge
                             variant="outline"
                             className="border-blue-500/50 text-blue-700 dark:text-blue-400 bg-blue-500/10 text-[10px] font-bold"
                           >
-                            Alumno
+                            {vertical.clienteSingularLabel}
                           </Badge>
                         )}
 
@@ -679,8 +679,8 @@ export const ClientsView: React.FC<ClientsViewProps> = ({ adminId = 'usr-admin-0
                           }`}
                           aria-label={`Cambiar rol de ${item.cliente.nombre_completo}`}
                         >
-                          <option value="cliente">Alumno</option>
-                          <option value="instructor">Instructor</option>
+                          <option value="cliente">{vertical.clienteSingularLabel}</option>
+                          <option value="instructor">{vertical.profesionalSingularLabel}</option>
                           {esAdmin && <option value="admin">Administrador</option>}
                         </select>
                         {bloqueoRol && (

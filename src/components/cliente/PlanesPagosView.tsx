@@ -411,9 +411,6 @@ export const PlanesPagosView: React.FC<PlanesPagosViewProps> = ({
             <Badge variant="secondary" className="text-xs">
               {studioName}
             </Badge>
-            <Badge variant="outline" className="text-xs font-semibold">
-              {verticalConfig.etiquetaNegocio}
-            </Badge>
           </div>
           <p className="text-sm text-muted-foreground">
             Adquiere paquetes para reservar tus {verticalConfig.recursoCortoPlural} en cualquiera de nuestras{' '}
