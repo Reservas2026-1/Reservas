@@ -56,8 +56,8 @@ export const BicicletasAdminView: React.FC = () => {
   // Datos principales
   const [bicicletas, setBicicletas] = useState<Tables<'bicicletas'>[]>([])
   const [metricas, setMetricas] = useState<MetricasBicicletas | null>(null)
-  const [barberos, setBarberos] = useState<ClienteConTiqueteraResumen[]>([])
-  const [loadingBarberos, setLoadingBarberos] = useState<boolean>(false)
+  const [profesionales, setProfesionales] = useState<ClienteConTiqueteraResumen[]>([])
+  const [loadingProfesionales, setLoadingProfesionales] = useState<boolean>(false)
   const [loading, setLoading] = useState<boolean>(true)
   const [refreshing, setRefreshing] = useState<boolean>(false)
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
@@ -98,6 +98,10 @@ export const BicicletasAdminView: React.FC = () => {
     modelo: vertical.placeholderModelo,
     filaInicio: '1',
   })
+  const [batchProfesionales, setBatchProfesionales] = useState<string[]>(() =>
+    Array.from({ length: 5 }, () => '')
+  )
+  const [batchError, setBatchError] = useState<string | null>(null)
 
   // Carga inicial y refresco de datos
   const cargarDatos = useCallback(async () => {
@@ -147,29 +151,29 @@ export const BicicletasAdminView: React.FC = () => {
   }, [cargarDatos])
 
   useEffect(() => {
-    if (vertical.key !== 'belleza_spa' || !empresaId) {
-      setBarberos([])
+    if (!vertical.soportaVistaProfesional || !empresaId) {
+      setProfesionales([])
       return
     }
     let cancelled = false
-    const cargarBarberos = async () => {
-      setLoadingBarberos(true)
+    const cargarProfesionales = async () => {
+      setLoadingProfesionales(true)
       try {
         const res = await adminService.getClientesConTiqueteras(empresaId, undefined, 'instructor')
         if (!cancelled) {
-          setBarberos(res.data || [])
+          setProfesionales(res.data || [])
         }
       } catch {
-        if (!cancelled) setBarberos([])
+        if (!cancelled) setProfesionales([])
       } finally {
-        if (!cancelled) setLoadingBarberos(false)
+        if (!cancelled) setLoadingProfesionales(false)
       }
     }
-    void cargarBarberos()
+    void cargarProfesionales()
     return () => {
       cancelled = true
     }
-  }, [empresaId, vertical.key])
+  }, [empresaId, vertical.soportaVistaProfesional])
 
   const handleRefresh = () => {
     setRefreshing(true)
@@ -358,17 +362,21 @@ export const BicicletasAdminView: React.FC = () => {
 
   // Abrir modal de creación en lote
   const abrirCrearLote = () => {
+    const cantidadInicial = 5
     setFormBatch({
-      cantidad: '5',
-      modelo: vertical.key === 'belleza_spa' ? '' : vertical.placeholderModelo,
+      cantidad: String(cantidadInicial),
+      modelo: vertical.soportaVistaProfesional ? '' : vertical.placeholderModelo,
       filaInicio: '1',
     })
+    setBatchProfesionales(Array.from({ length: cantidadInicial }, () => ''))
+    setBatchError(null)
     setModalBatchOpen(true)
   }
 
   // Guardar creación en lote
   const handleGuardarBatch = async (e: React.FormEvent) => {
     e.preventDefault()
+    setBatchError(null)
     const cant = parseInt(formBatch.cantidad, 10)
     const filaIni = parseInt(formBatch.filaInicio, 10)
 
@@ -381,12 +389,29 @@ export const BicicletasAdminView: React.FC = () => {
       return
     }
 
+    if (vertical.soportaVistaProfesional) {
+      for (let i = 0; i < cant; i++) {
+        if (!(batchProfesionales[i] || '').trim()) {
+          const msg = `Falta asignar un profesional en ${vertical.recursoSingular} #${i + 1}.`
+          setBatchError(msg)
+          toast({
+            variant: 'destructive',
+            title: 'Asignación incompleta',
+            description: msg,
+          })
+          return
+        }
+      }
+    }
+
     setSavingBatch(true)
     try {
       const params: CrearBicicletasEnLoteParams = {
         empresaId,
         cantidad: cant,
-        modelo: formBatch.modelo.trim(),
+        ...(vertical.soportaVistaProfesional
+          ? { modelos: batchProfesionales.slice(0, cant).map((m) => m.trim()) }
+          : { modelo: formBatch.modelo.trim() }),
         filaInicio: isNaN(filaIni) ? undefined : filaIni,
       }
 
@@ -1220,18 +1245,18 @@ export const BicicletasAdminView: React.FC = () => {
                   <label className="font-bold text-foreground">
                     {vertical.profesionalLabel} asignado / Modelo
                   </label>
-                  {vertical.key === 'belleza_spa' ? (
+                  {vertical.soportaVistaProfesional ? (
                     <div className="space-y-1.5">
                       <select
                         value={formSingle.modelo}
                         onChange={(e) =>
                           setFormSingle((prev) => ({ ...prev, modelo: e.target.value }))
                         }
-                        disabled={loadingBarberos}
+                        disabled={loadingProfesionales}
                         className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-xs shadow-xs transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
                       >
                         <option value="">Sin asignar</option>
-                        {barberos.map((inst) => (
+                        {profesionales.map((inst) => (
                           <option
                             key={inst.cliente.id}
                             value={inst.cliente.nombre_completo}
@@ -1240,15 +1265,15 @@ export const BicicletasAdminView: React.FC = () => {
                           </option>
                         ))}
                         {formSingle.modelo &&
-                          !barberos.some(
+                          !profesionales.some(
                             (inst) => inst.cliente.nombre_completo === formSingle.modelo
                           ) && (
                             <option value={formSingle.modelo}>{formSingle.modelo}</option>
                           )}
                       </select>
-                      {!loadingBarberos && barberos.length === 0 && (
+                      {!loadingProfesionales && profesionales.length === 0 && (
                         <p className="text-[11px] text-amber-600 dark:text-amber-400 leading-snug">
-                          No hay barberos registrados. Cambia el rol de un usuario en el módulo Usuarios.
+                          No hay {vertical.profesionalesPlural.toLowerCase()} registrados. Cambia el rol de un usuario en el módulo Usuarios.
                         </p>
                       )}
                     </div>
@@ -1417,7 +1442,7 @@ export const BicicletasAdminView: React.FC = () => {
             </CardHeader>
 
             <form onSubmit={handleGuardarBatch}>
-              <CardContent className="p-5 space-y-3.5 text-xs">
+              <CardContent className="p-5 space-y-3.5 text-xs max-h-[65vh] overflow-y-auto">
                 <div className="space-y-1">
                   <label className="font-bold text-foreground">Cantidad de unidades a crear</label>
                   <Input
@@ -1426,25 +1451,88 @@ export const BicicletasAdminView: React.FC = () => {
                     max={50}
                     required
                     value={formBatch.cantidad}
-                    onChange={(e) =>
-                      setFormBatch((prev) => ({ ...prev, cantidad: e.target.value }))
-                    }
+                    onChange={(e) => {
+                      const val = e.target.value
+                      setFormBatch((prev) => ({ ...prev, cantidad: val }))
+                      setBatchError(null)
+                      const parsed = parseInt(val, 10)
+                      const n = isNaN(parsed) ? 0 : Math.max(0, Math.min(50, parsed))
+                      setBatchProfesionales((prev) =>
+                        Array.from({ length: n }, (_, idx) => prev[idx] ?? '')
+                      )
+                    }}
                   />
                   <p className="text-[10px] text-muted-foreground">
                     Se buscarán los primeros números disponibles consecutivamente a partir del #1.
                   </p>
                 </div>
 
-                <div className="space-y-1">
-                  <label className="font-bold text-foreground">Modelo / Referencia</label>
-                  <Input
-                    placeholder={`Ej: ${vertical.placeholderModelo}`}
-                    value={formBatch.modelo}
-                    onChange={(e) =>
-                      setFormBatch((prev) => ({ ...prev, modelo: e.target.value }))
-                    }
-                  />
-                </div>
+                {vertical.soportaVistaProfesional ? (
+                  <div className="space-y-2">
+                    <label className="font-bold text-foreground block">
+                      Asignar {vertical.profesionalLabel.toLowerCase()} por unidad
+                    </label>
+
+                    {!loadingProfesionales && profesionales.length === 0 && (
+                      <p className="text-[11px] text-amber-600 dark:text-amber-400 leading-snug rounded-lg border border-amber-500/30 bg-amber-500/10 p-2.5">
+                        No hay {vertical.profesionalesPlural.toLowerCase()} registrados. Cambia el rol de un usuario en el módulo Usuarios.
+                      </p>
+                    )}
+
+                    <div className="space-y-2">
+                      {batchProfesionales.map((profSeleccionado, idx) => (
+                        <div key={idx} className="flex items-center gap-2">
+                          <span className="w-24 shrink-0 text-[11px] font-bold text-muted-foreground">
+                            {vertical.recursoSingular} #{idx + 1}
+                          </span>
+                          <select
+                            value={profSeleccionado}
+                            disabled={loadingProfesionales}
+                            onChange={(e) => {
+                              const value = e.target.value
+                              setBatchError(null)
+                              setBatchProfesionales((prev) => {
+                                const next = [...prev]
+                                next[idx] = value
+                                return next
+                              })
+                            }}
+                            className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-xs shadow-xs transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
+                          >
+                            <option value="">
+                              Seleccionar {vertical.profesionalLabel.toLowerCase()}...
+                            </option>
+                            {profesionales.map((inst) => (
+                              <option
+                                key={inst.cliente.id}
+                                value={inst.cliente.nombre_completo}
+                              >
+                                {inst.cliente.nombre_completo}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                      ))}
+                    </div>
+
+                    {batchError && (
+                      <p className="text-[11px] font-semibold text-destructive bg-destructive/10 border border-destructive/20 rounded-lg px-2.5 py-2">
+                        {batchError}
+                      </p>
+                    )}
+                  </div>
+                ) : (
+                  <div className="space-y-1">
+                    <label className="font-bold text-foreground">Modelo / Referencia</label>
+                    <Input
+                      placeholder={`Ej: ${vertical.placeholderModelo}`}
+                      value={formBatch.modelo}
+                      onChange={(e) =>
+                        setFormBatch((prev) => ({ ...prev, modelo: e.target.value }))
+                      }
+                    />
+                  </div>
+                )}
 
                 <div className="space-y-1">
                   <label className="font-bold text-foreground">Fila inicial (Opcional)</label>

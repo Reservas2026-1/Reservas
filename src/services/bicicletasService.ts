@@ -15,6 +15,7 @@ export interface CrearBicicletasEnLoteParams {
   empresaId: string
   cantidad: number
   modelo?: string
+  modelos?: string[]
   filaInicio?: number
 }
 
@@ -163,11 +164,14 @@ export const bicicletasService = {
               : Math.ceil(candidato / 5)
           const columna = ((candidato - 1) % 5) + 1
 
+          const idx = lote.length
+          const modeloItem = params.modelos?.[idx]?.trim() || params.modelo?.trim() || 'Estándar'
+
           lote.push({
             empresa_id: cleanEmpresaId,
             numero: candidato,
             codigo: `IC-${String(candidato).padStart(2, '0')}`,
-            modelo: params.modelo?.trim() || 'Estándar Magnetic',
+            modelo: modeloItem,
             fila,
             columna,
             tipo: 'indoor',

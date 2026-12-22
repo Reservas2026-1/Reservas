@@ -883,8 +883,12 @@ function MainApp() {
     }
   }, [])
 
+  const isInAdminRoute =
+    resolvedActiveTab.startsWith('admin-') || resolvedActiveTab === 'AsistenciasView'
+
   const isInClientPreview =
     userIsAdmin &&
+    !isInAdminRoute &&
     (resolvedActiveTab.startsWith('cliente-') || resolvedActiveTab === 'saas-directorio')
 
   const showClientMapTab = true
@@ -1156,7 +1160,7 @@ function MainApp() {
       headerActions={
         <div className="flex items-center gap-2">
           {userIsAdmin ? (
-            resolvedActiveTab.startsWith('admin-') ? (
+            isInAdminRoute ? (
               <Button
                 type="button"
                 variant="outline"

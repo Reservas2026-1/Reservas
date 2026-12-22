@@ -37,7 +37,6 @@ import {
 import { reservasService, type CrearReservaParams } from '@/services/reservasService'
 import { tiqueterasService, type TiqueteraConPlan } from '@/services/tiqueterasService'
 import { offlineService } from '@/services/offlineService'
-import { getRecursoFoto } from '@/lib/recursoFotoStorage'
 import type { Tables, CrearReservaSeguraResponse } from '@/types/database'
 
 interface IndoorBikeMapProps {
@@ -213,6 +212,7 @@ export const IndoorBikeMap: React.FC<IndoorBikeMapProps> = ({
     estado?: string
   }>({ enEspera: false })
   const [loadingWaitlist, setLoadingWaitlist] = useState<boolean>(false)
+  const [failedAvatars, setFailedAvatars] = useState<Record<string, boolean>>({})
   const [modalWaitlistExito, setModalWaitlistExito] = useState<{
     turno: number
     mensaje: string
@@ -1874,16 +1874,12 @@ export const IndoorBikeMap: React.FC<IndoorBikeMapProps> = ({
                       ''
                     const atencionesCount = profesionalMatch?.atenciones_realizadas ?? 0
                     const avatarProfesional = profesionalMatch?.avatar_url || null
-                    const actionLabel = isBelleza
-                      ? 'Elegir Silla'
-                      : vertical.recursoSingular === 'Consultorio'
-                      ? 'Agendar en este Consultorio'
-                      : `Agendar en esta ${vertical.recursoSingular}`
-                    const fotoEstacion = getRecursoFoto(empresaId, estacion.id, estacion.codigo)
+                    const avatarError = Boolean(failedAvatars[estacion.id])
+                    const actionLabel = `Elegir ${vertical.recursoSingular}`
                     return (
                       <div
                         key={estacion.id}
-                        className={`rounded-2xl border p-3.5 flex flex-col justify-between gap-3 transition-all ${
+                        className={`rounded-2xl border p-3.5 sm:p-4 flex flex-col justify-between gap-3.5 transition-all ${
                           isSelected
                             ? `${currentPalette.borderClass} ring-2 ${currentPalette.ringClass} bg-card shadow-md`
                             : isAvailable
@@ -1891,92 +1887,87 @@ export const IndoorBikeMap: React.FC<IndoorBikeMapProps> = ({
                             : 'border-border/50 bg-muted/40 opacity-60'
                         }`}
                       >
-                        <div className="flex items-start justify-between gap-2">
-                          <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                            {fotoEstacion ? (
-                              <img
-                                src={fotoEstacion}
-                                alt={tituloEstacion}
-                                className="w-10 h-10 rounded-xl object-cover border border-border shrink-0"
-                              />
-                            ) : (
-                              <div className="w-10 h-10 rounded-xl bg-primary/10 flex items-center justify-center shrink-0">
-                                {isBelleza ? (
-                                  <BarberChairSvg className={`w-5 h-5 ${currentPalette.textClass}`} />
-                                ) : (
-                                  <VerticalIcon className={`w-4 h-4 ${currentPalette.textClass}`} />
-                                )}
-                              </div>
-                            )}
-                            <div className="min-w-0 flex-1">
-                              <div className="flex items-center gap-1.5">
-                                {isBelleza && fotoEstacion && (
+                        <div className="flex items-start gap-3.5">
+                          {/* Izquierda: Foto del profesional grande y nítida o fallback elegante */}
+                          {avatarProfesional && !avatarError ? (
+                            <img
+                              src={avatarProfesional}
+                              alt={especialistaNombre || tituloEstacion}
+                              onError={() =>
+                                setFailedAvatars((prev) => ({ ...prev, [estacion.id]: true }))
+                              }
+                              className="w-20 h-20 sm:w-24 sm:h-24 rounded-xl object-cover shrink-0 border border-border shadow-xs"
+                            />
+                          ) : especialistaNombre ? (
+                            <div
+                              className="w-20 h-20 sm:w-24 sm:h-24 rounded-xl bg-gradient-to-br from-primary/80 to-primary text-white flex items-center justify-center text-lg sm:text-xl font-black shrink-0 border border-primary/20 shadow-xs"
+                              aria-label={especialistaNombre}
+                            >
+                              {getProfesionalInitials(especialistaNombre)}
+                            </div>
+                          ) : (
+                            <div className="w-20 h-20 sm:w-24 sm:h-24 rounded-xl bg-gradient-to-br from-primary/15 to-primary/5 flex items-center justify-center shrink-0 border border-border shadow-xs">
+                              {isBelleza ? (
+                                <BarberChairSvg className={`w-8 h-8 ${currentPalette.textClass}`} />
+                              ) : (
+                                <VerticalIcon className={`w-8 h-8 ${currentPalette.textClass}`} />
+                              )}
+                            </div>
+                          )}
+
+                          {/* Derecha: Título + estado arriba, nombre completo y experiencia al centro */}
+                          <div className="min-w-0 flex-1 flex flex-col gap-1.5">
+                            <div className="flex items-center justify-between gap-2">
+                              <div className="flex items-center gap-1.5 min-w-0">
+                                {isBelleza && (
                                   <BarberChairSvg className={`w-3.5 h-3.5 shrink-0 ${currentPalette.textClass}`} />
                                 )}
-                                <h4 className="text-sm font-black text-foreground truncate">
+                                <h4 className="text-xs sm:text-sm font-black text-foreground truncate">
                                   {tituloEstacion}
                                 </h4>
                               </div>
-                              {!especialistaNombre && (
-                                <p
-                                  className="text-[11px] text-muted-foreground line-clamp-1 leading-snug"
-                                  title={vertical.placeholderModelo}
-                                >
-                                  {vertical.placeholderModelo}
-                                </p>
-                              )}
+                              <Badge
+                                variant="secondary"
+                                className={`text-[10px] font-bold shrink-0 ${
+                                  isSelected
+                                    ? `${currentPalette.bgClass} text-white`
+                                    : isAvailable
+                                    ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-400'
+                                    : 'bg-muted text-muted-foreground'
+                                }`}
+                              >
+                                {isSelected ? 'Elegida' : isAvailable ? 'Libre' : 'Ocupada'}
+                              </Badge>
                             </div>
+
+                            {especialistaNombre ? (
+                              <div className="space-y-1">
+                                <p className="text-sm sm:text-base font-bold text-foreground whitespace-normal break-words leading-snug">
+                                  {especialistaNombre}
+                                </p>
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-primary/10 text-[11px] font-semibold text-primary">
+                                  {atencionesCount} {vertical.experienciaPluralLabel}
+                                </span>
+                              </div>
+                            ) : (
+                              <p
+                                className="text-xs text-muted-foreground whitespace-normal break-words leading-snug"
+                                title={vertical.placeholderModelo}
+                              >
+                                {vertical.placeholderModelo}
+                              </p>
+                            )}
                           </div>
-                          <Badge
-                            variant="secondary"
-                            className={`text-[10px] font-bold shrink-0 ${
-                              isSelected
-                                ? `${currentPalette.bgClass} text-white`
-                                : isAvailable
-                                ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-400'
-                                : 'bg-muted text-muted-foreground'
-                            }`}
-                          >
-                            {isSelected ? 'Elegida' : isAvailable ? 'Libre' : 'Ocupada'}
-                          </Badge>
                         </div>
 
-                        {especialistaNombre && (
-                          <div className="flex items-center gap-2.5 rounded-xl bg-muted/40 border border-border/60 px-2.5 py-2">
-                            {avatarProfesional ? (
-                              <img
-                                src={avatarProfesional}
-                                alt={especialistaNombre}
-                                className="w-9 h-9 rounded-full object-cover border border-border shrink-0"
-                              />
-                            ) : (
-                              <div
-                                className={`w-9 h-9 rounded-full bg-gradient-to-br from-primary/80 to-primary text-white flex items-center justify-center text-[11px] font-black shrink-0 shadow-xs`}
-                              >
-                                {getProfesionalInitials(especialistaNombre)}
-                              </div>
-                            )}
-                            <div className="min-w-0 flex-1">
-                              <p
-                                className="text-xs font-bold text-foreground truncate leading-tight"
-                                title={especialistaNombre}
-                              >
-                                {especialistaNombre}
-                              </p>
-                              <span className="inline-flex items-center gap-1 mt-0.5 px-1.5 py-0.5 rounded-full bg-primary/10 text-[10px] font-semibold text-primary">
-                                {atencionesCount} {vertical.experienciaPluralLabel}
-                              </span>
-                            </div>
-                          </div>
-                        )}
-
+                        {/* Abajo: Botón claro de acción */}
                         <Button
                           type="button"
                           size="sm"
                           disabled={!isAvailable}
                           onClick={() => handleSelectBike(estacion)}
                           variant={isSelected ? 'default' : 'outline'}
-                          className={`w-full h-8 text-xs font-bold ${
+                          className={`w-full h-9 text-xs font-bold ${
                             isSelected ? `${currentPalette.bgClass} text-white` : ''
                           }`}
                         >
