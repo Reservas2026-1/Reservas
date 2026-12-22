@@ -115,6 +115,10 @@ export const ClientDashboard: React.FC<ClientDashboardProps> = ({
     [estudioActivo]
   )
   const VerticalIcon = getVerticalIcon(vertical.iconName)
+  const esVerticalDeportiva =
+    vertical.key === 'spinning' ||
+    vertical.key === 'gimnasio' ||
+    vertical.key === 'pilates_yoga'
 
   // Estado del usuario activo
   const [currentUser, setCurrentUser] = useState<Tables<'perfiles'> | null>(initialUser || null)
@@ -728,33 +732,65 @@ export const ClientDashboard: React.FC<ClientDashboardProps> = ({
 
             {/* 1.2 Fila de 3 Mini-Tarjetas de Métricas */}
             <div className="grid grid-cols-3 gap-2.5 sm:gap-4">
-              {/* Tarjeta 1: Calorías */}
-              <Card className="border-border/60 bg-card/80 p-3 sm:p-4 text-center shadow-xs">
-                <div className="mx-auto w-8 h-8 rounded-full bg-orange-500/10 text-orange-600 dark:text-orange-400 flex items-center justify-center mb-1.5">
-                  <Flame className="w-4 h-4" />
-                </div>
-                <div className="text-base sm:text-xl font-black text-foreground tracking-tight">
-                  {caloriasQuemadas}
-                </div>
-                <div className="text-[10px] sm:text-xs text-muted-foreground font-medium uppercase tracking-wider">
-                  kcal Quemadas
-                </div>
-              </Card>
+              {esVerticalDeportiva ? (
+                <>
+                  {/* Tarjeta 1: Calorías */}
+                  <Card className="border-border/60 bg-card/80 p-3 sm:p-4 text-center shadow-xs">
+                    <div className="mx-auto w-8 h-8 rounded-full bg-orange-500/10 text-orange-600 dark:text-orange-400 flex items-center justify-center mb-1.5">
+                      <Flame className="w-4 h-4" />
+                    </div>
+                    <div className="text-base sm:text-xl font-black text-foreground tracking-tight">
+                      {caloriasQuemadas}
+                    </div>
+                    <div className="text-[10px] sm:text-xs text-muted-foreground font-medium uppercase tracking-wider">
+                      kcal Quemadas
+                    </div>
+                  </Card>
 
-              {/* Tarjeta 2: FC Promedio */}
-              <Card className="border-border/60 bg-card/80 p-3 sm:p-4 text-center shadow-xs">
-                <div className="mx-auto w-8 h-8 rounded-full bg-rose-500/10 text-rose-600 dark:text-rose-400 flex items-center justify-center mb-1.5">
-                  <Heart className="w-4 h-4" />
-                </div>
-                <div className="text-base sm:text-xl font-black text-foreground tracking-tight">
-                  {fcPromedio} {fcPromedio !== '--' && <span className="text-xs font-normal">BPM</span>}
-                </div>
-                <div className="text-[10px] sm:text-xs text-muted-foreground font-medium uppercase tracking-wider">
-                  FC Promedio
-                </div>
-              </Card>
+                  {/* Tarjeta 2: FC Promedio */}
+                  <Card className="border-border/60 bg-card/80 p-3 sm:p-4 text-center shadow-xs">
+                    <div className="mx-auto w-8 h-8 rounded-full bg-rose-500/10 text-rose-600 dark:text-rose-400 flex items-center justify-center mb-1.5">
+                      <Heart className="w-4 h-4" />
+                    </div>
+                    <div className="text-base sm:text-xl font-black text-foreground tracking-tight">
+                      {fcPromedio} {fcPromedio !== '--' && <span className="text-xs font-normal">BPM</span>}
+                    </div>
+                    <div className="text-[10px] sm:text-xs text-muted-foreground font-medium uppercase tracking-wider">
+                      FC Promedio
+                    </div>
+                  </Card>
+                </>
+              ) : (
+                <>
+                  {/* Tarjeta 1: Sesiones Completadas */}
+                  <Card className="border-border/60 bg-card/80 p-3 sm:p-4 text-center shadow-xs">
+                    <div className="mx-auto w-8 h-8 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 flex items-center justify-center mb-1.5">
+                      <CheckCircle2 className="w-4 h-4" />
+                    </div>
+                    <div className="text-base sm:text-xl font-black text-foreground tracking-tight">
+                      {asistenciasConfirmadas}
+                    </div>
+                    <div className="text-[10px] sm:text-xs text-muted-foreground font-medium uppercase tracking-wider">
+                      {vertical.sesionPlural} Comp.
+                    </div>
+                  </Card>
 
-              {/* Tarjeta 3: Clases / Días */}
+                  {/* Tarjeta 2: Puntos Acumulados */}
+                  <Card className="border-border/60 bg-card/80 p-3 sm:p-4 text-center shadow-xs">
+                    <div className="mx-auto w-8 h-8 rounded-full bg-amber-500/10 text-amber-600 dark:text-amber-400 flex items-center justify-center mb-1.5">
+                      <Sparkles className="w-4 h-4" />
+                    </div>
+                    <div className="text-base sm:text-xl font-black text-foreground tracking-tight">
+                      {puntosAcumulados.toLocaleString()} pts
+                    </div>
+                    <div className="text-[10px] sm:text-xs text-muted-foreground font-medium uppercase tracking-wider">
+                      Puntos Acum.
+                    </div>
+                  </Card>
+                </>
+              )}
+
+              {/* Tarjeta 3: Sesiones / Días Programados */}
               <Card className="border-border/60 bg-card/80 p-3 sm:p-4 text-center shadow-xs">
                 <div className={`mx-auto w-8 h-8 rounded-full bg-primary/10 ${currentPalette.textClass} flex items-center justify-center mb-1.5`}>
                   <Calendar className="w-4 h-4" />
@@ -763,7 +799,7 @@ export const ClientDashboard: React.FC<ClientDashboardProps> = ({
                   {tiqueteraActiva ? `${diasCumplidos} / ${diasProgramados}` : '0 / 0'}
                 </div>
                 <div className="text-[10px] sm:text-xs text-muted-foreground font-medium uppercase tracking-wider">
-                  Clases Prog.
+                  {vertical.sesionPlural} Prog.
                 </div>
               </Card>
             </div>
@@ -808,7 +844,8 @@ export const ClientDashboard: React.FC<ClientDashboardProps> = ({
                     </h4>
                     <p className="text-xs text-muted-foreground mt-1">
                       Cumplidos: <span className="font-bold text-foreground">{diasCumplidos}</span> de{' '}
-                      <span className="font-bold text-foreground">{diasProgramados}</span> clases
+                      <span className="font-bold text-foreground">{diasProgramados}</span>{' '}
+                      {vertical.sesionPlural.toLowerCase()}
                     </p>
                   </div>
                 </div>
@@ -828,7 +865,7 @@ export const ClientDashboard: React.FC<ClientDashboardProps> = ({
                     </h4>
                     <p className="text-xs text-muted-foreground mt-1">
                       {asistenciasConfirmadas === 0
-                        ? 'Reserva y asiste a tu primera clase para iniciar tu racha.'
+                        ? `Agenda y asiste a tu primera ${vertical.sesionSingular.toLowerCase()} para iniciar tu racha.`
                         : '¡Mantén el ritmo! Cada asistencia consecutiva suma bonos de puntos.'}
                     </p>
                   </div>

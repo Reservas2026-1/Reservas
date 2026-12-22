@@ -374,7 +374,8 @@ function MainApp() {
   )
   const VerticalRecursoIcon = getVerticalIcon(vertical.iconName)
 
-  const defaultClientTab: TabMode = isSingleTenant ? 'cliente-dashboard' : 'saas-directorio'
+  const defaultClientTab: TabMode =
+    isNative || isSingleTenant ? 'cliente-dashboard' : 'saas-directorio'
 
   // Estado de usuario y sesión (por defecto no autenticado para mostrar la Landing Page)
   const [currentUser, setCurrentUser] = useState<Tables<'perfiles'> | null>(null)
@@ -387,6 +388,7 @@ function MainApp() {
   )
   const [publicSlugResolved, setPublicSlugResolved] = useState<boolean>(false)
   const [activeTab, setActiveTab] = useState<TabMode>(() => {
+    if (isNative) return 'cliente-dashboard'
     try {
       const saved = sessionStorage.getItem(ADMIN_TAB_STORAGE_KEY) as TabMode | null
       return saved || defaultClientTab
@@ -692,6 +694,22 @@ function MainApp() {
     }
   }, [isLoggedIn, currentUser])
 
+  const getLandingTabForProfile = useCallback(
+    (profile: Tables<'perfiles'> | null): TabMode => {
+      if (isAdminUser(profile)) return 'admin-dashboard'
+      if (
+        isNative ||
+        isSingleTenant ||
+        Boolean(profile?.empresa_id) ||
+        isProfesionalUser(profile)
+      ) {
+        return 'cliente-dashboard'
+      }
+      return 'saas-directorio'
+    },
+    [isSingleTenant]
+  )
+
   // Verificación y carga de sesión de usuario y perfil
   const checkUserSession = useCallback(async () => {
     try {
@@ -707,27 +725,17 @@ function MainApp() {
           const tabFromUrl = canUseBrowserHistory()
             ? getTabFromPath(window.location.pathname, admin || profesional)
             : null
-          let savedTab: TabMode | null = null
-          try {
-            savedTab = sessionStorage.getItem(ADMIN_TAB_STORAGE_KEY) as TabMode | null
-          } catch {
-            savedTab = null
-          }
-          if (tabFromUrl && isValidTabForRole(tabFromUrl, admin, profesional)) {
+          if (!isNative && tabFromUrl && isValidTabForRole(tabFromUrl, admin, profesional)) {
             setActiveTab(tabFromUrl)
-          } else if (isValidTabForRole(savedTab, admin, profesional)) {
-            setActiveTab((prev) => (prev === savedTab ? prev : savedTab))
           } else {
-            setActiveTab(
-              admin ? 'admin-dashboard' : profesional ? 'admin-planificaciones' : defaultClientTab
-            )
+            setActiveTab(getLandingTabForProfile(profileRes.data))
           }
         }
       }
     } catch (e) {
       console.warn('Verificación de sesión Supabase:', e)
     }
-  }, [defaultClientTab])
+  }, [getLandingTabForProfile])
 
   // Listener de Deep Link para retorno de autenticación OAuth en apps nativas (Capacitor)
   useEffect(() => {
@@ -774,18 +782,13 @@ function MainApp() {
           if (!wasSameUser) {
             const admin = isAdminUser(profileRes.data)
             const profesional = isProfesionalUser(profileRes.data)
-            let savedTab: TabMode | null = null
-            try {
-              savedTab = sessionStorage.getItem(ADMIN_TAB_STORAGE_KEY) as TabMode | null
-            } catch {
-              savedTab = null
-            }
-            if (isValidTabForRole(savedTab, admin, profesional)) {
-              setActiveTab((prev) => (prev === savedTab ? prev : savedTab))
+            const tabFromUrl = canUseBrowserHistory()
+              ? getTabFromPath(window.location.pathname, admin || profesional)
+              : null
+            if (!isNative && tabFromUrl && isValidTabForRole(tabFromUrl, admin, profesional)) {
+              setActiveTab(tabFromUrl)
             } else {
-              setActiveTab(
-                admin ? 'admin-dashboard' : profesional ? 'admin-planificaciones' : defaultClientTab
-              )
+              setActiveTab(getLandingTabForProfile(profileRes.data))
             }
           }
         }
@@ -805,7 +808,7 @@ function MainApp() {
     return () => {
       authListener?.subscription?.unsubscribe?.()
     }
-  }, [checkUserSession, defaultClientTab])
+  }, [checkUserSession, defaultClientTab, getLandingTabForProfile])
 
   const userIsAdmin = isAdminUser(currentUser)
   const userIsProfesional = isProfesionalUser(currentUser)
@@ -1012,13 +1015,7 @@ function MainApp() {
     currentUserIdRef.current = profile?.id ?? null
     setCurrentUser(profile)
     setIsLoggedIn(true)
-    setActiveTab(
-      isAdminUser(profile)
-        ? 'admin-dashboard'
-        : isProfesionalUser(profile)
-        ? 'admin-planificaciones'
-        : defaultClientTab
-    )
+    setActiveTab(getLandingTabForProfile(profile))
   }
 
   const handleSkipToDemo = (rol: 'cliente' | 'admin') => {
