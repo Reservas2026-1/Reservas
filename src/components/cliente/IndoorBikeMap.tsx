@@ -516,77 +516,12 @@ export const IndoorBikeMap: React.FC<IndoorBikeMapProps> = ({
             })
           }
 
-          let listaBicis = res.data && res.data.length > 0 ? [...res.data] : []
-          const capObjetivo = Math.max(1, claseSeleccionada.capacidad || 15)
-
-          // Respaldo dinámico en UI: Si res.data viene vacío o tiene menos puestos que claseSeleccionada.capacidad:
-          // Completa o genera visualmente los puestos faltantes del 1 hasta claseSeleccionada.capacidad
-          if (listaBicis.length < capObjetivo) {
-            const existentesMap = new Map(listaBicis.map((b) => [b.numero, b]))
-            const bicisCompletas: BicicletaOcupacion[] = []
-
-            for (let i = 1; i <= capObjetivo; i++) {
-              const existente = existentesMap.get(i)
-              if (existente) {
-                bicisCompletas.push(existente)
-              } else {
-                bicisCompletas.push({
-                  id: `mock-bici-${claseSeleccionada.id}-${i}`,
-                  empresa_id: empresaId,
-                  numero: i,
-                  codigo: `P-${String(i).padStart(2, '0')}`,
-                  modelo: verticalConfig.recursoSingular || 'Puesto',
-                  fila: Math.ceil(i / 5),
-                  columna: ((i - 1) % 5) + 1,
-                  tipo: 'indoor',
-                  estado: 'disponible',
-                  latitud: null,
-                  longitud: null,
-                  bateria_porcentaje: null,
-                  tarifa_hora: null,
-                  activo: true,
-                  created_at: new Date().toISOString(),
-                  updated_at: null,
-                  ocupada: false,
-                  reservaId: null,
-                  clienteNombre: null,
-                })
-              }
-            }
-            listaBicis = bicisCompletas
-          }
-
+          const listaBicis = res.data && res.data.length > 0 ? [...res.data] : []
           setBicicletas(listaBicis)
         }
-      } catch (err) {
+      } catch {
         if (isMounted) {
-          // Fallback dinámico inmediato si ocurre un error de red
-          const capObjetivo = Math.max(1, claseSeleccionada.capacidad || 15)
-          const bicisRespaldo: BicicletaOcupacion[] = []
-          for (let i = 1; i <= capObjetivo; i++) {
-            bicisRespaldo.push({
-              id: `mock-bici-${claseSeleccionada.id}-${i}`,
-              empresa_id: empresaId,
-              numero: i,
-              codigo: `P-${String(i).padStart(2, '0')}`,
-              modelo: verticalConfig.recursoSingular || 'Puesto',
-              fila: Math.ceil(i / 5),
-              columna: ((i - 1) % 5) + 1,
-              tipo: 'indoor',
-              estado: 'disponible',
-              latitud: null,
-              longitud: null,
-              bateria_porcentaje: null,
-              tarifa_hora: null,
-              activo: true,
-              created_at: new Date().toISOString(),
-              updated_at: null,
-              ocupada: false,
-              reservaId: null,
-              clienteNombre: null,
-            })
-          }
-          setBicicletas(bicisRespaldo)
+          setBicicletas([])
         }
       } finally {
         if (isMounted) setLoadingBicis(false)
@@ -856,13 +791,40 @@ export const IndoorBikeMap: React.FC<IndoorBikeMapProps> = ({
     }
   }
 
-  const recursosActivos = useMemo(() => {
+  const bicicletasMostradas = useMemo(() => {
     const activas = bicicletas.filter((b) => b.activo)
-    if (claseSeleccionada?.capacidad && claseSeleccionada.capacidad > 0) {
-      return activas.filter((b) => b.numero <= claseSeleccionada.capacidad)
+    if (filtroProfesionalId === 'todos') {
+      return activas
     }
-    return activas
-  }, [bicicletas, claseSeleccionada?.capacidad])
+
+    const profSeleccionado = opcionesProfesionales.find((p) => p.id === filtroProfesionalId)
+    const nombreNorm = normalizeNombreProfesional(profSeleccionado?.nombre)
+    if (nombreNorm) {
+      const sillasBarbero = activas.filter(
+        (b) => normalizeNombreProfesional(b.modelo) === nombreNorm
+      )
+      if (sillasBarbero.length > 0) {
+        return sillasBarbero
+      }
+    }
+
+    if (claseSeleccionada?.instructor_id === filtroProfesionalId) {
+      return activas
+    }
+
+    return []
+  }, [bicicletas, filtroProfesionalId, opcionesProfesionales, claseSeleccionada?.instructor_id])
+
+  const recursosActivos = useMemo(() => {
+    if (
+      filtroProfesionalId === 'todos' &&
+      claseSeleccionada?.capacidad &&
+      claseSeleccionada.capacidad > 0
+    ) {
+      return bicicletasMostradas.filter((b) => b.numero <= claseSeleccionada.capacidad)
+    }
+    return bicicletasMostradas
+  }, [bicicletasMostradas, filtroProfesionalId, claseSeleccionada?.capacidad])
 
   const totalBicicletas = recursosActivos.length
   const capacidadActual = claseSeleccionada?.capacidad ?? recursosActivos?.length ?? 0
@@ -871,39 +833,15 @@ export const IndoorBikeMap: React.FC<IndoorBikeMapProps> = ({
     totalBicicletas > 0 ? totalBicicletas - puestosLibres : claseSeleccionada?.cuposOcupados ?? 0
   const salaTitle = `Distribución de ${verticalConfig.espacio} (Capacidad ${capacidadActual} ${verticalConfig.recursoPlural})`
 
-  // Agrupar bicicletas activas dinámicamente en filas de 5 puestos por fila según la capacidad real de la clase
+  // Agrupar bicicletas activas dinámicamente en filas de 5 puestos por fila
   const filasBicicletas = useMemo(() => {
-    let fuente = bicicletas.filter((b) => b.activo)
-    if (claseSeleccionada && (claseSeleccionada.capacidad || 15) > 0) {
-      const cap = claseSeleccionada.capacidad || 15
-      if (fuente.length === 0) {
-        fuente = Array.from({ length: cap }, (_, idx) => {
-          const num = idx + 1
-          return {
-            id: `fallback-bici-${claseSeleccionada.id}-${num}`,
-            empresa_id: empresaId,
-            numero: num,
-            codigo: `P-${String(num).padStart(2, '0')}`,
-            modelo: verticalConfig.recursoSingular || 'Puesto',
-            fila: Math.ceil(num / 5),
-            columna: ((num - 1) % 5) + 1,
-            tipo: 'indoor' as const,
-            estado: 'disponible' as const,
-            latitud: null,
-            longitud: null,
-            bateria_porcentaje: null,
-            tarifa_hora: null,
-            activo: true,
-            created_at: new Date().toISOString(),
-            updated_at: null,
-            ocupada: false,
-            reservaId: null,
-            clienteNombre: null,
-          }
-        })
-      } else {
-        fuente = fuente.filter((b) => b.numero <= cap)
-      }
+    let fuente = [...bicicletasMostradas]
+    if (
+      filtroProfesionalId === 'todos' &&
+      claseSeleccionada &&
+      (claseSeleccionada.capacidad || 0) > 0
+    ) {
+      fuente = fuente.filter((b) => b.numero <= claseSeleccionada.capacidad)
     }
     const ordenadas = fuente.sort((a, b) => a.numero - b.numero)
     const filas: BicicletaOcupacion[][] = []
@@ -1047,84 +985,81 @@ export const IndoorBikeMap: React.FC<IndoorBikeMapProps> = ({
             </div>
           </div>
 
-          {/* Filtro por Recurso/Salón/Cancha y/o Profesional */}
-          {(opcionesRecursoClase.length > 1 || opcionesProfesionales.length > 0) && (
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-2 pt-2 border-t border-border/50">
-              {opcionesRecursoClase.length > 1 && (
-                <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
-                  <span className="text-[11px] font-semibold text-muted-foreground shrink-0">
-                    {vertical.recursoSingular}:
-                  </span>
+          {/* Filtro de Profesional (siempre visible justo debajo de Todas | Mañana | Tarde | Noche) */}
+          {opcionesProfesionales.length > 0 && (
+            <div className="flex items-center gap-1.5 overflow-x-auto whitespace-nowrap pb-1 pt-2 border-t border-border/50">
+              <span className="text-[11px] font-semibold text-muted-foreground shrink-0">
+                {vertical.profesionalSingularLabel}:
+              </span>
+              <button
+                type="button"
+                onClick={() => handleChangeFiltroProfesional('todos')}
+                aria-pressed={filtroProfesionalId === 'todos'}
+                className={`shrink-0 rounded-full px-3 py-1 text-xs font-bold border transition-all cursor-pointer ${
+                  filtroProfesionalId === 'todos'
+                    ? `${currentPalette.bgClass} text-white border-transparent shadow-xs`
+                    : 'bg-background border-border text-muted-foreground hover:text-foreground hover:border-primary/40'
+                }`}
+              >
+                Todos
+              </button>
+              {opcionesProfesionales.map((prof) => {
+                const active = filtroProfesionalId === prof.id
+                return (
                   <button
+                    key={prof.id}
                     type="button"
-                    onClick={() => handleChangeFiltroRecursoClase('todos')}
-                    aria-pressed={filtroRecursoClase === 'todos'}
+                    onClick={() => handleChangeFiltroProfesional(prof.id)}
+                    aria-pressed={active}
                     className={`shrink-0 rounded-full px-3 py-1 text-xs font-bold border transition-all cursor-pointer ${
-                      filtroRecursoClase === 'todos'
+                      active
                         ? `${currentPalette.bgClass} text-white border-transparent shadow-xs`
                         : 'bg-background border-border text-muted-foreground hover:text-foreground hover:border-primary/40'
                     }`}
                   >
-                    Todos
+                    {prof.nombre}
                   </button>
-                  {opcionesRecursoClase.map((opcion) => {
-                    const active = filtroRecursoClase === opcion
-                    return (
-                      <button
-                        key={opcion}
-                        type="button"
-                        onClick={() => handleChangeFiltroRecursoClase(opcion)}
-                        aria-pressed={active}
-                        className={`shrink-0 rounded-full px-3 py-1 text-xs font-bold border transition-all cursor-pointer ${
-                          active
-                            ? `${currentPalette.bgClass} text-white border-transparent shadow-xs`
-                            : 'bg-background border-border text-muted-foreground hover:text-foreground hover:border-primary/40'
-                        }`}
-                      >
-                        {opcion}
-                      </button>
-                    )
-                  })}
-                </div>
-              )}
+                )
+              })}
+            </div>
+          )}
 
-              {opcionesProfesionales.length > 0 && (
-                <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
-                  <span className="text-[11px] font-semibold text-muted-foreground shrink-0">
-                    {vertical.profesionalSingularLabel}:
-                  </span>
+          {/* Filtro por Recurso/Salón/Cancha */}
+          {opcionesRecursoClase.length > 1 && (
+            <div className="flex items-center gap-1.5 overflow-x-auto whitespace-nowrap pb-1 pt-2 border-t border-border/50">
+              <span className="text-[11px] font-semibold text-muted-foreground shrink-0">
+                {vertical.recursoSingular}:
+              </span>
+              <button
+                type="button"
+                onClick={() => handleChangeFiltroRecursoClase('todos')}
+                aria-pressed={filtroRecursoClase === 'todos'}
+                className={`shrink-0 rounded-full px-3 py-1 text-xs font-bold border transition-all cursor-pointer ${
+                  filtroRecursoClase === 'todos'
+                    ? `${currentPalette.bgClass} text-white border-transparent shadow-xs`
+                    : 'bg-background border-border text-muted-foreground hover:text-foreground hover:border-primary/40'
+                }`}
+              >
+                Todos
+              </button>
+              {opcionesRecursoClase.map((opcion) => {
+                const active = filtroRecursoClase === opcion
+                return (
                   <button
+                    key={opcion}
                     type="button"
-                    onClick={() => handleChangeFiltroProfesional('todos')}
-                    aria-pressed={filtroProfesionalId === 'todos'}
+                    onClick={() => handleChangeFiltroRecursoClase(opcion)}
+                    aria-pressed={active}
                     className={`shrink-0 rounded-full px-3 py-1 text-xs font-bold border transition-all cursor-pointer ${
-                      filtroProfesionalId === 'todos'
+                      active
                         ? `${currentPalette.bgClass} text-white border-transparent shadow-xs`
                         : 'bg-background border-border text-muted-foreground hover:text-foreground hover:border-primary/40'
                     }`}
                   >
-                    Todos
+                    {opcion}
                   </button>
-                  {opcionesProfesionales.map((prof) => {
-                    const active = filtroProfesionalId === prof.id
-                    return (
-                      <button
-                        key={prof.id}
-                        type="button"
-                        onClick={() => handleChangeFiltroProfesional(prof.id)}
-                        aria-pressed={active}
-                        className={`shrink-0 rounded-full px-3 py-1 text-xs font-bold border transition-all cursor-pointer ${
-                          active
-                            ? `${currentPalette.bgClass} text-white border-transparent shadow-xs`
-                            : 'bg-background border-border text-muted-foreground hover:text-foreground hover:border-primary/40'
-                        }`}
-                      >
-                        {prof.nombre}
-                      </button>
-                    )
-                  })}
-                </div>
-              )}
+                )
+              })}
             </div>
           )}
         </div>
@@ -1773,18 +1708,30 @@ export const IndoorBikeMap: React.FC<IndoorBikeMapProps> = ({
               ) : bicicletas.length === 0 ? (
                 <div className="py-12 text-center text-xs text-muted-foreground border border-dashed rounded-xl bg-card/50 space-y-1.5 px-4">
                   <p className="font-semibold text-foreground">
-                    No hay {vertical.recursoPlural.toLowerCase()} disponibles para mostrar en este {verticalConfig.espacio.toLowerCase()}.
+                    {vertical.key === 'belleza_spa'
+                      ? 'Aún no hay sillas o estaciones configuradas para este salón.'
+                      : `Aún no hay ${vertical.recursoPlural.toLowerCase()} configuradas para este ${verticalConfig.espacio.toLowerCase()}.`}
                   </p>
                   <p>
                     {claseSeleccionada
-                      ? `Verifica los puestos registrados para la capacidad (${capacidadActual}) de esta sesión.`
+                      ? 'El administrador debe registrar los puestos disponibles antes de recibir reservas.'
                       : `Selecciona o programa una ${vertical.sesionSingular.toLowerCase()} para visualizar la disponibilidad.`}
+                  </p>
+                </div>
+              ) : bicicletasMostradas.length === 0 ? (
+                <div className="py-12 text-center text-xs text-muted-foreground border border-dashed rounded-xl bg-card/50 space-y-1.5 px-4">
+                  <p className="font-semibold text-foreground">
+                    No hay {vertical.recursoPlural.toLowerCase()} asignadas a este{' '}
+                    {vertical.profesionalSingularLabel.toLowerCase()}.
+                  </p>
+                  <p>
+                    Selecciona otro {vertical.profesionalSingularLabel.toLowerCase()} o elige &quot;Todos&quot; arriba.
                   </p>
                 </div>
               ) : vertical.layoutMapa === 'canchas_cards' ? (
                 /* LAYOUT 2: Tarjetas visuales con SVG de cancha deportiva */
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  {bicicletas.map((cancha) => {
+                  {bicicletasMostradas.map((cancha) => {
                     const isAvailable = cancha.activo && !cancha.ocupada && cancha.estado === 'disponible'
                     const isSelected = selectedBici?.id === cancha.id
                     return (
@@ -1844,10 +1791,10 @@ export const IndoorBikeMap: React.FC<IndoorBikeMapProps> = ({
               ) : vertical.layoutMapa === 'aforo_libre' ? (
                 /* LAYOUT 3: Gimnasio - Indicador visual de aforo libre con selección automática */
                 (() => {
-                  const totalCupos = bicicletas.length
+                  const totalCupos = bicicletasMostradas.length
                   const ocupadosCount = totalCupos - puestosLibres
                   const porcentajeOcupacion = totalCupos > 0 ? Math.round((ocupadosCount / totalCupos) * 100) : 0
-                  const primerDisponible = bicicletas.find(
+                  const primerDisponible = bicicletasMostradas.find(
                     (b) => b.activo && !b.ocupada && b.estado === 'disponible'
                   )
                   return (
@@ -1893,7 +1840,7 @@ export const IndoorBikeMap: React.FC<IndoorBikeMapProps> = ({
               ) : vertical.layoutMapa === 'estaciones_cards' ? (
                 /* LAYOUT 4: Belleza & Spa / Salud - Tarjetas compactas por silla/estación o consultorio */
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-                  {bicicletas.map((estacion) => {
+                  {bicicletasMostradas.map((estacion) => {
                     const isAvailable = estacion.activo && !estacion.ocupada && estacion.estado === 'disponible'
                     const isSelected = selectedBici?.id === estacion.id
                     const isBelleza = vertical.key === 'belleza_spa'
@@ -1902,7 +1849,11 @@ export const IndoorBikeMap: React.FC<IndoorBikeMapProps> = ({
                       : `${vertical.recursoSingular} #${estacion.numero}`
                     const modeloLimpio = estacion.modelo?.trim() || ''
                     const modeloEsPlaceholder =
-                      !modeloLimpio || modeloLimpio === vertical.placeholderModelo
+                      !modeloLimpio ||
+                      modeloLimpio === vertical.placeholderModelo ||
+                      modeloLimpio.toLowerCase() === 'estación' ||
+                      modeloLimpio.toLowerCase() === 'estacion' ||
+                      modeloLimpio.toLowerCase() === vertical.recursoSingular.toLowerCase()
                     const modeloNormalizado = normalizeNombreProfesional(
                       modeloEsPlaceholder ? '' : modeloLimpio
                     )

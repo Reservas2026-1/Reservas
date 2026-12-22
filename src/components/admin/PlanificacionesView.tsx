@@ -76,6 +76,14 @@ function sortUniqueTimes(times: string[]): string[] {
   return Array.from(new Set(times.map((t) => t.slice(0, 5)).filter(Boolean))).sort()
 }
 
+function normalizeNombreProfesional(value?: string | null): string {
+  return (value || '')
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .trim()
+}
+
 interface PlanificacionesViewProps {
   empresaId?: string
   currentUser?: Tables<'perfiles'> | null
@@ -108,6 +116,7 @@ export default function PlanificacionesView({
   const [bloqueFin, setBloqueFin] = useState<string>('21:00')
   const [incluirFestivos, setIncluirFestivos] = useState<boolean>(false)
   const [generando, setGenerando] = useState<boolean>(false)
+  const [errorMsg, setErrorMsg] = useState<string | null>(null)
 
   /* Form clase especial (oculto temporalmente)
   const [especialFecha, setEspecialFecha] = useState<Date | undefined>(new Date())
@@ -328,6 +337,7 @@ export default function PlanificacionesView({
   }
 
   const handleGenerate = async () => {
+    setErrorMsg(null)
     if (selectedStartTimes.length === 0) {
       toast({
         variant: 'destructive',
@@ -362,8 +372,36 @@ export default function PlanificacionesView({
       const disponibles = (biciRes.data || []).filter(
         (b) => b.activo && b.estado === 'disponible'
       )
-      const capacidadObjetivo =
-        disponibles.length > 0 ? disponibles.length : estudioActivo?.capacidad_sala || 1
+
+      if (disponibles.length === 0) {
+        const msg =
+          vertical.key === 'belleza_spa'
+            ? 'Primero crea al menos una silla en Salón y Puestos y asígnasela a un barbero.'
+            : `Primero crea al menos un ${vertical.recursoSingular.toLowerCase()} en ${vertical.navRecursosLabel}.`
+        setErrorMsg(msg)
+        toast({
+          variant: 'destructive',
+          title: 'Sin recursos disponibles',
+          description: msg,
+        })
+        return
+      }
+
+      let capacidadObjetivo = disponibles.length
+      if (vertical.key === 'belleza_spa' && instructorAsignado) {
+        const profSeleccionado =
+          profesionales.find((p) => p.id === instructorAsignado) ||
+          (currentUser?.id === instructorAsignado ? currentUser : undefined)
+        const nombreNorm = normalizeNombreProfesional(profSeleccionado?.nombre_completo)
+        if (nombreNorm) {
+          const sillasBarbero = disponibles.filter(
+            (b) => normalizeNombreProfesional(b.modelo) === nombreNorm
+          )
+          if (sillasBarbero.length > 0) {
+            capacidadObjetivo = sillasBarbero.length
+          }
+        }
+      }
 
       const res = await generarProgramacionMasiva({
         empresaId,
@@ -570,13 +608,15 @@ export default function PlanificacionesView({
                   {!esProfesional && <SelectItem value="todos">Todos / Sin asignar</SelectItem>}
                   {profesionales.map((prof) => (
                     <SelectItem key={prof.id} value={prof.id}>
-                      {prof.nombre_completo}
+                      {prof.nombre_completo || prof.email || 'Profesional'}
                     </SelectItem>
                   ))}
                   {esProfesional &&
                     currentUser &&
                     !profesionales.some((p) => p.id === currentUser.id) && (
-                      <SelectItem value={currentUser.id}>{currentUser.nombre_completo}</SelectItem>
+                      <SelectItem value={currentUser.id}>
+                        {currentUser.nombre_completo || currentUser.email || 'Profesional'}
+                      </SelectItem>
                     )}
                 </SelectContent>
               </Select>
@@ -584,10 +624,10 @@ export default function PlanificacionesView({
           </div>
         </CardHeader>
 
-        <CardContent className="p-5 grid gap-6 lg:grid-cols-12">
-          <div className="lg:col-span-7 space-y-4">
+        <CardContent className="p-5 grid grid-cols-1 gap-6 lg:grid-cols-12">
+          <div className="order-2 lg:order-1 lg:col-span-7 space-y-4">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div className="space-y-1.5">
+              <div className="order-2 sm:order-1 space-y-1.5">
                 <Label htmlFor="tituloMasivo" className="text-xs font-bold">
                   Título de {sesionMasculina ? 'los' : 'las'} {verticalConfig.sesionPlural}
                 </Label>
@@ -600,7 +640,7 @@ export default function PlanificacionesView({
                 />
               </div>
 
-              <div className="space-y-1.5">
+              <div className="order-1 sm:order-2 space-y-1.5">
                 <Label htmlFor="periodicidad" className="text-xs font-bold">
                   Tipo de Periodicidad
                 </Label>
@@ -840,11 +880,20 @@ export default function PlanificacionesView({
               </div>
             </label>
 
+            {errorMsg && (
+              <div
+                role="alert"
+                className="rounded-xl border border-destructive/50 bg-destructive/10 px-3.5 py-2.5 text-xs font-semibold text-destructive"
+              >
+                {errorMsg}
+              </div>
+            )}
+
             <Button
               type="button"
               onClick={handleGenerate}
               disabled={generando}
-              className={`font-bold text-xs ${currentPalette.bgClass} text-white`}
+              className={`w-full sm:w-auto font-bold text-xs ${currentPalette.bgClass} text-white`}
             >
               {generando ? (
                 <>
@@ -857,7 +906,7 @@ export default function PlanificacionesView({
             </Button>
           </div>
 
-          <div className="lg:col-span-5 space-y-2">
+          <div className="order-1 lg:order-2 lg:col-span-5 space-y-2">
             <Label className="text-xs font-bold">Fecha de Inicio</Label>
             <Calendar
               mode="single"
