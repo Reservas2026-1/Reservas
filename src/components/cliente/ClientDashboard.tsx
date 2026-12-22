@@ -6,7 +6,6 @@ import {
   Trophy,
   TrendingUp,
   User,
-  Building2,
   Flame,
   Heart,
   Award,
@@ -422,21 +421,8 @@ export const ClientDashboard: React.FC<ClientDashboardProps> = ({
             </div>
           </div>
 
-          {/* Acciones de Cabecera: Cambiar Estudio y Refrescar */}
+          {/* Acciones de Cabecera: Refrescar */}
           <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-            {!isSingleTenant && onNavigateToDirectory && (
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={onNavigateToDirectory}
-                className="h-8 sm:h-9 px-2 sm:px-3 text-xs gap-1 font-semibold border-border/80 hover:bg-muted"
-                title="Cambiar de estudio o sede"
-              >
-                <Building2 className={`w-3.5 h-3.5 ${currentPalette.textClass}`} />
-                <span className="hidden sm:inline">Cambiar Estudio</span>
-              </Button>
-            )}
-
             {/* Botón Refrescar */}
             <Button
               variant="ghost"

@@ -42,6 +42,7 @@ import {
   type CrearBicicletaParams,
   type CrearBicicletasEnLoteParams,
 } from '@/services/bicicletasService'
+import { adminService, type ClienteConTiqueteraResumen } from '@/services/adminService'
 import type { Tables } from '@/types/database'
 
 type FiltroEstado = 'todas' | 'activas' | 'mantenimiento' | 'inactivas'
@@ -55,6 +56,8 @@ export const BicicletasAdminView: React.FC = () => {
   // Datos principales
   const [bicicletas, setBicicletas] = useState<Tables<'bicicletas'>[]>([])
   const [metricas, setMetricas] = useState<MetricasBicicletas | null>(null)
+  const [barberos, setBarberos] = useState<ClienteConTiqueteraResumen[]>([])
+  const [loadingBarberos, setLoadingBarberos] = useState<boolean>(false)
   const [loading, setLoading] = useState<boolean>(true)
   const [refreshing, setRefreshing] = useState<boolean>(false)
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
@@ -143,6 +146,31 @@ export const BicicletasAdminView: React.FC = () => {
     cargarDatos()
   }, [cargarDatos])
 
+  useEffect(() => {
+    if (vertical.key !== 'belleza_spa' || !empresaId) {
+      setBarberos([])
+      return
+    }
+    let cancelled = false
+    const cargarBarberos = async () => {
+      setLoadingBarberos(true)
+      try {
+        const res = await adminService.getClientesConTiqueteras(empresaId, undefined, 'instructor')
+        if (!cancelled) {
+          setBarberos(res.data || [])
+        }
+      } catch {
+        if (!cancelled) setBarberos([])
+      } finally {
+        if (!cancelled) setLoadingBarberos(false)
+      }
+    }
+    void cargarBarberos()
+    return () => {
+      cancelled = true
+    }
+  }, [empresaId, vertical.key])
+
   const handleRefresh = () => {
     setRefreshing(true)
     cargarDatos()
@@ -196,7 +224,7 @@ export const BicicletasAdminView: React.FC = () => {
     setFormSingle({
       numero: String(nextNum),
       codigo: `${prefijoCodigo}-${String(nextNum).padStart(2, '0')}`,
-      modelo: vertical.placeholderModelo,
+      modelo: vertical.key === 'belleza_spa' ? '' : vertical.placeholderModelo,
       fotoUrl: '',
       fila: String(fila),
       columna: String(columna),
@@ -212,7 +240,10 @@ export const BicicletasAdminView: React.FC = () => {
     setFormSingle({
       numero: String(bici.numero),
       codigo: bici.codigo || `REC-${String(bici.numero).padStart(2, '0')}`,
-      modelo: bici.modelo,
+      modelo:
+        vertical.key === 'belleza_spa' && bici.modelo === vertical.placeholderModelo
+          ? ''
+          : bici.modelo,
       fotoUrl: getRecursoFoto(empresaId, bici.id, bici.codigo) || '',
       fila: String(bici.fila || 1),
       columna: String(bici.columna || 1),
@@ -329,7 +360,7 @@ export const BicicletasAdminView: React.FC = () => {
   const abrirCrearLote = () => {
     setFormBatch({
       cantidad: '5',
-      modelo: vertical.placeholderModelo,
+      modelo: vertical.key === 'belleza_spa' ? '' : vertical.placeholderModelo,
       filaInicio: '1',
     })
     setModalBatchOpen(true)
@@ -1189,13 +1220,47 @@ export const BicicletasAdminView: React.FC = () => {
                   <label className="font-bold text-foreground">
                     {vertical.profesionalLabel} asignado / Modelo
                   </label>
-                  <Input
-                    placeholder={`Ej: ${vertical.placeholderModelo}`}
-                    value={formSingle.modelo}
-                    onChange={(e) =>
-                      setFormSingle((prev) => ({ ...prev, modelo: e.target.value }))
-                    }
-                  />
+                  {vertical.key === 'belleza_spa' ? (
+                    <div className="space-y-1.5">
+                      <select
+                        value={formSingle.modelo}
+                        onChange={(e) =>
+                          setFormSingle((prev) => ({ ...prev, modelo: e.target.value }))
+                        }
+                        disabled={loadingBarberos}
+                        className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-xs shadow-xs transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
+                      >
+                        <option value="">Sin asignar</option>
+                        {barberos.map((inst) => (
+                          <option
+                            key={inst.cliente.id}
+                            value={inst.cliente.nombre_completo}
+                          >
+                            {inst.cliente.nombre_completo}
+                          </option>
+                        ))}
+                        {formSingle.modelo &&
+                          !barberos.some(
+                            (inst) => inst.cliente.nombre_completo === formSingle.modelo
+                          ) && (
+                            <option value={formSingle.modelo}>{formSingle.modelo}</option>
+                          )}
+                      </select>
+                      {!loadingBarberos && barberos.length === 0 && (
+                        <p className="text-[11px] text-amber-600 dark:text-amber-400 leading-snug">
+                          No hay barberos registrados. Cambia el rol de un usuario en el módulo Usuarios.
+                        </p>
+                      )}
+                    </div>
+                  ) : (
+                    <Input
+                      placeholder={`Ej: ${vertical.placeholderModelo}`}
+                      value={formSingle.modelo}
+                      onChange={(e) =>
+                        setFormSingle((prev) => ({ ...prev, modelo: e.target.value }))
+                      }
+                    />
+                  )}
                 </div>
 
                 <div className="space-y-1.5">

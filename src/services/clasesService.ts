@@ -55,6 +55,15 @@ export interface ServiceResponse<T> {
   error: string | null
 }
 
+export interface ProfesionalConExperiencia {
+  id: string
+  nombre_completo: string
+  avatar_url: string | null
+  email: string
+  atenciones_realizadas: number
+  clases_programadas: number
+}
+
 /**
  * Construye el payload estándar de inserción para una bicicleta indoor de una empresa.
  */
@@ -695,6 +704,167 @@ export const clasesService = {
    * Obtiene todas las bicicletas de la empresa junto con su estado de ocupación por reservas activas.
    */
   getBicicletasByEmpresa,
+
+  /**
+   * Lista los profesionales (rol = 'instructor') activos de la empresa con su foto
+   * y conteo real de clases programadas y atenciones realizadas.
+   */
+  async getProfesionalesConExperiencia(
+    empresaId: string
+  ): Promise<ServiceResponse<ProfesionalConExperiencia[]>> {
+    try {
+      const cleanEmpresaId = empresaId?.trim()
+      if (!cleanEmpresaId) {
+        return { data: [], error: null }
+      }
+
+      const [perfilesRes, clasesRes, reservasRes] = await Promise.all([
+        supabase
+          .from('perfiles')
+          .select('id, nombre_completo, avatar_url, email')
+          .eq('empresa_id', cleanEmpresaId)
+          .eq('rol', 'instructor')
+          .neq('activo', false),
+        supabase
+          .from('clases')
+          .select('id, instructor_id')
+          .eq('empresa_id', cleanEmpresaId)
+          .not('instructor_id', 'is', null),
+        supabase
+          .from('reservas')
+          .select('id, clase_id, estado, asistencia_confirmada')
+          .eq('empresa_id', cleanEmpresaId)
+          .neq('estado', 'cancelada'),
+      ])
+
+      if (perfilesRes.error) {
+        return { data: null, error: perfilesRes.error.message }
+      }
+      if (clasesRes.error) {
+        return { data: null, error: clasesRes.error.message }
+      }
+      if (reservasRes.error) {
+        return { data: null, error: reservasRes.error.message }
+      }
+
+      const claseToInstructor = new Map<string, string>()
+      const clasesPorInstructor = new Map<string, number>()
+
+      for (const clase of clasesRes.data || []) {
+        if (!clase.instructor_id) continue
+        claseToInstructor.set(clase.id, clase.instructor_id)
+        clasesPorInstructor.set(
+          clase.instructor_id,
+          (clasesPorInstructor.get(clase.instructor_id) || 0) + 1
+        )
+      }
+
+      const atencionesPorInstructor = new Map<string, number>()
+      for (const reserva of reservasRes.data || []) {
+        if (!reserva.clase_id) continue
+        if (reserva.asistencia_confirmada !== true && reserva.estado !== 'finalizada') {
+          continue
+        }
+        const instructorId = claseToInstructor.get(reserva.clase_id)
+        if (!instructorId) continue
+        atencionesPorInstructor.set(
+          instructorId,
+          (atencionesPorInstructor.get(instructorId) || 0) + 1
+        )
+      }
+
+      const profesionales: ProfesionalConExperiencia[] = (perfilesRes.data || [])
+        .map((perfil) => ({
+          id: perfil.id,
+          nombre_completo: perfil.nombre_completo,
+          avatar_url: perfil.avatar_url ?? null,
+          email: perfil.email,
+          atenciones_realizadas: atencionesPorInstructor.get(perfil.id) || 0,
+          clases_programadas: clasesPorInstructor.get(perfil.id) || 0,
+        }))
+        .sort((a, b) =>
+          (a.nombre_completo || '').localeCompare(b.nombre_completo || '', 'es')
+        )
+
+      return { data: profesionales, error: null }
+    } catch (err) {
+      const message =
+        err instanceof Error
+          ? err.message
+          : 'Error al consultar profesionales con experiencia'
+      return { data: null, error: message }
+    }
+  },
+
+  /**
+   * Obtiene el resumen de experiencia (clases programadas y atenciones realizadas)
+   * para un profesional específico dentro de una empresa.
+   */
+  async getResumenProfesionalUsuario(
+    usuarioId: string,
+    empresaId: string
+  ): Promise<ServiceResponse<{ atenciones_realizadas: number; clases_programadas: number }>> {
+    try {
+      const cleanUsuarioId = usuarioId?.trim()
+      const cleanEmpresaId = empresaId?.trim()
+
+      if (!cleanUsuarioId || !cleanEmpresaId) {
+        return {
+          data: { atenciones_realizadas: 0, clases_programadas: 0 },
+          error: null,
+        }
+      }
+
+      const { data: clases, error: clasesError } = await supabase
+        .from('clases')
+        .select('id')
+        .eq('empresa_id', cleanEmpresaId)
+        .eq('instructor_id', cleanUsuarioId)
+
+      if (clasesError) {
+        return { data: null, error: clasesError.message }
+      }
+
+      const claseIds = (clases || []).map((c) => c.id)
+      const clases_programadas = claseIds.length
+
+      if (clases_programadas === 0) {
+        return {
+          data: { atenciones_realizadas: 0, clases_programadas: 0 },
+          error: null,
+        }
+      }
+
+      const { data: reservas, error: reservasError } = await supabase
+        .from('reservas')
+        .select('id, estado, asistencia_confirmada')
+        .eq('empresa_id', cleanEmpresaId)
+        .in('clase_id', claseIds)
+        .neq('estado', 'cancelada')
+
+      if (reservasError) {
+        return { data: null, error: reservasError.message }
+      }
+
+      let atenciones_realizadas = 0
+      for (const r of reservas || []) {
+        if (r.asistencia_confirmada === true || r.estado === 'finalizada') {
+          atenciones_realizadas += 1
+        }
+      }
+
+      return {
+        data: { atenciones_realizadas, clases_programadas },
+        error: null,
+      }
+    } catch (err) {
+      const message =
+        err instanceof Error
+          ? err.message
+          : 'Error al consultar el resumen del profesional'
+      return { data: null, error: message }
+    }
+  },
 }
 
 /**

@@ -8,7 +8,6 @@ import {
   Plus,
   Sun,
   Moon,
-  Bell,
   Share2,
   Sliders,
   ChevronsUpDown,
@@ -35,20 +34,13 @@ import { useBranding } from '@/context/BrandingContext'
 import { getVerticalConfig } from '@/config/verticalsConfig'
 import { authService } from '@/services/authService'
 import { empresasService, type EstudioActivo } from '@/services/empresasService'
-import { supabase } from '@/lib/supabase'
+import {
+  notificacionesService,
+  type NotificacionItem,
+} from '@/services/notificacionesService'
 import type { Tables } from '@/types/database'
 
-export interface NotificacionItem {
-  id: string
-  usuario_id?: string
-  titulo: string
-  mensaje: string
-  tipo?: 'info' | 'reserva' | 'pago' | 'alerta'
-  fecha_dia?: string
-  descartada?: boolean
-  created_at?: string
-  tab_destino?: string
-}
+export type { NotificacionItem }
 
 function capitalizeLabel(value: string): string {
   if (!value) return ''
@@ -128,7 +120,6 @@ export default function SidebarLayout({
   const [desktopCollapsed, setDesktopCollapsed] = useState(false)
   const [shareModalOpen, setShareModalOpen] = useState(false)
   const [newBookingModalOpen, setNewBookingModalOpen] = useState(false)
-  const [notificationsOpen, setNotificationsOpen] = useState(false)
   const [headerStudioSelectorOpen, setHeaderStudioSelectorOpen] = useState(false)
   const [userMenuOpen, setUserMenuOpen] = useState(false)
   const [passwordModalOpen, setPasswordModalOpen] = useState(false)
@@ -142,14 +133,9 @@ export default function SidebarLayout({
   const [copiedLink, setCopiedLink] = useState(false)
   const [estudiosDisponibles, setEstudiosDisponibles] = useState<EstudioActivo[]>([])
 
-  // Notificaciones reales del día actual con soporte de swipe
+  // Contador sincronizado de notificaciones pendientes del día actual
   const [notificaciones, setNotificaciones] = useState<NotificacionItem[]>([])
-  const [swipingId, setSwipingId] = useState<string | null>(null)
-  const [swipeOffset, setSwipeOffset] = useState<number>(0)
-  const touchStartXRef = useRef<number>(0)
-  const touchCurrentXRef = useRef<number>(0)
 
-  const notifRef = useRef<HTMLDivElement>(null)
   const headerStudioRef = useRef<HTMLDivElement>(null)
   const userMenuRef = useRef<HTMLDivElement>(null)
 
@@ -171,117 +157,29 @@ export default function SidebarLayout({
   )
   const mapNavLabel = `Mapa de ${capitalizeLabel(vertical.recursoPlural)}`
 
-  // Fecha del día actual en zona horaria America/Bogota (YYYY-MM-DD)
-  const hoyLocal = useMemo(() => {
-    return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Bogota' }).format(new Date())
-  }, [])
-
-  // Cargar notificaciones reales del día actual sin incluir descartadas
+  // Cargar notificaciones reales del día actual mediante notificacionesService
   const cargarNotificaciones = useCallback(async () => {
     if (!currentUser?.id) {
       setNotificaciones([])
       return
     }
-
-    const storageKeyDescartadas = `reserly_notifs_descartadas_${currentUser.id}_${hoyLocal}`
-    let descartadasLocal: string[] = []
-    try {
-      const raw = localStorage.getItem(storageKeyDescartadas)
-      if (raw) descartadasLocal = JSON.parse(raw)
-    } catch {}
-
-    try {
-      const { data, error } = await supabase
-        .from('notificaciones' as any)
-        .select('*')
-        .eq('usuario_id', currentUser.id)
-        .eq('descartada', false)
-        .eq('fecha_dia', hoyLocal)
-        .order('created_at', { ascending: false })
-
-      if (!error && Array.isArray(data)) {
-        const filtradas = (data as unknown as NotificacionItem[]).filter(
-          (n) => !descartadasLocal.includes(n.id)
-        )
-        setNotificaciones(filtradas)
-        return
-      }
-    } catch {
-      // Ignorar si la tabla aún no existe en Supabase
-    }
-
-    // Respaldo inmediato en localStorage
-    try {
-      const localNotifsKey = `reserly_notificaciones_${currentUser.id}_${hoyLocal}`
-      const rawLocal = localStorage.getItem(localNotifsKey)
-      if (rawLocal) {
-        const items: NotificacionItem[] = JSON.parse(rawLocal)
-        setNotificaciones(items.filter((n) => !n.descartada && !descartadasLocal.includes(n.id)))
-      } else {
-        setNotificaciones([])
-      }
-    } catch {
-      setNotificaciones([])
-    }
-  }, [currentUser?.id, hoyLocal])
+    const lista = await notificacionesService.obtenerNotificacionesHoy(currentUser.id)
+    setNotificaciones(lista)
+  }, [currentUser?.id])
 
   useEffect(() => {
     void cargarNotificaciones()
   }, [cargarNotificaciones])
 
-  // Descartar notificación al deslizar (>70px) o al dar click en la X
-  const handleDescartarNotificacion = useCallback(
-    async (notifId: string) => {
-      // 1. Quitarla inmediatamente de la UI
-      setNotificaciones((prev) => prev.filter((n) => n.id !== notifId))
-
-      if (!currentUser?.id) return
-
-      // 2. Marcar en localStorage del día para evitar reaparición
-      const storageKeyDescartadas = `reserly_notifs_descartadas_${currentUser.id}_${hoyLocal}`
-      try {
-        const raw = localStorage.getItem(storageKeyDescartadas)
-        const lista: string[] = raw ? JSON.parse(raw) : []
-        if (!lista.includes(notifId)) {
-          lista.push(notifId)
-          localStorage.setItem(storageKeyDescartadas, JSON.stringify(lista))
-        }
-      } catch {}
-
-      // 3. Actualizar en Supabase si está disponible
-      try {
-        await supabase
-          .from('notificaciones' as any)
-          .update({ descartada: true })
-          .eq('id', notifId)
-      } catch {}
-    },
-    [currentUser?.id, hoyLocal]
-  )
-
-  const handleTouchStart = (id: string, e: React.TouchEvent) => {
-    touchStartXRef.current = e.touches[0].clientX
-    touchCurrentXRef.current = e.touches[0].clientX
-    setSwipingId(id)
-    setSwipeOffset(0)
-  }
-
-  const handleTouchMove = (e: React.TouchEvent) => {
-    if (!swipingId) return
-    touchCurrentXRef.current = e.touches[0].clientX
-    const diff = touchCurrentXRef.current - touchStartXRef.current
-    setSwipeOffset(diff)
-  }
-
-  const handleTouchEnd = (id: string) => {
-    if (swipingId === id) {
-      if (Math.abs(swipeOffset) > 70) {
-        void handleDescartarNotificacion(id)
-      }
+  useEffect(() => {
+    const handleNotifsUpdated = () => {
+      void cargarNotificaciones()
     }
-    setSwipingId(null)
-    setSwipeOffset(0)
-  }
+    window.addEventListener('reserly:notificaciones-updated', handleNotifsUpdated)
+    return () => {
+      window.removeEventListener('reserly:notificaciones-updated', handleNotifsUpdated)
+    }
+  }, [cargarNotificaciones])
 
   // Cargar sedes/estudios disponibles para el usuario
   useEffect(() => {
@@ -333,9 +231,6 @@ export default function SidebarLayout({
   // Cerrar popovers al hacer click fuera
   useEffect(() => {
     function handleClickOutside(event: MouseEvent) {
-      if (notifRef.current && !notifRef.current.contains(event.target as Node)) {
-        setNotificationsOpen(false)
-      }
       if (headerStudioRef.current && !headerStudioRef.current.contains(event.target as Node)) {
         setHeaderStudioSelectorOpen(false)
       }
@@ -370,11 +265,6 @@ export default function SidebarLayout({
         if (customEvent.detail) customEvent.detail.handled = true
         return
       }
-      if (notificationsOpen) {
-        setNotificationsOpen(false)
-        if (customEvent.detail) customEvent.detail.handled = true
-        return
-      }
       if (headerStudioSelectorOpen) {
         setHeaderStudioSelectorOpen(false)
         if (customEvent.detail) customEvent.detail.handled = true
@@ -399,7 +289,6 @@ export default function SidebarLayout({
     mobileOpen,
     shareModalOpen,
     newBookingModalOpen,
-    notificationsOpen,
     headerStudioSelectorOpen,
     userMenuOpen,
     passwordModalOpen,
@@ -696,6 +585,8 @@ export default function SidebarLayout({
               <nav className="space-y-0.5">
                 {section.items.map((item) => {
                   const IconComponent = item.icon
+                  const isNotifItem =
+                    item.id === 'admin-notificaciones' || item.id === 'cliente-notificaciones'
                   const isActive = activeTab === item.id
                   const itemLabel = getItemLabel(item)
                   return (
@@ -713,10 +604,26 @@ export default function SidebarLayout({
                           : 'hover:bg-muted text-muted-foreground hover:text-foreground'
                         }`}
                     >
-                      {IconComponent && <IconComponent className="w-4 h-4 shrink-0" />}
+                      <div className="relative shrink-0">
+                        {IconComponent && <IconComponent className="w-4 h-4 shrink-0" />}
+                        {isNotifItem && notificaciones.length > 0 && desktopCollapsed && (
+                          <span className="hidden lg:block absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full bg-red-600 ring-2 ring-card" />
+                        )}
+                      </div>
                       <span className={`truncate ${desktopCollapsed ? 'lg:hidden' : ''}`}>
                         {itemLabel}
                       </span>
+                      {isNotifItem && notificaciones.length > 0 && (
+                        <span
+                          className={`ml-auto px-1.5 py-0.5 rounded-full text-[10px] font-mono font-bold leading-none shrink-0 ${
+                            isActive
+                              ? 'bg-white/20 text-white'
+                              : 'bg-red-600 text-white'
+                          } ${desktopCollapsed ? 'lg:hidden' : ''}`}
+                        >
+                          {notificaciones.length}
+                        </span>
+                      )}
                     </button>
                   )
                 })}
@@ -772,6 +679,20 @@ export default function SidebarLayout({
                     </button>
                   ) : (
                     <>
+                      {currentUser.rol === 'instructor' && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onSelectTab('cliente-perfil')
+                            setUserMenuOpen(false)
+                            setMobileOpen(false)
+                          }}
+                          className="w-full flex items-center gap-2 px-2.5 py-2 rounded-lg text-xs font-medium hover:bg-muted transition-colors text-foreground text-left cursor-pointer"
+                        >
+                          <Sliders className="w-3.5 h-3.5 text-primary" />
+                          <span>Mi Perfil</span>
+                        </button>
+                      )}
                       <button
                         type="button"
                         onClick={() => {
@@ -897,7 +818,15 @@ export default function SidebarLayout({
 
             {/* Breadcrumb sobrio y discreto (sin duplicar títulos ni badges) */}
             <div className="flex items-center gap-1.5 text-xs text-muted-foreground font-medium min-w-0">
-              <span className="hidden sm:inline">Panel Administrativo</span>
+              <span className="hidden sm:inline">
+                {activeTab.startsWith('admin-') || activeTab === 'AsistenciasView'
+                  ? 'Panel Administrativo'
+                  : activeTab.startsWith('cliente-') ||
+                      activeTab === 'saas-directorio' ||
+                      (currentUser?.rol !== 'admin' && currentUser?.rol !== 'superadmin')
+                    ? 'Portal Cliente'
+                    : 'Panel Administrativo'}
+              </span>
               <span className="hidden sm:inline text-muted-foreground/40">/</span>
               <span className="font-bold text-foreground truncate">{activeItemLabel}</span>
             </div>
@@ -1018,113 +947,6 @@ export default function SidebarLayout({
                 <Moon className="w-4 h-4 text-slate-700 dark:text-slate-300" />
               )}
             </Button>
-
-            {/* Campana de Notificaciones con badge contador */}
-            <div className="relative" ref={notifRef}>
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon"
-                onClick={() => setNotificationsOpen((prev) => !prev)}
-                className="h-9 w-9 text-muted-foreground hover:text-foreground rounded-lg relative shrink-0"
-                title="Notificaciones y avisos del estudio"
-                aria-label="Notificaciones"
-              >
-                <Bell className="w-4 h-4" />
-                {notificaciones.length > 0 && (
-                  <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-red-600 ring-2 ring-card animate-pulse" />
-                )}
-              </Button>
-
-              {/* Popover de Notificaciones */}
-              {notificationsOpen && (
-                <div className="absolute right-0 top-full mt-2 w-[calc(100vw-1.5rem)] max-w-80 sm:w-88 rounded-xl border border-border bg-popover text-popover-foreground shadow-2xl p-3 z-50 animate-in fade-in zoom-in-95 duration-150">
-                  <div className="flex items-center justify-between pb-2 mb-2 border-b border-border">
-                    <div className="flex items-center gap-1.5">
-                      <Bell className="w-4 h-4 text-red-600" />
-                      <span className="font-bold text-xs">Notificaciones</span>
-                    </div>
-                    <Badge variant="outline" className="text-[10px] font-mono">
-                      {notificaciones.length === 0
-                        ? 'Al día'
-                        : `${notificaciones.length} ${notificaciones.length === 1 ? 'pendiente' : 'pendientes'}`}
-                    </Badge>
-                  </div>
-
-                  {notificaciones.length === 0 ? (
-                    <div className="py-6 px-4 text-center text-muted-foreground flex flex-col items-center justify-center gap-2">
-                      <Check className="w-8 h-8 text-emerald-500/80 p-1.5 rounded-full bg-emerald-500/10" />
-                      <p className="text-xs font-semibold text-foreground">No tienes notificaciones hoy</p>
-                      <p className="text-[11px] text-muted-foreground">
-                        Estás al día con tus reservas y avisos del estudio.
-                      </p>
-                    </div>
-                  ) : (
-                    <div className="space-y-2 max-h-72 overflow-y-auto pr-0.5">
-                      {notificaciones.map((notif) => {
-                        const isSwiping = swipingId === notif.id
-                        const offset = isSwiping ? swipeOffset : 0
-                        const opacity = isSwiping ? Math.max(0.2, 1 - Math.abs(offset) / 160) : 1
-
-                        return (
-                          <div
-                            key={notif.id}
-                            onTouchStart={(e) => handleTouchStart(notif.id, e)}
-                            onTouchMove={handleTouchMove}
-                            onTouchEnd={() => handleTouchEnd(notif.id)}
-                            style={{
-                              transform: `translateX(${offset}px)`,
-                              opacity,
-                              transition: isSwiping ? 'none' : 'transform 0.2s ease, opacity 0.2s ease',
-                            }}
-                            className="p-2.5 rounded-lg bg-muted/50 hover:bg-muted relative transition-colors text-left flex items-start justify-between gap-2 touch-pan-y"
-                          >
-                            <div
-                              className="flex-1 min-w-0 cursor-pointer"
-                              onClick={() => {
-                                if (notif.tab_destino) {
-                                  onSelectTab(notif.tab_destino)
-                                  setNotificationsOpen(false)
-                                }
-                              }}
-                            >
-                              <p className="text-xs font-semibold text-foreground truncate">
-                                {notif.titulo}
-                              </p>
-                              <p className="text-[11px] text-muted-foreground line-clamp-2 mt-0.5">
-                                {notif.mensaje}
-                              </p>
-                              {notif.created_at && (
-                                <span className="text-[9px] text-primary font-medium mt-1 inline-block">
-                                  {new Date(notif.created_at).toLocaleTimeString('es-CO', {
-                                    hour: '2-digit',
-                                    minute: '2-digit',
-                                    timeZone: 'America/Bogota',
-                                  })}
-                                </span>
-                              )}
-                            </div>
-
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation()
-                                void handleDescartarNotificacion(notif.id)
-                              }}
-                              className="text-muted-foreground hover:text-foreground p-1 rounded-md hover:bg-muted-foreground/10 transition-colors shrink-0"
-                              title="Descartar notificación"
-                              aria-label="Descartar notificación"
-                            >
-                              <X className="w-3.5 h-3.5" />
-                            </button>
-                          </div>
-                        )
-                      })}
-                    </div>
-                  )}
-                </div>
-              )}
-            </div>
 
           </div>
           </div>

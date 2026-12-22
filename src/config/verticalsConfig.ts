@@ -78,6 +78,7 @@ export interface VerticalConfig {
   clienteSingularLabel: string
   profesionalesPlural: string
   profesionalSingularLabel: string
+  experienciaPluralLabel: string
   layoutMapa: LayoutMapa
   iconName: VerticalIconName
   placeholderModelo: string
@@ -137,6 +138,7 @@ export const VERTICAL_CONFIGS: Record<VerticalConfigKey, VerticalConfig> = {
     placeholderModelo: 'Stages SC3',
     socioLabel: 'Socio Activo',
     previewSubtitulo: 'Sala Indoor • Reserva tu bici',
+    experienciaPluralLabel: 'clases dictadas',
     duracionDefaultMinutos: 45,
     podioTituloDefault: 'Ranking Mensual del Estudio',
     reglasXpSugeridas: REGLAS_XP_ESTUDIO_FITNESS,
@@ -162,6 +164,7 @@ export const VERTICAL_CONFIGS: Record<VerticalConfigKey, VerticalConfig> = {
     placeholderModelo: 'Reformer Pro',
     socioLabel: 'Socio Activo',
     previewSubtitulo: 'Estudio Zen • Reserva tu mat',
+    experienciaPluralLabel: 'clases dictadas',
     duracionDefaultMinutos: 60,
     podioTituloDefault: 'Ranking Mensual del Estudio',
     reglasXpSugeridas: REGLAS_XP_ESTUDIO_FITNESS,
@@ -187,6 +190,7 @@ export const VERTICAL_CONFIGS: Record<VerticalConfigKey, VerticalConfig> = {
     placeholderModelo: 'Cancha Sintética 5v5',
     socioLabel: 'Socio Activo',
     previewSubtitulo: 'Cancha Sintética • Reserva tu turno',
+    experienciaPluralLabel: 'atenciones realizadas',
     duracionDefaultMinutos: 60,
     podioTituloDefault: 'Torneo y Ranking General',
     reglasXpSugeridas: [
@@ -237,6 +241,7 @@ export const VERTICAL_CONFIGS: Record<VerticalConfigKey, VerticalConfig> = {
     placeholderModelo: 'Zona Pesas / Cardio',
     socioLabel: 'Socio Activo',
     previewSubtitulo: 'Zona Pesas / Cardio • Reserva tu franja',
+    experienciaPluralLabel: 'clases dictadas',
     duracionDefaultMinutos: 60,
     podioTituloDefault: 'Ranking Mensual del Estudio',
     reglasXpSugeridas: REGLAS_XP_ESTUDIO_FITNESS,
@@ -262,6 +267,7 @@ export const VERTICAL_CONFIGS: Record<VerticalConfigKey, VerticalConfig> = {
     placeholderModelo: 'Barbero / Estilista asignado',
     socioLabel: 'Cliente VIP',
     previewSubtitulo: 'Peluquería & Barbería • Agenda tu cita',
+    experienciaPluralLabel: 'cortes realizados',
     duracionDefaultMinutos: 45,
     podioTituloDefault: 'Club de Clientes Frecuentes',
     reglasXpSugeridas: [
@@ -313,6 +319,7 @@ export const VERTICAL_CONFIGS: Record<VerticalConfigKey, VerticalConfig> = {
     placeholderModelo: 'Dr. / Especialista asignado',
     socioLabel: 'Paciente',
     previewSubtitulo: 'Consultorio Clínico • Agenda tu cita',
+    experienciaPluralLabel: 'consultas realizadas',
     duracionDefaultMinutos: 30,
     podioTituloDefault: 'Programa de Bienestar y Constancia',
     reglasXpSugeridas: [
@@ -363,6 +370,7 @@ export const VERTICAL_CONFIGS: Record<VerticalConfigKey, VerticalConfig> = {
     placeholderModelo: 'Sala Ejecutiva',
     socioLabel: 'Socio Activo',
     previewSubtitulo: 'Espacio Privado • Agenda tu reserva',
+    experienciaPluralLabel: 'atenciones realizadas',
     duracionDefaultMinutos: 60,
     podioTituloDefault: 'Ranking de Clientes Frecuentes',
     reglasXpSugeridas: [
@@ -413,6 +421,7 @@ export const VERTICAL_CONFIGS: Record<VerticalConfigKey, VerticalConfig> = {
     placeholderModelo: 'Artista tatuador asignado',
     socioLabel: 'Cliente VIP',
     previewSubtitulo: 'Estudio de Tatuajes • Agenda tu sesión',
+    experienciaPluralLabel: 'atenciones realizadas',
     duracionDefaultMinutos: 90,
     podioTituloDefault: 'Club de Clientes del Estudio',
     reglasXpSugeridas: [
@@ -457,6 +466,7 @@ export const VERTICAL_CONFIGS: Record<VerticalConfigKey, VerticalConfig> = {
     placeholderModelo: 'Hot Desk / Sala Privada',
     socioLabel: 'Miembro Activo',
     previewSubtitulo: 'Coworking Hub • Reserva tu escritorio',
+    experienciaPluralLabel: 'atenciones realizadas',
     duracionDefaultMinutos: 60,
     podioTituloDefault: 'Comunidad de Miembros Activos',
     reglasXpSugeridas: [
@@ -502,6 +512,7 @@ export const VERTICAL_CONFIGS: Record<VerticalConfigKey, VerticalConfig> = {
     placeholderModelo: 'Veterinario / Groomer asignado',
     socioLabel: 'Cliente Pet Club',
     previewSubtitulo: 'Clínica & Peluquería Canina • Agenda tu cita',
+    experienciaPluralLabel: 'consultas realizadas',
     duracionDefaultMinutos: 45,
     podioTituloDefault: 'Club de Mascotas Frecuentes',
     reglasXpSugeridas: [
@@ -546,6 +557,7 @@ export const VERTICAL_CONFIGS: Record<VerticalConfigKey, VerticalConfig> = {
     placeholderModelo: 'Productor / Set Principal',
     socioLabel: 'Creador Activo',
     previewSubtitulo: 'Estudio Creativo • Reserva tu sala o set',
+    experienciaPluralLabel: 'atenciones realizadas',
     duracionDefaultMinutos: 60,
     podioTituloDefault: 'Creadores Frecuentes',
     reglasXpSugeridas: [
@@ -590,6 +602,7 @@ export const VERTICAL_CONFIGS: Record<VerticalConfigKey, VerticalConfig> = {
     placeholderModelo: 'Técnico Detailer asignado',
     socioLabel: 'Cliente VIP',
     previewSubtitulo: 'Car Detailing & Spa • Agenda tu turno',
+    experienciaPluralLabel: 'atenciones realizadas',
     duracionDefaultMinutos: 60,
     podioTituloDefault: 'Club Auto Care',
     reglasXpSugeridas: [
@@ -634,6 +647,7 @@ export const VERTICAL_CONFIGS: Record<VerticalConfigKey, VerticalConfig> = {
     placeholderModelo: 'Mesa Terraza / Salón VIP',
     socioLabel: 'Comensal VIP',
     previewSubtitulo: 'Experiencias Gastronómicas • Reserva tu mesa',
+    experienciaPluralLabel: 'atenciones realizadas',
     duracionDefaultMinutos: 90,
     podioTituloDefault: 'Comensales Frecuentes',
     reglasXpSugeridas: [
@@ -678,6 +692,7 @@ export const VERTICAL_CONFIGS: Record<VerticalConfigKey, VerticalConfig> = {
     placeholderModelo: 'Tutor / Aula asignada',
     socioLabel: 'Estudiante Activo',
     previewSubtitulo: 'Academia & Tutorías • Reserva tu clase',
+    experienciaPluralLabel: 'clases dictadas',
     duracionDefaultMinutos: 60,
     podioTituloDefault: 'Cuadro de Honor y Constancia',
     reglasXpSugeridas: [

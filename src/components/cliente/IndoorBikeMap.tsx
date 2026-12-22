@@ -28,7 +28,12 @@ import { QRCode } from '@/components/ui/qr-code'
 import { useBranding } from '@/context/BrandingContext'
 import { getVerticalConfig, getVerticalIcon } from '@/config/verticalsConfig'
 import { toast } from '@/components/ui/use-toast'
-import { clasesService, type ClaseConOcupacion, type BicicletaOcupacion } from '@/services/clasesService'
+import {
+  clasesService,
+  type ClaseConOcupacion,
+  type BicicletaOcupacion,
+  type ProfesionalConExperiencia,
+} from '@/services/clasesService'
 import { reservasService, type CrearReservaParams } from '@/services/reservasService'
 import { tiqueterasService, type TiqueteraConPlan } from '@/services/tiqueterasService'
 import { offlineService } from '@/services/offlineService'
@@ -121,6 +126,42 @@ function formatHora12h(hora24: string): string {
   return `${String(h12).padStart(2, '0')}:${mStr.slice(0, 2)} ${period}`
 }
 
+function normalizeNombreProfesional(value?: string | null): string {
+  return (value || '')
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .trim()
+}
+
+function getProfesionalInitials(nombre?: string | null): string {
+  const parts = (nombre || '').trim().split(/\s+/).filter(Boolean)
+  if (parts.length === 0) return 'PR'
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase()
+  return `${parts[0][0]}${parts[1][0]}`.toUpperCase()
+}
+
+const BarberChairSvg: React.FC<{ className?: string }> = ({ className = 'w-5 h-5' }) => (
+  <svg
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth={1.75}
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    className={className}
+    aria-hidden="true"
+  >
+    <path d="M8 4h8a1 1 0 0 1 1 1v5H7V5a1 1 0 0 1 1-1Z" />
+    <path d="M6 10h12v3a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2v-3Z" />
+    <path d="M5 10v3" />
+    <path d="M19 10v3" />
+    <path d="M12 15v5" />
+    <path d="M8 20h8" />
+    <path d="M9 17h6" />
+  </svg>
+)
+
 export const IndoorBikeMap: React.FC<IndoorBikeMapProps> = ({
   currentUser,
   onReservaCompletada,
@@ -153,9 +194,10 @@ export const IndoorBikeMap: React.FC<IndoorBikeMapProps> = ({
   const [clasesSemana, setClasesSemana] = useState<ClaseConOcupacion[]>([])
   const [loadingSemana, setLoadingSemana] = useState<boolean>(false)
   const [selectedSlotIds, setSelectedSlotIds] = useState<string[]>([])
+  const [profesionalesEmpresa, setProfesionalesEmpresa] = useState<ProfesionalConExperiencia[]>([])
 
   // Estados de carga y modales
-  const [loadingClases, setLoadingClases] = useState(false)
+  const [, setLoadingClases] = useState(false)
   const [loadingBicis, setLoadingBicis] = useState(false)
   const [bookingInProgress, setBookingInProgress] = useState(false)
   const [showConfirmModal, setShowConfirmModal] = useState(false)
@@ -186,6 +228,29 @@ export const IndoorBikeMap: React.FC<IndoorBikeMapProps> = ({
   const semanaDias = useMemo(() => getSemanaDeFecha(fechaSeleccionada), [fechaSeleccionada])
   const lunesSemana = semanaDias[0]?.fecha || fechaSeleccionada
   const domingoSemana = semanaDias[6]?.fecha || fechaSeleccionada
+
+  // Cargar profesionales activos de la empresa con su experiencia real
+  useEffect(() => {
+    let cancelled = false
+    const cargarProfesionales = async () => {
+      if (!empresaId) {
+        setProfesionalesEmpresa([])
+        return
+      }
+      try {
+        const res = await clasesService.getProfesionalesConExperiencia(empresaId)
+        if (!cancelled && res.data) {
+          setProfesionalesEmpresa(res.data)
+        }
+      } catch {
+        if (!cancelled) setProfesionalesEmpresa([])
+      }
+    }
+    void cargarProfesionales()
+    return () => {
+      cancelled = true
+    }
+  }, [empresaId])
 
   // 1. Cargar clases del día para la empresa activa
   useEffect(() => {
@@ -317,29 +382,28 @@ export const IndoorBikeMap: React.FC<IndoorBikeMapProps> = ({
     return Array.from(set)
   }, [clases, clasesSemana])
 
-  // Profesionales con sesiones disponibles en el día seleccionado
+  // Todos los profesionales de la empresa (+ instructores presentes en sesiones cargadas)
   const opcionesProfesionales = useMemo(() => {
     const map = new Map<string, string>()
+    profesionalesEmpresa.forEach((prof) => {
+      if (prof.id && prof.nombre_completo) {
+        map.set(prof.id, prof.nombre_completo)
+      }
+    })
     clases.forEach((c) => {
-      if (c.instructor_id && c.instructor?.nombre_completo) {
+      if (c.instructor_id && c.instructor?.nombre_completo && !map.has(c.instructor_id)) {
+        map.set(c.instructor_id, c.instructor.nombre_completo)
+      }
+    })
+    clasesSemana.forEach((c) => {
+      if (c.instructor_id && c.instructor?.nombre_completo && !map.has(c.instructor_id)) {
         map.set(c.instructor_id, c.instructor.nombre_completo)
       }
     })
     return Array.from(map.entries()).map(([id, nombre]) => ({ id, nombre }))
-  }, [clases])
+  }, [profesionalesEmpresa, clases, clasesSemana])
 
-  const clasesFiltradas = useMemo(() => {
-    return clases.filter((c) => {
-      const pasaFranja = filtroTurno === 'todas' || getFranjaHoraria(c.hora_inicio) === filtroTurno
-      const pasaRecurso =
-        filtroRecursoClase === 'todos' || c.titulo?.trim() === filtroRecursoClase
-      const pasaProfesional =
-        filtroProfesionalId === 'todos' || c.instructor_id === filtroProfesionalId
-      return pasaFranja && pasaRecurso && pasaProfesional
-    })
-  }, [clases, filtroTurno, filtroRecursoClase, filtroProfesionalId])
-
-  // Cambiar de día limpia la selección de hora y recurso para forzar Paso 1 -> Paso 2
+  // Cambiar de día limpia la selección de hora y recurso
   const handleCambiarFecha = (nuevaFecha: string) => {
     setFechaSeleccionada(nuevaFecha)
     setFiltroProfesionalId('todos')
@@ -408,19 +472,6 @@ export const IndoorBikeMap: React.FC<IndoorBikeMapProps> = ({
       setSelectedBici(null)
       setSelectedSlotIds([])
     }
-  }
-
-  const handleSelectClaseDelDia = (clase: ClaseConOcupacion) => {
-    if (claseSeleccionada?.id === clase.id) {
-      setClaseSeleccionada(null)
-      setSelectedBici(null)
-      setSelectedSlotIds([])
-      return
-    }
-    setClaseSeleccionada(clase)
-    setSelectedBici(null)
-    const matchingSlot = bloquesSemanales.find((b) => b.claseRef?.id === clase.id)
-    setSelectedSlotIds(matchingSlot ? [matchingSlot.id] : [])
   }
 
   // 2. Cargar tiquetera activa del cliente para saber sus créditos
@@ -584,11 +635,14 @@ export const IndoorBikeMap: React.FC<IndoorBikeMapProps> = ({
 
     if (yaSeleccionado) {
       setSelectedSlotIds([])
+      setClaseSeleccionada(null)
+      setSelectedBici(null)
       return
     }
 
     // Reserva directa de 1 horario a la vez
     setSelectedSlotIds([bloque.id])
+    setSelectedBici(null)
 
     // Sincronizar la vista del día y la clase activa con el bloque recién elegido
     if (bloque.fecha !== fechaSeleccionada) {
@@ -904,90 +958,175 @@ export const IndoorBikeMap: React.FC<IndoorBikeMapProps> = ({
 
       {/* 0. Calendario semanal compacto móvil (Lun–Dom + franjas) y Grilla Lunes-Domingo en escritorio */}
       <Card className="border-border/80 shadow-sm overflow-hidden">
-        {/* Barra superior de filtros en escritorio */}
-        <div className="hidden md:flex items-center justify-between gap-3 px-5 py-3 border-b bg-card flex-wrap">
-          <div className="flex items-center gap-1.5">
-            <Button
-              type="button"
-              variant="outline"
-              size="icon"
-              onClick={() => handleCambiarSemana(-7)}
-              aria-label="Semana anterior"
-              className="h-8 w-8"
-            >
-              <ChevronLeft className="w-4 h-4" />
-            </Button>
-            <span className="text-xs font-semibold text-muted-foreground px-1">
-              {semanaDias[0]?.etiquetaFecha} – {semanaDias[6]?.etiquetaFecha}
-            </span>
-            <Button
-              type="button"
-              variant="outline"
-              size="icon"
-              onClick={() => handleCambiarSemana(7)}
-              aria-label="Semana siguiente"
-              className="h-8 w-8"
-            >
-              <ChevronRight className="w-4 h-4" />
-            </Button>
+        {/* Barra superior de filtros combinables (visible en móvil y escritorio) */}
+        <div className="px-3 sm:px-5 py-3 border-b bg-card space-y-2.5">
+          <div className="flex flex-col md:flex-row md:items-center justify-between gap-2.5">
+            {/* Navegación de semana en escritorio */}
+            <div className="hidden md:flex items-center gap-1.5">
+              <Button
+                type="button"
+                variant="outline"
+                size="icon"
+                onClick={() => handleCambiarSemana(-7)}
+                aria-label="Semana anterior"
+                className="h-8 w-8"
+              >
+                <ChevronLeft className="w-4 h-4" />
+              </Button>
+              <span className="text-xs font-semibold text-muted-foreground px-1">
+                {semanaDias[0]?.etiquetaFecha} – {semanaDias[6]?.etiquetaFecha}
+              </span>
+              <Button
+                type="button"
+                variant="outline"
+                size="icon"
+                onClick={() => handleCambiarSemana(7)}
+                aria-label="Semana siguiente"
+                className="h-8 w-8"
+              >
+                <ChevronRight className="w-4 h-4" />
+              </Button>
+            </div>
+
+            {/* Filtro de Franja Horaria (Todas | Mañana | Tarde | Noche) */}
+            <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 md:pb-0">
+              <Button
+                type="button"
+                size="sm"
+                variant={filtroTurno === 'todas' ? 'default' : 'outline'}
+                onClick={() => handleChangeFiltroTurno('todas')}
+                className="h-8 text-xs font-semibold shrink-0"
+              >
+                Todas
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() => handleChangeFiltroTurno(filtroTurno === 'manana' ? 'todas' : 'manana')}
+                aria-pressed={filtroTurno === 'manana'}
+                className={`h-8 text-xs font-bold gap-1.5 shrink-0 transition-all ${
+                  filtroTurno === 'manana'
+                    ? 'bg-blue-600 hover:bg-blue-700 text-white border-blue-600 shadow-sm'
+                    : 'border-blue-300 bg-blue-50/70 text-blue-700 hover:bg-blue-100 hover:text-blue-800 dark:border-blue-800 dark:bg-blue-950/30 dark:text-blue-300 dark:hover:bg-blue-900/50'
+                }`}
+              >
+                <Sun className="w-3.5 h-3.5" />
+                <span>Mañana</span>
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() => handleChangeFiltroTurno(filtroTurno === 'tarde' ? 'todas' : 'tarde')}
+                aria-pressed={filtroTurno === 'tarde'}
+                className={`h-8 text-xs font-bold gap-1.5 shrink-0 transition-all ${
+                  filtroTurno === 'tarde'
+                    ? 'bg-amber-600 hover:bg-amber-700 text-white border-amber-600 shadow-sm'
+                    : 'border-amber-300 bg-amber-50/70 text-amber-700 hover:bg-amber-100 hover:text-amber-800 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-300 dark:hover:bg-amber-900/50'
+                }`}
+              >
+                <Clock4 className="w-3.5 h-3.5" />
+                <span>Tarde</span>
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() => handleChangeFiltroTurno(filtroTurno === 'noche' ? 'todas' : 'noche')}
+                aria-pressed={filtroTurno === 'noche'}
+                className={`h-8 text-xs font-bold gap-1.5 shrink-0 transition-all ${
+                  filtroTurno === 'noche'
+                    ? 'bg-purple-600 hover:bg-purple-700 text-white border-purple-600 shadow-sm'
+                    : 'border-purple-300 bg-purple-50/70 text-purple-700 hover:bg-purple-100 hover:text-purple-800 dark:border-purple-800 dark:bg-purple-950/30 dark:text-purple-300 dark:hover:bg-purple-900/50'
+                }`}
+              >
+                <Moon className="w-3.5 h-3.5" />
+                <span>Noche</span>
+              </Button>
+            </div>
           </div>
 
-          <div className="flex items-center gap-1.5 flex-wrap">
-            <Button
-              type="button"
-              size="sm"
-              variant={filtroTurno === 'todas' ? 'default' : 'outline'}
-              onClick={() => handleChangeFiltroTurno('todas')}
-              className="h-8 text-xs font-semibold"
-            >
-              Todas
-            </Button>
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              onClick={() => handleChangeFiltroTurno(filtroTurno === 'manana' ? 'todas' : 'manana')}
-              aria-pressed={filtroTurno === 'manana'}
-              className={`h-8 text-xs font-bold gap-1.5 transition-all ${
-                filtroTurno === 'manana'
-                  ? 'bg-blue-600 hover:bg-blue-700 text-white border-blue-600 shadow-sm'
-                  : 'border-blue-300 bg-blue-50/70 text-blue-700 hover:bg-blue-100 hover:text-blue-800 dark:border-blue-800 dark:bg-blue-950/30 dark:text-blue-300 dark:hover:bg-blue-900/50'
-              }`}
-            >
-              <Sun className="w-3.5 h-3.5" />
-              <span>Mañana</span>
-            </Button>
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              onClick={() => handleChangeFiltroTurno(filtroTurno === 'tarde' ? 'todas' : 'tarde')}
-              aria-pressed={filtroTurno === 'tarde'}
-              className={`h-8 text-xs font-bold gap-1.5 transition-all ${
-                filtroTurno === 'tarde'
-                  ? 'bg-amber-600 hover:bg-amber-700 text-white border-amber-600 shadow-sm'
-                  : 'border-amber-300 bg-amber-50/70 text-amber-700 hover:bg-amber-100 hover:text-amber-800 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-300 dark:hover:bg-amber-900/50'
-              }`}
-            >
-              <Clock4 className="w-3.5 h-3.5" />
-              <span>Tarde</span>
-            </Button>
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              onClick={() => handleChangeFiltroTurno(filtroTurno === 'noche' ? 'todas' : 'noche')}
-              aria-pressed={filtroTurno === 'noche'}
-              className={`h-8 text-xs font-bold gap-1.5 transition-all ${
-                filtroTurno === 'noche'
-                  ? 'bg-purple-600 hover:bg-purple-700 text-white border-purple-600 shadow-sm'
-                  : 'border-purple-300 bg-purple-50/70 text-purple-700 hover:bg-purple-100 hover:text-purple-800 dark:border-purple-800 dark:bg-purple-950/30 dark:text-purple-300 dark:hover:bg-purple-900/50'
-              }`}
-            >
-              <Moon className="w-3.5 h-3.5" />
-              <span>Noche</span>
-            </Button>
-          </div>
+          {/* Filtro por Recurso/Salón/Cancha y/o Profesional */}
+          {(opcionesRecursoClase.length > 1 || opcionesProfesionales.length > 0) && (
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-2 pt-2 border-t border-border/50">
+              {opcionesRecursoClase.length > 1 && (
+                <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
+                  <span className="text-[11px] font-semibold text-muted-foreground shrink-0">
+                    {vertical.recursoSingular}:
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => handleChangeFiltroRecursoClase('todos')}
+                    aria-pressed={filtroRecursoClase === 'todos'}
+                    className={`shrink-0 rounded-full px-3 py-1 text-xs font-bold border transition-all cursor-pointer ${
+                      filtroRecursoClase === 'todos'
+                        ? `${currentPalette.bgClass} text-white border-transparent shadow-xs`
+                        : 'bg-background border-border text-muted-foreground hover:text-foreground hover:border-primary/40'
+                    }`}
+                  >
+                    Todos
+                  </button>
+                  {opcionesRecursoClase.map((opcion) => {
+                    const active = filtroRecursoClase === opcion
+                    return (
+                      <button
+                        key={opcion}
+                        type="button"
+                        onClick={() => handleChangeFiltroRecursoClase(opcion)}
+                        aria-pressed={active}
+                        className={`shrink-0 rounded-full px-3 py-1 text-xs font-bold border transition-all cursor-pointer ${
+                          active
+                            ? `${currentPalette.bgClass} text-white border-transparent shadow-xs`
+                            : 'bg-background border-border text-muted-foreground hover:text-foreground hover:border-primary/40'
+                        }`}
+                      >
+                        {opcion}
+                      </button>
+                    )
+                  })}
+                </div>
+              )}
+
+              {opcionesProfesionales.length > 0 && (
+                <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
+                  <span className="text-[11px] font-semibold text-muted-foreground shrink-0">
+                    {vertical.profesionalSingularLabel}:
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => handleChangeFiltroProfesional('todos')}
+                    aria-pressed={filtroProfesionalId === 'todos'}
+                    className={`shrink-0 rounded-full px-3 py-1 text-xs font-bold border transition-all cursor-pointer ${
+                      filtroProfesionalId === 'todos'
+                        ? `${currentPalette.bgClass} text-white border-transparent shadow-xs`
+                        : 'bg-background border-border text-muted-foreground hover:text-foreground hover:border-primary/40'
+                    }`}
+                  >
+                    Todos
+                  </button>
+                  {opcionesProfesionales.map((prof) => {
+                    const active = filtroProfesionalId === prof.id
+                    return (
+                      <button
+                        key={prof.id}
+                        type="button"
+                        onClick={() => handleChangeFiltroProfesional(prof.id)}
+                        aria-pressed={active}
+                        className={`shrink-0 rounded-full px-3 py-1 text-xs font-bold border transition-all cursor-pointer ${
+                          active
+                            ? `${currentPalette.bgClass} text-white border-transparent shadow-xs`
+                            : 'bg-background border-border text-muted-foreground hover:text-foreground hover:border-primary/40'
+                        }`}
+                      >
+                        {prof.nombre}
+                      </button>
+                    )
+                  })}
+                </div>
+              )}
+            </div>
+          )}
         </div>
 
         {selectedSlotIds.length > 0 && selectedBloques[0] && (
@@ -1058,7 +1197,10 @@ export const IndoorBikeMap: React.FC<IndoorBikeMapProps> = ({
                       const pasaTurno = filtroTurno === 'todas' || b.turno === filtroTurno
                       const pasaRecurso =
                         filtroRecursoClase === 'todos' || b.titulo.trim() === filtroRecursoClase
-                      return b.fecha === dia.fecha && pasaTurno && pasaRecurso
+                      const pasaProfesional =
+                        filtroProfesionalId === 'todos' ||
+                        b.claseRef?.instructor_id === filtroProfesionalId
+                      return b.fecha === dia.fecha && pasaTurno && pasaRecurso && pasaProfesional
                     })
                     const disponiblesCount = sesionesDia.filter((b) => b.cuposDisponibles > 0).length
                     const diaNumero = dia.etiquetaFecha.split(' ')[0]
@@ -1105,7 +1247,10 @@ export const IndoorBikeMap: React.FC<IndoorBikeMapProps> = ({
                     const pasaTurno = filtroTurno === 'todas' || b.turno === filtroTurno
                     const pasaRecurso =
                       filtroRecursoClase === 'todos' || b.titulo.trim() === filtroRecursoClase
-                    return b.fecha === fechaSeleccionada && pasaTurno && pasaRecurso
+                    const pasaProfesional =
+                      filtroProfesionalId === 'todos' ||
+                      b.claseRef?.instructor_id === filtroProfesionalId
+                    return b.fecha === fechaSeleccionada && pasaTurno && pasaRecurso && pasaProfesional
                   })
 
                   const franjasConfig: Array<{
@@ -1280,7 +1425,9 @@ export const IndoorBikeMap: React.FC<IndoorBikeMapProps> = ({
                           (b) =>
                             b.fecha === dia.fecha &&
                             b.turno === 'manana' &&
-                            (filtroRecursoClase === 'todos' || b.titulo.trim() === filtroRecursoClase)
+                            (filtroRecursoClase === 'todos' || b.titulo.trim() === filtroRecursoClase) &&
+                            (filtroProfesionalId === 'todos' ||
+                              b.claseRef?.instructor_id === filtroProfesionalId)
                         )
                         return (
                           <div key={`${dia.fecha}-am`} className="space-y-1.5">
@@ -1355,7 +1502,9 @@ export const IndoorBikeMap: React.FC<IndoorBikeMapProps> = ({
                           (b) =>
                             b.fecha === dia.fecha &&
                             b.turno === 'tarde' &&
-                            (filtroRecursoClase === 'todos' || b.titulo.trim() === filtroRecursoClase)
+                            (filtroRecursoClase === 'todos' || b.titulo.trim() === filtroRecursoClase) &&
+                            (filtroProfesionalId === 'todos' ||
+                              b.claseRef?.instructor_id === filtroProfesionalId)
                         )
                         return (
                           <div key={`${dia.fecha}-tarde`} className="space-y-1.5">
@@ -1430,7 +1579,9 @@ export const IndoorBikeMap: React.FC<IndoorBikeMapProps> = ({
                           (b) =>
                             b.fecha === dia.fecha &&
                             b.turno === 'noche' &&
-                            (filtroRecursoClase === 'todos' || b.titulo.trim() === filtroRecursoClase)
+                            (filtroRecursoClase === 'todos' || b.titulo.trim() === filtroRecursoClase) &&
+                            (filtroProfesionalId === 'todos' ||
+                              b.claseRef?.instructor_id === filtroProfesionalId)
                         )
                         return (
                           <div key={`${dia.fecha}-pm`} className="space-y-1.5">
@@ -1496,213 +1647,6 @@ export const IndoorBikeMap: React.FC<IndoorBikeMapProps> = ({
           )}
         </CardContent>
       </Card>
-
-      {/* 1. Paso 1: Doble filtro combinable + Cuadrícula compacta de Horas del día */}
-      <div className="space-y-3">
-        <div className="flex items-center justify-between gap-2 flex-wrap">
-          <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider block">
-            Paso 1: Elige tu hora — {fechaSeleccionada}
-          </span>
-          {(filtroTurno !== 'todas' || filtroRecursoClase !== 'todos') && (
-            <div className="flex items-center gap-1.5 flex-wrap">
-              {filtroTurno !== 'todas' && (
-                <Badge
-                  variant="outline"
-                  className={`text-[10px] font-bold ${
-                    filtroTurno === 'manana'
-                      ? 'border-blue-500/40 bg-blue-500/10 text-blue-700 dark:text-blue-300'
-                      : filtroTurno === 'tarde'
-                      ? 'border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300'
-                      : 'border-purple-500/40 bg-purple-500/10 text-purple-700 dark:text-purple-300'
-                  }`}
-                >
-                  {filtroTurno === 'manana'
-                    ? 'Mañana'
-                    : filtroTurno === 'tarde'
-                    ? 'Tarde'
-                    : 'Noche'}
-                </Badge>
-              )}
-              {filtroRecursoClase !== 'todos' && (
-                <Badge variant="outline" className="text-[10px] font-bold">
-                  {filtroRecursoClase}
-                </Badge>
-              )}
-            </div>
-          )}
-        </div>
-
-        {/* Fila de Filtros Combinables */}
-        <div className="space-y-2 rounded-xl border bg-card/70 p-3">
-          {/* Filtro 1: Franja Horaria */}
-          <div className="flex items-center gap-2 overflow-x-auto pb-1">
-            <span className="text-[11px] font-semibold text-muted-foreground shrink-0">
-              Franja:
-            </span>
-            {(
-              [
-                { key: 'todas', label: 'Todas' },
-                { key: 'manana', label: 'Mañana' },
-                { key: 'tarde', label: 'Tarde' },
-                { key: 'noche', label: 'Noche' },
-              ] as const
-            ).map((opt) => {
-              const active = filtroTurno === opt.key
-              return (
-                <button
-                  key={opt.key}
-                  type="button"
-                  onClick={() => handleChangeFiltroTurno(opt.key)}
-                  aria-pressed={active}
-                  className={`shrink-0 rounded-full px-3 py-1 text-xs font-bold border transition-all cursor-pointer ${
-                    active
-                      ? `${currentPalette.bgClass} text-white border-transparent shadow-xs`
-                      : 'bg-background border-border text-muted-foreground hover:text-foreground hover:border-primary/40'
-                  }`}
-                >
-                  {opt.label}
-                </button>
-              )
-            })}
-          </div>
-
-          {/* Filtro 2: Por Cancha / Salón / Clase (solo si hay más de 1 opción) */}
-          {opcionesRecursoClase.length > 1 && (
-            <div className="flex items-center gap-2 overflow-x-auto pb-1 pt-1 border-t border-border/50">
-              <span className="text-[11px] font-semibold text-muted-foreground shrink-0">
-                {vertical.recursoSingular}:
-              </span>
-              <button
-                type="button"
-                onClick={() => handleChangeFiltroRecursoClase('todos')}
-                aria-pressed={filtroRecursoClase === 'todos'}
-                className={`shrink-0 rounded-full px-3 py-1 text-xs font-bold border transition-all cursor-pointer ${
-                  filtroRecursoClase === 'todos'
-                    ? `${currentPalette.bgClass} text-white border-transparent shadow-xs`
-                    : 'bg-background border-border text-muted-foreground hover:text-foreground hover:border-primary/40'
-                }`}
-              >
-                Todos
-              </button>
-              {opcionesRecursoClase.map((opcion) => {
-                const active = filtroRecursoClase === opcion
-                return (
-                  <button
-                    key={opcion}
-                    type="button"
-                    onClick={() => handleChangeFiltroRecursoClase(opcion)}
-                    aria-pressed={active}
-                    className={`shrink-0 rounded-full px-3 py-1 text-xs font-bold border transition-all cursor-pointer ${
-                      active
-                        ? `${currentPalette.bgClass} text-white border-transparent shadow-xs`
-                        : 'bg-background border-border text-muted-foreground hover:text-foreground hover:border-primary/40'
-                    }`}
-                  >
-                    {opcion}
-                  </button>
-                )
-              })}
-            </div>
-          )}
-
-          {/* Filtro 3: Por Profesional (barbero / especialista / instructor) */}
-          {opcionesProfesionales.length > 0 && (
-            <div className="flex items-center gap-2 overflow-x-auto pb-1 pt-1 border-t border-border/50">
-              <span className="text-[11px] font-semibold text-muted-foreground shrink-0">
-                {vertical.profesionalSingularLabel}:
-              </span>
-              <button
-                type="button"
-                onClick={() => handleChangeFiltroProfesional('todos')}
-                aria-pressed={filtroProfesionalId === 'todos'}
-                className={`shrink-0 rounded-full px-3 py-1 text-xs font-bold border transition-all cursor-pointer ${
-                  filtroProfesionalId === 'todos'
-                    ? `${currentPalette.bgClass} text-white border-transparent shadow-xs`
-                    : 'bg-background border-border text-muted-foreground hover:text-foreground hover:border-primary/40'
-                }`}
-              >
-                Todos
-              </button>
-              {opcionesProfesionales.map((prof) => {
-                const active = filtroProfesionalId === prof.id
-                return (
-                  <button
-                    key={prof.id}
-                    type="button"
-                    onClick={() => handleChangeFiltroProfesional(prof.id)}
-                    aria-pressed={active}
-                    className={`shrink-0 rounded-full px-3 py-1 text-xs font-bold border transition-all cursor-pointer ${
-                      active
-                        ? `${currentPalette.bgClass} text-white border-transparent shadow-xs`
-                        : 'bg-background border-border text-muted-foreground hover:text-foreground hover:border-primary/40'
-                    }`}
-                  >
-                    {prof.nombre}
-                  </button>
-                )
-              })}
-            </div>
-          )}
-        </div>
-
-        {loadingClases ? (
-          <div className="flex items-center gap-2 text-xs text-muted-foreground py-4">
-            <Loader2 className="w-4 h-4 animate-spin text-primary" />
-            <span>Cargando horarios del día...</span>
-          </div>
-        ) : clasesFiltradas.length === 0 ? (
-          <div className="p-4 rounded-xl border border-dashed text-xs text-muted-foreground text-center">
-            No hay horarios disponibles con los filtros seleccionados para este día.
-          </div>
-        ) : (
-          <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 gap-2">
-            {clasesFiltradas.map((clase) => {
-              const isSelected = claseSeleccionada?.id === clase.id
-              const esLlena = clase.cuposDisponibles === 0
-
-              return (
-                <button
-                  key={clase.id}
-                  type="button"
-                  onClick={() => handleSelectClaseDelDia(clase)}
-                  aria-pressed={isSelected}
-                  className={`rounded-xl border px-2.5 py-2 text-center transition-all cursor-pointer flex flex-col items-center justify-center gap-0.5 ${
-                    isSelected
-                      ? `${currentPalette.bgClass} text-white border-transparent ring-2 ${currentPalette.ringClass} shadow-sm`
-                      : esLlena
-                      ? 'bg-amber-500/5 border-amber-500/30 text-foreground hover:border-amber-500/60'
-                      : 'bg-card border-border hover:border-primary/50 text-foreground'
-                  }`}
-                >
-                  <span className="text-xs font-black font-mono tracking-tight">
-                    {formatHora12h(clase.hora_inicio)}
-                  </span>
-                  {opcionesRecursoClase.length > 1 && filtroRecursoClase === 'todos' && (
-                    <span
-                      className={`text-[10px] truncate max-w-full ${
-                        isSelected ? 'text-white/85' : 'text-muted-foreground'
-                      }`}
-                    >
-                      {clase.titulo}
-                    </span>
-                  )}
-                  <span
-                    className={`text-[10px] font-bold ${
-                      isSelected
-                        ? 'text-white/95'
-                        : esLlena
-                        ? 'text-amber-600 dark:text-amber-400'
-                        : 'text-emerald-600 dark:text-emerald-400'
-                    }`}
-                  >
-                    {esLlena ? 'Llena' : `${clase.cuposDisponibles} libres`}
-                  </span>
-                </button>
-              )
-            })}
-          </div>
-        )}
-      </div>
 
       {/* Alerta Destacada si la clase está llena */}
       {claseLleno && (
@@ -1957,10 +1901,28 @@ export const IndoorBikeMap: React.FC<IndoorBikeMapProps> = ({
                       ? `Silla #${estacion.numero}`
                       : `${vertical.recursoSingular} #${estacion.numero}`
                     const modeloLimpio = estacion.modelo?.trim() || ''
+                    const modeloEsPlaceholder =
+                      !modeloLimpio || modeloLimpio === vertical.placeholderModelo
+                    const modeloNormalizado = normalizeNombreProfesional(
+                      modeloEsPlaceholder ? '' : modeloLimpio
+                    )
+                    const profesionalMatch =
+                      (modeloNormalizado
+                        ? profesionalesEmpresa.find(
+                            (p) => normalizeNombreProfesional(p.nombre_completo) === modeloNormalizado
+                          )
+                        : undefined) ||
+                      (claseSeleccionada?.instructor_id
+                        ? profesionalesEmpresa.find((p) => p.id === claseSeleccionada.instructor_id)
+                        : undefined)
+
                     const especialistaNombre =
-                      (modeloLimpio && modeloLimpio !== vertical.placeholderModelo ? modeloLimpio : '') ||
+                      (!modeloEsPlaceholder ? modeloLimpio : '') ||
+                      profesionalMatch?.nombre_completo ||
                       claseSeleccionada?.instructor?.nombre_completo ||
                       ''
+                    const atencionesCount = profesionalMatch?.atenciones_realizadas ?? 0
+                    const avatarProfesional = profesionalMatch?.avatar_url || null
                     const actionLabel = isBelleza
                       ? 'Elegir Silla'
                       : vertical.recursoSingular === 'Consultorio'
@@ -1970,11 +1932,11 @@ export const IndoorBikeMap: React.FC<IndoorBikeMapProps> = ({
                     return (
                       <div
                         key={estacion.id}
-                        className={`rounded-2xl border p-3.5 flex flex-col justify-between gap-2.5 transition-all ${
+                        className={`rounded-2xl border p-3.5 flex flex-col justify-between gap-3 transition-all ${
                           isSelected
                             ? `${currentPalette.borderClass} ring-2 ${currentPalette.ringClass} bg-card shadow-md`
                             : isAvailable
-                            ? 'border-border bg-card hover:border-primary/40'
+                            ? 'border-border bg-card hover:border-primary/40 hover:shadow-xs'
                             : 'border-border/50 bg-muted/40 opacity-60'
                         }`}
                       >
@@ -1987,24 +1949,26 @@ export const IndoorBikeMap: React.FC<IndoorBikeMapProps> = ({
                                 className="w-10 h-10 rounded-xl object-cover border border-border shrink-0"
                               />
                             ) : (
-                              <div className="w-9 h-9 rounded-xl bg-primary/10 flex items-center justify-center shrink-0">
-                                <VerticalIcon className={`w-4 h-4 ${currentPalette.textClass}`} />
+                              <div className="w-10 h-10 rounded-xl bg-primary/10 flex items-center justify-center shrink-0">
+                                {isBelleza ? (
+                                  <BarberChairSvg className={`w-5 h-5 ${currentPalette.textClass}`} />
+                                ) : (
+                                  <VerticalIcon className={`w-4 h-4 ${currentPalette.textClass}`} />
+                                )}
                               </div>
                             )}
                             <div className="min-w-0 flex-1">
-                              <h4 className="text-sm font-black text-foreground truncate">
-                                {tituloEstacion}
-                              </h4>
-                              {especialistaNombre ? (
+                              <div className="flex items-center gap-1.5">
+                                {isBelleza && fotoEstacion && (
+                                  <BarberChairSvg className={`w-3.5 h-3.5 shrink-0 ${currentPalette.textClass}`} />
+                                )}
+                                <h4 className="text-sm font-black text-foreground truncate">
+                                  {tituloEstacion}
+                                </h4>
+                              </div>
+                              {!especialistaNombre && (
                                 <p
-                                  className="text-[11px] font-bold text-foreground/85 line-clamp-2 leading-snug"
-                                  title={especialistaNombre}
-                                >
-                                  {especialistaNombre}
-                                </p>
-                              ) : (
-                                <p
-                                  className="text-[11px] text-muted-foreground line-clamp-2 leading-snug"
+                                  className="text-[11px] text-muted-foreground line-clamp-1 leading-snug"
                                   title={vertical.placeholderModelo}
                                 >
                                   {vertical.placeholderModelo}
@@ -2025,6 +1989,35 @@ export const IndoorBikeMap: React.FC<IndoorBikeMapProps> = ({
                             {isSelected ? 'Elegida' : isAvailable ? 'Libre' : 'Ocupada'}
                           </Badge>
                         </div>
+
+                        {especialistaNombre && (
+                          <div className="flex items-center gap-2.5 rounded-xl bg-muted/40 border border-border/60 px-2.5 py-2">
+                            {avatarProfesional ? (
+                              <img
+                                src={avatarProfesional}
+                                alt={especialistaNombre}
+                                className="w-9 h-9 rounded-full object-cover border border-border shrink-0"
+                              />
+                            ) : (
+                              <div
+                                className={`w-9 h-9 rounded-full bg-gradient-to-br from-primary/80 to-primary text-white flex items-center justify-center text-[11px] font-black shrink-0 shadow-xs`}
+                              >
+                                {getProfesionalInitials(especialistaNombre)}
+                              </div>
+                            )}
+                            <div className="min-w-0 flex-1">
+                              <p
+                                className="text-xs font-bold text-foreground truncate leading-tight"
+                                title={especialistaNombre}
+                              >
+                                {especialistaNombre}
+                              </p>
+                              <span className="inline-flex items-center gap-1 mt-0.5 px-1.5 py-0.5 rounded-full bg-primary/10 text-[10px] font-semibold text-primary">
+                                {atencionesCount} {vertical.experienciaPluralLabel}
+                              </span>
+                            </div>
+                          </div>
+                        )}
 
                         <Button
                           type="button"

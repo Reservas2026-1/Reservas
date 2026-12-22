@@ -23,6 +23,7 @@ import { useBranding } from '@/context/BrandingContext'
 import { empresasService, type EstudioActivo, type RegistrarEstudioParams } from '@/services/empresasService'
 import { authService } from '@/services/authService'
 import { clasesService, type ClaseConOcupacion } from '@/services/clasesService'
+import type { Tables } from '@/types/database'
 
 export interface EstudioDirectorioItem extends EstudioActivo {
   tipo_negocio: string | null
@@ -30,6 +31,8 @@ export interface EstudioDirectorioItem extends EstudioActivo {
 }
 
 interface EstudiosDirectoryViewProps {
+  currentUser?: Tables<'perfiles'> | null
+  onUserUpdated?: (perfil: Tables<'perfiles'>) => void
   onEstudioSeleccionado?: (estudio: EstudioDirectorioItem) => void
   onVolver?: () => void
   allowCreateStudio?: boolean
@@ -106,6 +109,8 @@ function summarizeSchedule(clases: ClaseConOcupacion[]): string {
 }
 
 export const EstudiosDirectoryView: React.FC<EstudiosDirectoryViewProps> = ({
+  currentUser,
+  onUserUpdated,
   onEstudioSeleccionado,
   onVolver,
   allowCreateStudio = true,
@@ -326,8 +331,18 @@ export const EstudiosDirectoryView: React.FC<EstudiosDirectoryViewProps> = ({
   }, [estudios, busqueda, categoriaFiltro])
 
   // Seleccionar un estudio activo y navegar a su calendario/mapa manteniendo la sesión
-  const handleSeleccionarEstudio = (estudio: EstudioDirectorioItem) => {
+  const handleSeleccionarEstudio = async (estudio: EstudioDirectorioItem) => {
     setEstudioActivo(estudio)
+    if (currentUser?.id && currentUser.rol === 'cliente' && currentUser.empresa_id !== estudio.id) {
+      try {
+        const res = await authService.vincularEstudio(currentUser.id, estudio.id)
+        if (res.data) {
+          onUserUpdated?.(res.data)
+        }
+      } catch (err) {
+        console.warn('No se pudo vincular el estudio al cliente:', err)
+      }
+    }
     onEstudioSeleccionadoRef.current?.(estudio)
   }
 

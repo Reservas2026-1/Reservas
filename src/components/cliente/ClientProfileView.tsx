@@ -23,6 +23,8 @@ import {
   Eye,
   EyeOff,
   CheckCircle2,
+  Award,
+  CalendarCheck,
 } from 'lucide-react'
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
@@ -31,8 +33,10 @@ import { Label } from '@/components/ui/label'
 import { Badge } from '@/components/ui/badge'
 import { QRCode } from '@/components/ui/qr-code'
 import { useBranding } from '@/context/BrandingContext'
+import { getVerticalConfig } from '@/config/verticalsConfig'
 import { toast } from '@/components/ui/use-toast'
 import { authService } from '@/services/authService'
+import { clasesService } from '@/services/clasesService'
 import { pagosService, type PagoClienteDetallado } from '@/services/pagosService'
 import { MisPagosPendientesSection } from './MisPagosPendientesSection'
 import type { TiqueteraConPlan } from '@/services/tiqueterasService'
@@ -58,6 +62,46 @@ export const ClientProfileView: React.FC<ClientProfileViewProps> = ({
   onSignOut,
 }) => {
   const { currentPalette, empresaId, estudioActivo, verticalConfig, isSingleTenant } = useBranding()
+  const vertical = useMemo(
+    () => getVerticalConfig(estudioActivo?.tipo_negocio),
+    [estudioActivo?.tipo_negocio]
+  )
+  const esProfesional = currentUser?.rol === 'instructor'
+
+  const [resumenProfesional, setResumenProfesional] = useState<{
+    atenciones_realizadas: number
+    clases_programadas: number
+  } | null>(null)
+  const [loadingResumenProfesional, setLoadingResumenProfesional] = useState<boolean>(false)
+
+  useEffect(() => {
+    if (!esProfesional || !currentUser?.id || !empresaId) {
+      setResumenProfesional(null)
+      return
+    }
+    let cancelled = false
+    const cargarResumen = async () => {
+      setLoadingResumenProfesional(true)
+      try {
+        const res = await clasesService.getResumenProfesionalUsuario(currentUser.id, empresaId)
+        if (!cancelled) {
+          setResumenProfesional(
+            res.data || { atenciones_realizadas: 0, clases_programadas: 0 }
+          )
+        }
+      } catch {
+        if (!cancelled) {
+          setResumenProfesional({ atenciones_realizadas: 0, clases_programadas: 0 })
+        }
+      } finally {
+        if (!cancelled) setLoadingResumenProfesional(false)
+      }
+    }
+    void cargarResumen()
+    return () => {
+      cancelled = true
+    }
+  }, [esProfesional, currentUser?.id, empresaId])
 
   // Estados de solicitudes y pagos pendientes
   const [pagosCliente, setPagosCliente] = useState<PagoClienteDetallado[]>([])
@@ -406,17 +450,83 @@ export const ClientProfileView: React.FC<ClientProfileViewProps> = ({
               <p className="text-sm text-muted-foreground">{currentUser?.email}</p>
               <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2 mt-2">
                 <Badge variant="secondary" className="text-xs font-semibold">
-                  {verticalConfig.clienteSingular} Activo
+                  {esProfesional
+                    ? vertical.profesionalSingularLabel
+                    : `${verticalConfig.clienteSingular} Activo`}
                 </Badge>
                 <Badge variant="outline" className={`text-xs font-bold gap-1 border-primary/30 ${currentPalette.textClass}`}>
                   <ShieldCheck className="w-3.5 h-3.5" />
-                  Socio Verificado
+                  {esProfesional ? 'Profesional Verificado' : 'Socio Verificado'}
                 </Badge>
               </div>
             </div>
           </div>
         </CardContent>
       </Card>
+
+      {/* 1.5 Resumen Profesional (solo rol === 'instructor') */}
+      {esProfesional && (
+        <Card className="border-emerald-500/30 bg-emerald-500/[0.03] shadow-sm overflow-hidden">
+          <CardHeader className="pb-3">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <div className="p-2 rounded-xl bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">
+                  <Award className="w-5 h-5" />
+                </div>
+                <div>
+                  <CardTitle className="text-base sm:text-lg font-bold">
+                    Resumen Profesional
+                  </CardTitle>
+                  <CardDescription className="text-xs">
+                    Tu actividad y experiencia registrada en {estudioActivo?.nombre || 'el estudio'}
+                  </CardDescription>
+                </div>
+              </div>
+              <Badge className="bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border border-emerald-500/30 font-bold gap-1">
+                <CheckCircle2 className="w-3.5 h-3.5" />
+                Verificado
+              </Badge>
+            </div>
+          </CardHeader>
+          <CardContent>
+            {loadingResumenProfesional ? (
+              <div className="flex items-center gap-2 text-xs text-muted-foreground py-2">
+                <Loader2 className="w-4 h-4 animate-spin" />
+                <span>Cargando métricas profesionales...</span>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="rounded-xl border border-border/70 bg-background p-3.5 flex items-center gap-3">
+                  <div className={`p-2.5 rounded-xl bg-primary/10 ${currentPalette.textClass}`}>
+                    <Award className="w-5 h-5" />
+                  </div>
+                  <div>
+                    <p className="text-xl font-black text-foreground leading-none">
+                      {resumenProfesional?.atenciones_realizadas ?? 0}
+                    </p>
+                    <p className="text-xs font-semibold text-muted-foreground mt-1 capitalize">
+                      {vertical.experienciaPluralLabel}
+                    </p>
+                  </div>
+                </div>
+                <div className="rounded-xl border border-border/70 bg-background p-3.5 flex items-center gap-3">
+                  <div className="p-2.5 rounded-xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
+                    <CalendarCheck className="w-5 h-5" />
+                  </div>
+                  <div>
+                    <p className="text-xl font-black text-foreground leading-none">
+                      {resumenProfesional?.clases_programadas ?? 0}
+                    </p>
+                    <p className="text-xs font-semibold text-muted-foreground mt-1">
+                      {vertical.sesionPlural} programadas
+                    </p>
+                  </div>
+                </div>
+              </div>
+            )}
+          </CardContent>
+        </Card>
+      )}
 
       {/* 2. Tarjeta de Pase QR e Identificación Personal */}
       <Card className="border-border/60 shadow-sm overflow-hidden">

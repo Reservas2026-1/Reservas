@@ -22,6 +22,7 @@ import {
   ArrowRight,
   Plus,
   Trophy,
+  Bell,
 } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -33,6 +34,7 @@ import SidebarLayout, { type SidebarNavSection } from '@/components/layout/Sideb
 import { LandingReserlyView } from '@/components/saas/LandingReserlyView'
 import { AuthView } from '@/components/auth/AuthView'
 import { ClientDashboard } from '@/components/cliente/ClientDashboard'
+import { NotificacionesView } from '@/components/common/NotificacionesView'
 import { authService } from '@/services/authService'
 import { empresasService, type EstudioActivo } from '@/services/empresasService'
 import type { Tables } from '@/types'
@@ -52,12 +54,18 @@ const EstudiosDirectoryView = lazy(() => import('@/components/saas/EstudiosDirec
 const BrandSettingsView = lazy(() => import('@/components/admin/BrandSettingsView'))
 const BicicletasAdminView = lazy(() => import('@/components/admin/BicicletasAdminView'))
 const GamificacionAdminView = lazy(() => import('@/components/admin/GamificacionAdminView'))
+const ClientProfileView = lazy(() =>
+  import('@/components/cliente/ClientProfileView').then((m) => ({
+    default: m.ClientProfileView,
+  }))
+)
 
 export type TabMode =
   | 'cliente-dashboard'
   | 'cliente-perfil'
   | 'cliente-mapa'
   | 'cliente-planes'
+  | 'cliente-notificaciones'
   | 'saas-directorio'
   | 'admin-dashboard'
   | 'admin-reservas'
@@ -70,6 +78,7 @@ export type TabMode =
   | 'admin-pagos'
   | 'AsistenciasView'
   | 'admin-bicicletas'
+  | 'admin-notificaciones'
   | 'admin-canchas'
   | 'admin-caja'
   | 'admin-branding'
@@ -144,6 +153,7 @@ const CLIENT_TABS: readonly TabMode[] = [
   'cliente-perfil',
   'cliente-mapa',
   'cliente-planes',
+  'cliente-notificaciones',
   'saas-directorio',
 ]
 
@@ -159,6 +169,7 @@ const ADMIN_ONLY_TABS: readonly TabMode[] = [
   'admin-pagos',
   'AsistenciasView',
   'admin-bicicletas',
+  'admin-notificaciones',
   'admin-canchas',
   'admin-caja',
   'admin-branding',
@@ -193,6 +204,8 @@ const KNOWN_APP_PATHS = new Set<string>([
   '/reservar',
   '/mis-planes',
   '/mi-perfil',
+  '/notificaciones',
+  '/admin/notificaciones',
   '/estudios',
 ])
 
@@ -217,6 +230,8 @@ const PROFESIONAL_ALLOWED_TABS: TabMode[] = [
   'admin-planificaciones',
   'admin-reservas',
   'admin-calendario',
+  'admin-notificaciones',
+  'cliente-perfil',
 ]
 
 function isValidTabForRole(
@@ -283,6 +298,10 @@ function getRouteForTab(tab: TabMode, verticalKey: string): string {
       return '/mis-planes'
     case 'cliente-perfil':
       return '/mi-perfil'
+    case 'cliente-notificaciones':
+      return '/notificaciones'
+    case 'admin-notificaciones':
+      return '/admin/notificaciones'
     case 'saas-directorio':
       return '/estudios'
     default:
@@ -328,6 +347,8 @@ function getTabFromPath(pathname: string, isAdmin: boolean): TabMode | null {
     '/reservar': 'cliente-mapa',
     '/mis-planes': 'cliente-planes',
     '/mi-perfil': 'cliente-perfil',
+    '/notificaciones': isAdmin ? 'admin-notificaciones' : 'cliente-notificaciones',
+    '/admin/notificaciones': 'admin-notificaciones',
     '/estudios': 'saas-directorio',
   }
 
@@ -394,14 +415,36 @@ function MainApp() {
       if (!profile) return
 
       const esAdmin = isAdminUser(profile)
-      let slugParam: string | null = null
-      if (typeof window !== 'undefined') {
-        slugParam = new URLSearchParams(window.location.search).get('estudio')?.trim() || null
-      }
+      const slugParam = extractPublicSlugFromUrl()
 
       try {
         const empresasMetaRes = await authService.getActiveEmpresas()
         const metaList = empresasMetaRes.data || []
+
+        // Si un cliente autenticado entra por ?estudio=<slug>, ?empresa=<slug> o /<slug>,
+        // vincularlo inmediatamente en public.perfiles sin exigir compra de plan previa.
+        if (slugParam && profile.rol === 'cliente') {
+          const slugRes = await empresasService.getEstudioBySlug(slugParam)
+          if (slugRes.data) {
+            const estudioUrl = slugRes.data
+            const metaMatch = metaList.find((m) => m.id === estudioUrl.id)
+            if (estudioActivo?.id !== estudioUrl.id) {
+              setEstudioActivo({
+                ...estudioUrl,
+                tipo_negocio: metaMatch?.tipo_negocio ?? estudioUrl.tipo_negocio ?? null,
+              })
+            }
+            if (profile.empresa_id !== estudioUrl.id) {
+              const vincRes = await authService.vincularEstudio(profile.id, estudioUrl.id)
+              setCurrentUser((prev) =>
+                prev && prev.id === profile.id
+                  ? vincRes.data ?? { ...prev, empresa_id: estudioUrl.id, rol: 'cliente' }
+                  : prev
+              )
+            }
+            return
+          }
+        }
 
         // Si el admin entra con ?estudio=<slug>, validar pertenencia antes de cargar
         if (slugParam && esAdmin) {
@@ -869,6 +912,7 @@ function MainApp() {
           : 'Comprar Servicios',
         icon: ShoppingCart,
       },
+      { id: 'cliente-notificaciones', label: 'Notificaciones', icon: Bell },
     ]
 
     const planificacionLabel = vertical.soportaVistaProfesional
@@ -904,6 +948,7 @@ function MainApp() {
         ? [{ id: 'AsistenciasView', label: verticalConfig.navAsistenciasLabel, icon: QrCode }]
         : []),
       { id: 'admin-bicicletas', label: vertical.navRecursosLabel, icon: VerticalRecursoIcon },
+      { id: 'admin-notificaciones', label: 'Notificaciones', icon: Bell },
     ]
 
     const operacionItems: SidebarNavSection['items'] = [
@@ -944,6 +989,7 @@ function MainApp() {
               label: planificacionLabel,
               icon: ClipboardList,
             },
+            { id: 'admin-notificaciones', label: 'Notificaciones', icon: Bell },
           ],
         },
       ]
@@ -1138,22 +1184,7 @@ function MainApp() {
                 <span>Volver a Administración</span>
               </Button>
             )
-          ) : (
-            !isSingleTenant &&
-            resolvedActiveTab !== 'saas-directorio' && (
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={() => setActiveTab('saas-directorio')}
-                className="h-8 text-xs font-semibold gap-1.5"
-                title="Explorar directorio y elegir otro estudio"
-              >
-                <Building2 className="w-3.5 h-3.5" />
-                <span>Cambiar de Estudio</span>
-              </Button>
-            )
-          )}
+          ) : null}
         </div>
       }
       footer={
@@ -1169,6 +1200,8 @@ function MainApp() {
         {/* Vista: Directorio SaaS de Estudios (landing por defecto para alumnos solo en multi-tenant) */}
         {!isSingleTenant && resolvedActiveTab === 'saas-directorio' && (
           <EstudiosDirectoryView
+            currentUser={currentUser}
+            onUserUpdated={(perfil) => setCurrentUser(perfil)}
             allowCreateStudio={userIsAdmin}
             onEstudioSeleccionado={() => {
               setActiveTab('cliente-mapa')
@@ -1177,8 +1210,18 @@ function MainApp() {
           />
         )}
 
+        {/* Vista: Perfil exclusivo para Profesional / Barbero / Instructor */}
+        {resolvedActiveTab === 'cliente-perfil' && userIsProfesional && (
+          <ClientProfileView
+            currentUser={currentUser}
+            onUserUpdated={(perfil) => setCurrentUser(perfil)}
+            onSignOut={handleSignOut}
+          />
+        )}
+
         {/* Vista: Dashboard y Perfil del Cliente */}
-        {(resolvedActiveTab === 'cliente-dashboard' || resolvedActiveTab === 'cliente-perfil') && (
+        {(resolvedActiveTab === 'cliente-dashboard' ||
+          (resolvedActiveTab === 'cliente-perfil' && !userIsProfesional)) && (
           <ClientDashboard
             currentUser={currentUser}
             initialTab={resolvedActiveTab === 'cliente-perfil' ? 'perfil' : 'inicio'}
@@ -1272,6 +1315,22 @@ function MainApp() {
         )}
 
         {resolvedActiveTab === 'admin-branding' && userIsAdmin && <BrandSettingsView />}
+
+        {resolvedActiveTab === 'admin-notificaciones' && (
+          <NotificacionesView
+            mode="admin"
+            currentUser={currentUser}
+            onNavigateTab={(tab) => setActiveTab(tab as TabMode)}
+          />
+        )}
+
+        {resolvedActiveTab === 'cliente-notificaciones' && (
+          <NotificacionesView
+            mode="cliente"
+            currentUser={currentUser}
+            onNavigateTab={(tab) => setActiveTab(tab as TabMode)}
+          />
+        )}
       </Suspense>
     </SidebarLayout>
 
