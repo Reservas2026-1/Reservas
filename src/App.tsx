@@ -230,6 +230,7 @@ const PROFESIONAL_ALLOWED_TABS: TabMode[] = [
   'admin-planificaciones',
   'admin-reservas',
   'admin-calendario',
+  'AsistenciasView',
   'admin-notificaciones',
   'cliente-perfil',
 ]
@@ -374,8 +375,7 @@ function MainApp() {
   )
   const VerticalRecursoIcon = getVerticalIcon(vertical.iconName)
 
-  const defaultClientTab: TabMode =
-    isNative || isSingleTenant ? 'cliente-dashboard' : 'saas-directorio'
+  const defaultClientTab: TabMode = isSingleTenant ? 'cliente-dashboard' : 'saas-directorio'
 
   // Estado de usuario y sesión (por defecto no autenticado para mostrar la Landing Page)
   const [currentUser, setCurrentUser] = useState<Tables<'perfiles'> | null>(null)
@@ -388,7 +388,7 @@ function MainApp() {
   )
   const [publicSlugResolved, setPublicSlugResolved] = useState<boolean>(false)
   const [activeTab, setActiveTab] = useState<TabMode>(() => {
-    if (isNative) return 'cliente-dashboard'
+    if (isNative) return defaultClientTab
     try {
       const saved = sessionStorage.getItem(ADMIN_TAB_STORAGE_KEY) as TabMode | null
       return saved || defaultClientTab
@@ -697,10 +697,13 @@ function MainApp() {
   const getLandingTabForProfile = useCallback(
     (profile: Tables<'perfiles'> | null): TabMode => {
       if (isAdminUser(profile)) return 'admin-dashboard'
+      if (!profile?.empresa_id && !isSingleTenant && !extractPublicSlugFromUrl()) {
+        return 'saas-directorio'
+      }
       if (
-        isNative ||
         isSingleTenant ||
         Boolean(profile?.empresa_id) ||
+        Boolean(extractPublicSlugFromUrl()) ||
         isProfesionalUser(profile)
       ) {
         return 'cliente-dashboard'
@@ -996,6 +999,11 @@ function MainApp() {
               label: planificacionLabel,
               icon: ClipboardList,
             },
+            {
+              id: 'AsistenciasView',
+              label: verticalConfig.navAsistenciasLabel || 'Recepción',
+              icon: QrCode,
+            },
           ],
         },
         { title: 'Portal Cliente', items: portalClienteItems },
@@ -1226,6 +1234,7 @@ function MainApp() {
           <ClientDashboard
             currentUser={currentUser}
             initialTab={resolvedActiveTab === 'cliente-perfil' ? 'perfil' : 'inicio'}
+            onUserUpdated={(perfil) => setCurrentUser(perfil)}
             onNavigateToBooking={() =>
               setActiveTab(showClientMapTab ? 'cliente-mapa' : 'cliente-planes')
             }
@@ -1295,7 +1304,7 @@ function MainApp() {
         {resolvedActiveTab === 'admin-pagos' && <PaymentValidation adminId={currentUser?.id} />}
 
         {resolvedActiveTab === 'AsistenciasView' && verticalConfig.enableAsistenciasQR && (
-          <AsistenciasView />
+          <AsistenciasView currentUser={currentUser} />
         )}
 
         {resolvedActiveTab === 'admin-bicicletas' && (

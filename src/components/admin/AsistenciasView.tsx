@@ -23,11 +23,13 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { toast } from '@/components/ui/use-toast'
 import { useBranding, getConfiguracionVertical } from '@/context/BrandingContext'
+import { getVerticalConfig } from '@/config/verticalsConfig'
 import {
   attendanceService,
   type ClaseAsistencia,
   type AlumnoAsistencia,
 } from '@/services/attendanceService'
+import type { Tables } from '@/types'
 
 function toIsoDate(d: Date): string {
   const y = d.getFullYear()
@@ -74,15 +76,21 @@ function extraerCodigoQr(rawText: string): string {
   return clean
 }
 
-export const AsistenciasView: React.FC = () => {
+export interface AsistenciasViewProps {
+  currentUser?: Tables<'perfiles'> | null
+}
+
+export const AsistenciasView: React.FC<AsistenciasViewProps> = ({ currentUser }) => {
   const { empresaId, studioName, estudioActivo, currentPalette } = useBranding()
   const verticalConfig = getConfiguracionVertical(estudioActivo?.tipo_negocio)
+  const vertical = getVerticalConfig(estudioActivo?.tipo_negocio)
 
   const [fechaSeleccionada, setFechaSeleccionada] = useState<string>(() => toIsoDate(new Date()))
   const [clases, setClases] = useState<ClaseAsistencia[]>([])
   const [claseActivaId, setClaseActivaId] = useState<string>('')
   const [loading, setLoading] = useState<boolean>(true)
   const [confirmandoId, setConfirmandoId] = useState<string | null>(null)
+  const [marcandoNoShowId, setMarcandoNoShowId] = useState<string | null>(null)
   const [filtroEstado, setFiltroEstado] = useState<'todos' | 'asistidos' | 'pendientes'>('todos')
 
   // Modal de validación QR
@@ -98,7 +106,10 @@ export const AsistenciasView: React.FC = () => {
     if (!empresaId) return
     setLoading(true)
     try {
-      const data = await attendanceService.getAttendanceByDate(empresaId, fechaSeleccionada)
+      const data =
+        currentUser?.rol === 'instructor'
+          ? await attendanceService.getAttendanceByDate(empresaId, fechaSeleccionada, currentUser.id)
+          : await attendanceService.getAttendanceByDate(empresaId, fechaSeleccionada)
       setClases(data)
       setClaseActivaId((prev) =>
         data.some((c) => c.id === prev) ? prev : data[0]?.id || ''
@@ -108,7 +119,7 @@ export const AsistenciasView: React.FC = () => {
     } finally {
       setLoading(false)
     }
-  }, [empresaId, fechaSeleccionada])
+  }, [empresaId, fechaSeleccionada, currentUser?.id, currentUser?.rol])
 
   useEffect(() => {
     void cargarDatos()
@@ -126,32 +137,45 @@ export const AsistenciasView: React.FC = () => {
   )
 
   const resumenDia = useMemo(() => {
+    const esPasada = fechaSeleccionada < toIsoDate(new Date())
     let totalInscritos = 0
     let asistidos = 0
+    let faltaron = 0
+    let pendientes = 0
     for (const c of clases) {
       totalInscritos += c.alumnos.length
-      asistidos += c.alumnos.filter((a) => a.asistenciaConfirmada).length
+      for (const a of c.alumnos) {
+        if (a.asistenciaConfirmada) {
+          asistidos += 1
+        } else if (a.noAsistio || esPasada) {
+          faltaron += 1
+        } else {
+          pendientes += 1
+        }
+      }
     }
-    const pendientes = Math.max(0, totalInscritos - asistidos)
-    const esFechaPasada = fechaSeleccionada < toIsoDate(new Date())
     return {
       totalInscritos,
       asistidos,
-      pendientes: esFechaPasada ? 0 : pendientes,
-      faltaron: esFechaPasada ? pendientes : 0,
+      pendientes,
+      faltaron,
     }
   }, [clases, fechaSeleccionada])
 
   const alumnosFiltrados = useMemo(() => {
     if (!claseSeleccionada) return []
+    const esPasada = fechaSeleccionada < toIsoDate(new Date())
     if (filtroEstado === 'asistidos') {
       return claseSeleccionada.alumnos.filter((a) => a.asistenciaConfirmada)
     }
     if (filtroEstado === 'pendientes') {
-      return claseSeleccionada.alumnos.filter((a) => !a.asistenciaConfirmada)
+      if (esPasada) {
+        return claseSeleccionada.alumnos.filter((a) => !a.asistenciaConfirmada)
+      }
+      return claseSeleccionada.alumnos.filter((a) => !a.asistenciaConfirmada && !a.noAsistio)
     }
     return claseSeleccionada.alumnos
-  }, [claseSeleccionada, filtroEstado])
+  }, [claseSeleccionada, filtroEstado, fechaSeleccionada])
 
   const handleConfirmarManual = async (alumno: AlumnoAsistencia) => {
     setConfirmandoId(alumno.reservaId)
@@ -170,6 +194,27 @@ export const AsistenciasView: React.FC = () => {
     toast({
       title: 'Asistencia confirmada',
       description: `${alumno.clienteNombre} registrado como asistente.`,
+    })
+    void cargarDatos()
+  }
+
+  const handleMarcarNoShow = async (alumno: AlumnoAsistencia) => {
+    setMarcandoNoShowId(alumno.reservaId)
+    const res = await attendanceService.markNoShow(alumno.reservaId)
+    setMarcandoNoShowId(null)
+
+    if (!res.success) {
+      toast({
+        variant: 'destructive',
+        title: 'Error al registrar inasistencia',
+        description: res.error || 'No se pudo marcar como no asistió.',
+      })
+      return
+    }
+
+    toast({
+      title: 'Inasistencia registrada',
+      description: `${alumno.clienteNombre} marcado como no asistió.`,
     })
     void cargarDatos()
   }
@@ -193,13 +238,13 @@ export const AsistenciasView: React.FC = () => {
 
       toast({
         title: 'Check-in QR exitoso',
-        description: `Asistencia validada para ${res.clienteNombre || 'el alumno'}.`,
+        description: `Asistencia validada para ${res.clienteNombre || `el ${verticalConfig.clienteSingular.toLowerCase()}`}.`,
       })
       setQrInput('')
       setQrModalOpen(false)
       void cargarDatos()
     },
-    [empresaId, cargarDatos]
+    [empresaId, cargarDatos, verticalConfig.clienteSingular]
   )
 
   const detenerScanner = useCallback(async () => {
@@ -517,7 +562,9 @@ export const AsistenciasView: React.FC = () => {
                         <th className="py-3 px-4 text-left font-bold">
                           {verticalConfig.recursoSingular}
                         </th>
-                        <th className="py-3 px-4 text-left font-bold">Alumno</th>
+                        <th className="py-3 px-4 text-left font-bold">
+                          {vertical.clienteSingularLabel}
+                        </th>
                         <th className="py-3 px-4 text-left font-bold hidden sm:table-cell">
                           Contacto
                         </th>
@@ -547,7 +594,7 @@ export const AsistenciasView: React.FC = () => {
                               <Badge className="bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border-0 text-[10px] font-bold">
                                 Asistió
                               </Badge>
-                            ) : esFechaPasada ? (
+                            ) : alumno.noAsistio || esFechaPasada ? (
                               <Badge variant="destructive" className="text-[10px] font-bold">
                                 Faltó
                               </Badge>
@@ -566,21 +613,50 @@ export const AsistenciasView: React.FC = () => {
                                 <UserCheck className="w-3.5 h-3.5" /> Validado
                               </span>
                             ) : (
-                              <Button
-                                type="button"
-                                size="sm"
-                                variant="outline"
-                                disabled={confirmandoId === alumno.reservaId}
-                                onClick={() => void handleConfirmarManual(alumno)}
-                                className="h-7 px-2.5 text-[11px] font-bold gap-1 cursor-pointer"
-                              >
-                                {confirmandoId === alumno.reservaId ? (
-                                  <Loader2 className="w-3 h-3 animate-spin" />
+                              <div className="inline-flex items-center justify-end gap-1.5">
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  variant="outline"
+                                  disabled={
+                                    confirmandoId === alumno.reservaId ||
+                                    marcandoNoShowId === alumno.reservaId
+                                  }
+                                  onClick={() => void handleConfirmarManual(alumno)}
+                                  className="h-7 px-2.5 text-[11px] font-bold gap-1 cursor-pointer"
+                                >
+                                  {confirmandoId === alumno.reservaId ? (
+                                    <Loader2 className="w-3 h-3 animate-spin" />
+                                  ) : (
+                                    <CheckCircle2 className="w-3 h-3 text-emerald-600" />
+                                  )}
+                                  <span>Confirmar</span>
+                                </Button>
+                                {!alumno.noAsistio ? (
+                                  <Button
+                                    type="button"
+                                    size="sm"
+                                    variant="outline"
+                                    disabled={
+                                      confirmandoId === alumno.reservaId ||
+                                      marcandoNoShowId === alumno.reservaId
+                                    }
+                                    onClick={() => void handleMarcarNoShow(alumno)}
+                                    className="h-7 px-2 text-[11px] font-semibold gap-1 cursor-pointer text-rose-600 border-rose-200 hover:bg-rose-50 hover:text-rose-700 dark:border-rose-900/50 dark:hover:bg-rose-950/40"
+                                  >
+                                    {marcandoNoShowId === alumno.reservaId ? (
+                                      <Loader2 className="w-3 h-3 animate-spin" />
+                                    ) : (
+                                      <XCircle className="w-3 h-3" />
+                                    )}
+                                    <span>No asistió</span>
+                                  </Button>
                                 ) : (
-                                  <CheckCircle2 className="w-3 h-3 text-emerald-600" />
+                                  <span className="text-[11px] font-semibold text-rose-600 dark:text-rose-400">
+                                    No asistió
+                                  </span>
                                 )}
-                                <span>Confirmar</span>
-                              </Button>
+                              </div>
                             )}
                           </td>
                         </tr>
@@ -618,7 +694,7 @@ export const AsistenciasView: React.FC = () => {
               <div>
                 <h3 className="font-extrabold text-base">Check-in con Pase QR</h3>
                 <p className="text-xs text-muted-foreground">
-                  Escanea o escribe el código QR de la reserva del alumno
+                  Escanea o escribe el código QR de la reserva del {verticalConfig.clienteSingular.toLowerCase()}
                 </p>
               </div>
             </div>
@@ -671,7 +747,7 @@ export const AsistenciasView: React.FC = () => {
                   )}
                 </div>
                 <p className="text-[11px] text-center text-muted-foreground">
-                  Apunta el pase QR del alumno dentro del recuadro para validar automáticamente.
+                  Apunta el pase QR del {verticalConfig.clienteSingular.toLowerCase()} dentro del recuadro para validar automáticamente.
                 </p>
               </div>
             ) : (

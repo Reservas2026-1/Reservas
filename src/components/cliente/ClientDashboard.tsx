@@ -63,6 +63,7 @@ export type ClientDashboardTabKey = 'inicio' | 'clases' | 'retos' | 'progreso' |
 export interface ClientDashboardProps {
   currentUser?: Tables<'perfiles'> | null
   initialTab?: ClientDashboardTabKey
+  onUserUpdated?: (updated: Tables<'perfiles'>) => void
   onNavigateToBooking: () => void
   onNavigateToPlanes?: () => void
   onNavigateToDirectory?: () => void
@@ -100,6 +101,7 @@ const NOMBRES_NIVELES = ['Inicio', 'Constancia', 'Potencia', 'Élite', 'Leyenda'
 export const ClientDashboard: React.FC<ClientDashboardProps> = ({
   currentUser: initialUser,
   initialTab,
+  onUserUpdated,
   onNavigateToBooking,
   onNavigateToPlanes,
   onNavigateToDirectory,
@@ -1456,7 +1458,10 @@ export const ClientDashboard: React.FC<ClientDashboardProps> = ({
           <div className="animate-in fade-in duration-200">
             <ClientProfileView
               currentUser={currentUser}
-              onUserUpdated={(updated) => setCurrentUser(updated)}
+              onUserUpdated={(updated) => {
+                setCurrentUser(updated)
+                onUserUpdated?.(updated)
+              }}
               tiqueteraActiva={tiqueteraActiva}
               creditosDisponibles={creditosDisponibles}
               onNavigateToPlanes={onNavigateToPlanes}

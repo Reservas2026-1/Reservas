@@ -11,6 +11,7 @@ export interface AlumnoAsistencia {
   bicicletaCodigo: string
   estado: string
   asistenciaConfirmada: boolean
+  noAsistio: boolean
   codigoQr: string | null
 }
 
@@ -27,8 +28,12 @@ export interface ClaseAsistencia {
 }
 
 export const attendanceService = {
-  async getAttendanceByDate(empresaId: string, fecha: string): Promise<ClaseAsistencia[]> {
-    const { data: clases, error: clasesErr } = await supabase
+  async getAttendanceByDate(
+    empresaId: string,
+    fecha: string,
+    instructorId?: string | null
+  ): Promise<ClaseAsistencia[]> {
+    let clasesQuery = supabase
       .from('clases')
       .select(`
         id,
@@ -43,7 +48,12 @@ export const attendanceService = {
       .eq('empresa_id', empresaId)
       .eq('fecha', fecha)
       .neq('estado', 'cancelada')
-      .order('hora_inicio', { ascending: true })
+
+    if (instructorId) {
+      clasesQuery = clasesQuery.eq('instructor_id', instructorId)
+    }
+
+    const { data: clases, error: clasesErr } = await clasesQuery.order('hora_inicio', { ascending: true })
 
     if (clasesErr || !clases || clases.length === 0) {
       return []
@@ -63,6 +73,7 @@ export const attendanceService = {
         cliente_email,
         estado,
         asistencia_confirmada,
+        notas,
         codigo_qr,
         bicicleta:bicicletas!reservas_bicicleta_id_fkey(numero, codigo)
       `)
@@ -86,6 +97,10 @@ export const attendanceService = {
           bicicletaCodigo: bici?.codigo || '',
           estado: r.estado,
           asistenciaConfirmada: Boolean(r.asistencia_confirmada),
+          noAsistio: Boolean(
+            (r.estado === 'finalizada' && !r.asistencia_confirmada) ||
+              (r.notas && r.notas.includes('[NO_SHOW]'))
+          ),
           codigoQr: r.codigo_qr || null,
         }
       })
@@ -108,6 +123,18 @@ export const attendanceService = {
     const { error } = await supabase
       .from('reservas')
       .update({ asistencia_confirmada: true, estado: 'finalizada' })
+      .eq('id', reservaId)
+
+    if (error) {
+      return { success: false, error: error.message }
+    }
+    return { success: true, error: null }
+  },
+
+  async markNoShow(reservaId: string): Promise<{ success: boolean; error: string | null }> {
+    const { error } = await supabase
+      .from('reservas')
+      .update({ asistencia_confirmada: false, estado: 'finalizada', notas: '[NO_SHOW]' })
       .eq('id', reservaId)
 
     if (error) {

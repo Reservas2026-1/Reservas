@@ -219,10 +219,20 @@ export const IndoorBikeMap: React.FC<IndoorBikeMapProps> = ({
   } | null>(null)
 
   // Datos del formulario de confirmación (pre-cargados si hay sesión)
-  const [nombre, setNombre] = useState(currentUser?.nombre_completo || 'Alejandro Vargas')
-  const [documento, setDocumento] = useState(currentUser?.documento || '1029384756')
-  const [telefono, setTelefono] = useState(currentUser?.telefono || '3001234567')
-  const [email, setEmail] = useState(currentUser?.email || 'alejandro@ejemplo.com')
+  const [nombre, setNombre] = useState(
+    currentUser?.nombre_completo?.trim() || currentUser?.email?.split('@')[0] || ''
+  )
+  const [documento, setDocumento] = useState(currentUser?.documento || '')
+  const [telefono, setTelefono] = useState(currentUser?.telefono || '')
+  const [email, setEmail] = useState(currentUser?.email || '')
+
+  useEffect(() => {
+    if (!currentUser) return
+    setNombre(currentUser.nombre_completo?.trim() || currentUser.email?.split('@')[0] || '')
+    setDocumento(currentUser.documento || '')
+    setTelefono(currentUser.telefono || '')
+    setEmail(currentUser.email || '')
+  }, [currentUser])
 
   // Días Lunes a Domingo de la semana de `fechaSeleccionada`
   const semanaDias = useMemo(() => getSemanaDeFecha(fechaSeleccionada), [fechaSeleccionada])
