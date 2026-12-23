@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect } from 'react'
+import React, { createContext, useContext, useState, useEffect, useCallback } from 'react'
 import { empresasService } from '../services/empresasService'
 
 export interface ColorPalette {
@@ -512,6 +512,7 @@ export interface BrandingContextType {
   setEmpresaId: (id: string) => void
   estudioActivo: EstudioInfo | null
   setEstudioActivo: (estudio: EstudioInfo) => void
+  clearEstudioSession: () => void
   actualizarEstudio: (cambios: Partial<EstudioInfo>) => Promise<void>
   verticalConfig: ConfiguracionVertical
 }
@@ -859,6 +860,26 @@ export const BrandingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     }
   }
 
+  const clearEstudioSession = useCallback(() => {
+    if (IS_SINGLE_TENANT) return
+    if (typeof window !== 'undefined') {
+      localStorage.removeItem('rtc_estudio_activo')
+      localStorage.removeItem('rtc_empresa_id')
+      localStorage.removeItem('rtc_studio_name')
+      localStorage.removeItem('rtc_logo_url')
+      localStorage.removeItem('rtc_portada_url')
+      localStorage.removeItem('rtc_custom_hex')
+      localStorage.removeItem('rtc_palette_id')
+    }
+    setEstudioActivoState(null)
+    setEmpresaIdState('')
+    setStudioName('Reserly')
+    setLogoUrlState('/LogoReserly.png')
+    setPortadaUrlState(null)
+    setPaletteId('red-cycle')
+    setCustomPrimaryHex('#DC2626')
+  }, [])
+
   const actualizarEstudio = async (cambios: Partial<EstudioInfo>) => {
     const targetId = IS_SINGLE_TENANT && SINGLE_TENANT_ID
       ? SINGLE_TENANT_ID
@@ -947,6 +968,7 @@ export const BrandingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         setEmpresaId,
         estudioActivo,
         setEstudioActivo,
+        clearEstudioSession,
         actualizarEstudio,
         verticalConfig,
       }}

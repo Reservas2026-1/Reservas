@@ -363,6 +363,7 @@ function MainApp() {
     empresaId,
     estudioActivo,
     setEstudioActivo,
+    clearEstudioSession,
     isSingleTenant,
   } = useBranding()
   const verticalConfig = useMemo(
@@ -660,9 +661,6 @@ function MainApp() {
       ) {
         return 'admin-planificaciones'
       }
-      if (activeTab === 'AsistenciasView') {
-        return 'admin-planificaciones'
-      }
     }
     return activeTab
   }, [activeTab, verticalConfig, isSingleTenant, currentUser])
@@ -697,15 +695,10 @@ function MainApp() {
   const getLandingTabForProfile = useCallback(
     (profile: Tables<'perfiles'> | null): TabMode => {
       if (isAdminUser(profile)) return 'admin-dashboard'
-      if (!profile?.empresa_id && !isSingleTenant && !extractPublicSlugFromUrl()) {
+      if (!isSingleTenant && !extractPublicSlugFromUrl()) {
         return 'saas-directorio'
       }
-      if (
-        isSingleTenant ||
-        Boolean(profile?.empresa_id) ||
-        Boolean(extractPublicSlugFromUrl()) ||
-        isProfesionalUser(profile)
-      ) {
+      if (isSingleTenant || Boolean(extractPublicSlugFromUrl())) {
         return 'cliente-dashboard'
       }
       return 'saas-directorio'
@@ -785,21 +778,30 @@ function MainApp() {
           if (!wasSameUser) {
             const admin = isAdminUser(profileRes.data)
             const profesional = isProfesionalUser(profileRes.data)
-            const tabFromUrl = canUseBrowserHistory()
-              ? getTabFromPath(window.location.pathname, admin || profesional)
-              : null
-            if (!isNative && tabFromUrl && isValidTabForRole(tabFromUrl, admin, profesional)) {
-              setActiveTab(tabFromUrl)
+            if (!admin && !isSingleTenant && !extractPublicSlugFromUrl()) {
+              setActiveTab('saas-directorio')
             } else {
-              setActiveTab(getLandingTabForProfile(profileRes.data))
+              const tabFromUrl = canUseBrowserHistory()
+                ? getTabFromPath(window.location.pathname, admin || profesional)
+                : null
+              if (!isNative && tabFromUrl && isValidTabForRole(tabFromUrl, admin, profesional)) {
+                setActiveTab(tabFromUrl)
+              } else {
+                setActiveTab(getLandingTabForProfile(profileRes.data))
+              }
             }
           }
         }
       } else if (event === 'SIGNED_OUT') {
+        clearEstudioSession()
         try {
           sessionStorage.removeItem(ADMIN_TAB_STORAGE_KEY)
+          sessionStorage.removeItem(SELECTED_ESTUDIO_STORAGE_KEY)
         } catch {
           // Ignorar errores de almacenamiento
+        }
+        if (canUseBrowserHistory() && !extractPublicSlugFromUrl()) {
+          window.history.replaceState({}, '', '/')
         }
         currentUserIdRef.current = null
         setCurrentUser(null)
@@ -811,7 +813,7 @@ function MainApp() {
     return () => {
       authListener?.subscription?.unsubscribe?.()
     }
-  }, [checkUserSession, defaultClientTab, getLandingTabForProfile])
+  }, [checkUserSession, clearEstudioSession, defaultClientTab, getLandingTabForProfile, isSingleTenant])
 
   const userIsAdmin = isAdminUser(currentUser)
   const userIsProfesional = isProfesionalUser(currentUser)
@@ -1027,6 +1029,10 @@ function MainApp() {
     currentUserIdRef.current = profile?.id ?? null
     setCurrentUser(profile)
     setIsLoggedIn(true)
+    if (!isAdminUser(profile) && !isSingleTenant && !extractPublicSlugFromUrl()) {
+      setActiveTab('saas-directorio')
+      return
+    }
     setActiveTab(getLandingTabForProfile(profile))
   }
 
@@ -1046,11 +1052,15 @@ function MainApp() {
 
   const handleSignOut = () => {
     void authService.signOut().catch(() => { })
+    clearEstudioSession()
     try {
       sessionStorage.removeItem(ADMIN_TAB_STORAGE_KEY)
       sessionStorage.removeItem(SELECTED_ESTUDIO_STORAGE_KEY)
     } catch {
       // Ignorar errores de almacenamiento
+    }
+    if (canUseBrowserHistory() && !extractPublicSlugFromUrl()) {
+      window.history.replaceState({}, '', '/')
     }
     setEstudiosDisponiblesModal([])
     setCreatingNewStudio(false)
