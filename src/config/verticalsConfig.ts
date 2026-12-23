@@ -86,6 +86,7 @@ export interface VerticalConfig {
   previewSubtitulo: string
   duracionDefaultMinutos: number
   podioTituloDefault: string
+  paseQrLabel: string
   reglasXpSugeridas: ReglaXpSugerida[]
 }
 
@@ -141,6 +142,7 @@ export const VERTICAL_CONFIGS: Record<VerticalConfigKey, VerticalConfig> = {
     experienciaPluralLabel: 'clases dictadas',
     duracionDefaultMinutos: 45,
     podioTituloDefault: 'Ranking Mensual del Estudio',
+    paseQrLabel: 'Pase de Acceso a Clase',
     reglasXpSugeridas: REGLAS_XP_ESTUDIO_FITNESS,
   },
   pilates_yoga: {
@@ -167,6 +169,7 @@ export const VERTICAL_CONFIGS: Record<VerticalConfigKey, VerticalConfig> = {
     experienciaPluralLabel: 'clases dictadas',
     duracionDefaultMinutos: 60,
     podioTituloDefault: 'Ranking Mensual del Estudio',
+    paseQrLabel: 'Pase de Acceso a Clase',
     reglasXpSugeridas: REGLAS_XP_ESTUDIO_FITNESS,
   },
   canchas: {
@@ -193,6 +196,7 @@ export const VERTICAL_CONFIGS: Record<VerticalConfigKey, VerticalConfig> = {
     experienciaPluralLabel: 'atenciones realizadas',
     duracionDefaultMinutos: 60,
     podioTituloDefault: 'Torneo y Ranking General',
+    paseQrLabel: 'Pase de Reserva',
     reglasXpSugeridas: [
       {
         nombre: 'Turno Jugado',
@@ -244,6 +248,7 @@ export const VERTICAL_CONFIGS: Record<VerticalConfigKey, VerticalConfig> = {
     experienciaPluralLabel: 'clases dictadas',
     duracionDefaultMinutos: 60,
     podioTituloDefault: 'Ranking Mensual del Estudio',
+    paseQrLabel: 'Pase de Acceso a Clase',
     reglasXpSugeridas: REGLAS_XP_ESTUDIO_FITNESS,
   },
   belleza_spa: {
@@ -270,6 +275,7 @@ export const VERTICAL_CONFIGS: Record<VerticalConfigKey, VerticalConfig> = {
     experienciaPluralLabel: 'cortes realizados',
     duracionDefaultMinutos: 45,
     podioTituloDefault: 'Club de Clientes Frecuentes',
+    paseQrLabel: 'Pase de Acceso a Cita',
     reglasXpSugeridas: [
       {
         nombre: 'Cita Completada',
@@ -322,6 +328,7 @@ export const VERTICAL_CONFIGS: Record<VerticalConfigKey, VerticalConfig> = {
     experienciaPluralLabel: 'consultas realizadas',
     duracionDefaultMinutos: 30,
     podioTituloDefault: 'Programa de Bienestar y Constancia',
+    paseQrLabel: 'Pase de Consulta',
     reglasXpSugeridas: [
       {
         nombre: 'Consulta Asistida',
@@ -373,6 +380,7 @@ export const VERTICAL_CONFIGS: Record<VerticalConfigKey, VerticalConfig> = {
     experienciaPluralLabel: 'atenciones realizadas',
     duracionDefaultMinutos: 60,
     podioTituloDefault: 'Ranking de Clientes Frecuentes',
+    paseQrLabel: 'Pase de Acceso',
     reglasXpSugeridas: [
       {
         nombre: 'Sesión Completada',
@@ -424,6 +432,7 @@ export const VERTICAL_CONFIGS: Record<VerticalConfigKey, VerticalConfig> = {
     experienciaPluralLabel: 'atenciones realizadas',
     duracionDefaultMinutos: 90,
     podioTituloDefault: 'Club de Clientes del Estudio',
+    paseQrLabel: 'Pase de Acceso',
     reglasXpSugeridas: [
       {
         nombre: 'Sesión Completada',
@@ -469,6 +478,7 @@ export const VERTICAL_CONFIGS: Record<VerticalConfigKey, VerticalConfig> = {
     experienciaPluralLabel: 'atenciones realizadas',
     duracionDefaultMinutos: 60,
     podioTituloDefault: 'Comunidad de Miembros Activos',
+    paseQrLabel: 'Pase de Acceso',
     reglasXpSugeridas: [
       {
         nombre: 'Reserva Completada',
@@ -515,6 +525,7 @@ export const VERTICAL_CONFIGS: Record<VerticalConfigKey, VerticalConfig> = {
     experienciaPluralLabel: 'consultas realizadas',
     duracionDefaultMinutos: 45,
     podioTituloDefault: 'Club de Mascotas Frecuentes',
+    paseQrLabel: 'Pase de Acceso',
     reglasXpSugeridas: [
       {
         nombre: 'Cita Completada',
@@ -560,6 +571,7 @@ export const VERTICAL_CONFIGS: Record<VerticalConfigKey, VerticalConfig> = {
     experienciaPluralLabel: 'atenciones realizadas',
     duracionDefaultMinutos: 60,
     podioTituloDefault: 'Creadores Frecuentes',
+    paseQrLabel: 'Pase de Acceso',
     reglasXpSugeridas: [
       {
         nombre: 'Sesión de Estudio',
@@ -605,6 +617,7 @@ export const VERTICAL_CONFIGS: Record<VerticalConfigKey, VerticalConfig> = {
     experienciaPluralLabel: 'atenciones realizadas',
     duracionDefaultMinutos: 60,
     podioTituloDefault: 'Club Auto Care',
+    paseQrLabel: 'Pase de Acceso',
     reglasXpSugeridas: [
       {
         nombre: 'Servicio Completado',
@@ -650,6 +663,7 @@ export const VERTICAL_CONFIGS: Record<VerticalConfigKey, VerticalConfig> = {
     experienciaPluralLabel: 'atenciones realizadas',
     duracionDefaultMinutos: 90,
     podioTituloDefault: 'Comensales Frecuentes',
+    paseQrLabel: 'Pase de Reserva',
     reglasXpSugeridas: [
       {
         nombre: 'Reserva Asistida',
@@ -695,6 +709,7 @@ export const VERTICAL_CONFIGS: Record<VerticalConfigKey, VerticalConfig> = {
     experienciaPluralLabel: 'clases dictadas',
     duracionDefaultMinutos: 60,
     podioTituloDefault: 'Cuadro de Honor y Constancia',
+    paseQrLabel: 'Pase de Acceso a Clase',
     reglasXpSugeridas: [
       {
         nombre: 'Clase Asistida',

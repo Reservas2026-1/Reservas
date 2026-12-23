@@ -317,10 +317,10 @@ export const ClientDashboard: React.FC<ClientDashboardProps> = ({
           const passPayload: ReservaPaseOffline = {
             reservaId: proxRes.data.id,
             codigoQR: currentUser?.codigo_qr || proxRes.data.codigo_qr || clienteId,
-            clienteNombre: currentUser?.nombre_completo || 'Alumno',
+            clienteNombre: currentUser?.nombre_completo || vertical.clienteSingularLabel,
             clienteDocumento: currentUser?.documento || null,
             claseTitulo: proxRes.data.clase_titulo,
-            instructorNombre: proxRes.data.instructor_nombre || 'Instructor',
+            instructorNombre: proxRes.data.instructor_nombre || vertical.profesionalSingularLabel,
             bicicletaNumero: proxRes.data.bicicleta_numero || 0,
             fecha: proxRes.data.fecha,
             horaInicio: proxRes.data.hora_inicio,
@@ -912,7 +912,7 @@ export const ClientDashboard: React.FC<ClientDashboardProps> = ({
                           <span>•</span>
                           <span>Fecha: {proximaReserva.fecha}</span>
                           <span>•</span>
-                          <span>Instructor: {proximaReserva.instructor_nombre || 'Instructor Pro'}</span>
+                          <span>{vertical.profesionalSingularLabel}: {proximaReserva.instructor_nombre || vertical.profesionalSingularLabel}</span>
                         </div>
                       </div>
 
@@ -1410,7 +1410,7 @@ export const ClientDashboard: React.FC<ClientDashboardProps> = ({
               <CardContent className="p-0">
                 {historialAsistencias.length === 0 ? (
                   <div className="py-8 text-center text-xs text-muted-foreground">
-                    Aún no registras asistencias confirmadas en este estudio.
+                    Aún no registras asistencias confirmadas en {estudioActivo?.nombre || studioName}.
                   </div>
                 ) : (
                   <div className="divide-y divide-border/60">
@@ -1563,7 +1563,7 @@ export const ClientDashboard: React.FC<ClientDashboardProps> = ({
             </div>
 
             <h3 className="text-xl font-black tracking-tight mb-1">
-              Pase de Acceso a Clase
+              {vertical.paseQrLabel}
             </h3>
             <p className="text-xs text-slate-500 mb-4">
               {proximaReserva?.clase_titulo || offlinePass?.claseTitulo || 'Reserva Activa'}

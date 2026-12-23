@@ -20,7 +20,8 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Badge } from '@/components/ui/badge'
 import { toast } from '@/components/ui/use-toast'
-import { useBranding } from '@/context/BrandingContext'
+import { useBranding, getConfiguracionVertical } from '@/context/BrandingContext'
+import { getVerticalConfig } from '@/config/verticalsConfig'
 import { adminService, type CierreCajaResumen } from '@/services/adminService'
 
 interface CashRegisterProps {
@@ -42,7 +43,9 @@ export const CashRegister: React.FC<CashRegisterProps> = ({
   responsableNombre = 'Administrador General',
   usuarioId = null,
 }) => {
-  const { currentPalette, empresaId, studioName } = useBranding()
+  const { currentPalette, empresaId, studioName, estudioActivo } = useBranding()
+  const verticalConfig = getConfiguracionVertical(estudioActivo?.tipo_negocio)
+  const vertical = getVerticalConfig(estudioActivo?.tipo_negocio)
 
   const [fechaConsulta, setFechaConsulta] = useState<string>(
     new Date().toISOString().split('T')[0]
@@ -361,7 +364,7 @@ export const CashRegister: React.FC<CashRegisterProps> = ({
               Registrar Movimiento
             </CardTitle>
             <CardDescription className="text-xs">
-              Ingresos de mostrador o gastos operativos del estudio.
+              Ingresos de mostrador o gastos operativos de {estudioActivo?.nombre || verticalConfig.espacio}.
             </CardDescription>
           </CardHeader>
 
@@ -396,7 +399,7 @@ export const CashRegister: React.FC<CashRegisterProps> = ({
                 <label className="font-bold text-foreground">Concepto / Motivo</label>
                 <Input
                   required
-                  placeholder="Ej: Toallas limpias, agua, pago de clase..."
+                  placeholder={`Ej: Insumos, agua, pago de ${vertical.sesionSingular.toLowerCase()}...`}
                   value={concepto}
                   onChange={(e) => setConcepto(e.target.value)}
                   className="text-xs"

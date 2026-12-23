@@ -410,8 +410,8 @@ export const AuthView: React.FC<AuthViewProps> = ({
     setStudioNameError(null)
 
     if (!nombreNegocio.trim()) {
-      setStudioNameError('Por favor ingresa el nombre de tu estudio o negocio')
-      setErrorMessage('Por favor ingresa el nombre de tu estudio o negocio')
+      setStudioNameError('Por favor ingresa el nombre de tu negocio')
+      setErrorMessage('Por favor ingresa el nombre de tu negocio')
       return
     }
 
@@ -420,14 +420,14 @@ export const AuthView: React.FC<AuthViewProps> = ({
       const res = await authService.verificarNombreEstudioDisponible(nombreNegocio.trim())
       if (!res.data) {
         setStudioNameError(
-          res.error || 'Ya existe un estudio registrado con ese nombre. Por favor elige otro.'
+          res.error || 'Ya existe un negocio registrado con ese nombre. Por favor elige otro.'
         )
         return
       }
       setStudioStep(2)
     } catch (err) {
       setStudioNameError(
-        err instanceof Error ? err.message : 'Error al verificar disponibilidad del nombre del estudio.'
+        err instanceof Error ? err.message : 'Error al verificar disponibilidad del nombre del negocio.'
       )
     } finally {
       setCheckingStudioName(false)
@@ -474,7 +474,7 @@ export const AuthView: React.FC<AuthViewProps> = ({
       })
 
       if (res.error || !res.data) {
-        setErrorMessage(res.error || 'Error al crear el estudio')
+        setErrorMessage(res.error || 'Error al crear el negocio')
         setLoading(false)
         return
       }
@@ -503,7 +503,7 @@ export const AuthView: React.FC<AuthViewProps> = ({
 
       setStudioStep(3)
     } catch (err) {
-      setErrorMessage(err instanceof Error ? err.message : 'Error inesperado al registrar el estudio')
+      setErrorMessage(err instanceof Error ? err.message : 'Error inesperado al registrar el negocio')
     } finally {
       setLoading(false)
     }
@@ -590,7 +590,7 @@ export const AuthView: React.FC<AuthViewProps> = ({
 
               <div className="space-y-2">
                 <Badge className="bg-emerald-500/10 text-emerald-600 border-emerald-500/20 font-bold px-3 py-1 text-xs">
-                  ¡Estudio Creado Exitosamente!
+                  ¡Negocio Creado Exitosamente!
                 </Badge>
                 <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-slate-900">
                   ¡Bienvenido a Reserly, {createdStudioResult.empresa.nombre}!
@@ -603,7 +603,7 @@ export const AuthView: React.FC<AuthViewProps> = ({
               {/* Tarjeta de enlace público */}
               <div className="p-4 rounded-2xl border border-slate-200 bg-slate-50 text-left space-y-2">
                 <div className="flex items-center justify-between text-xs text-slate-500">
-                  <span className="font-medium">Enlace público de tu estudio:</span>
+                  <span className="font-medium">Enlace público de tu negocio:</span>
                   <span className="text-[11px] font-mono bg-white px-2 py-0.5 rounded-md border border-slate-200">
                     {selectedRubro.shortLabel}
                   </span>
@@ -725,7 +725,7 @@ export const AuthView: React.FC<AuthViewProps> = ({
                           onClick={() => {
                             setErrorMessage(null)
                             setSuccessMessage(
-                              'Si necesitas restablecer tu contraseña, contacta al administrador de tu estudio o a soporte@reserly.app'
+                              'Si necesitas restablecer tu contraseña, contacta al administrador de tu negocio o a soporte@reserly.app'
                             )
                           }}
                           className="text-xs font-semibold text-[#C8102E] hover:underline cursor-pointer"
@@ -830,7 +830,7 @@ export const AuthView: React.FC<AuthViewProps> = ({
                           onClick={() => onSkipToDemo('cliente')}
                           className="hover:text-slate-700 transition-colors font-medium cursor-pointer"
                         >
-                          Demo Alumno
+                          Demo Cliente
                         </button>
                         <span>•</span>
                         <button
@@ -895,7 +895,7 @@ export const AuthView: React.FC<AuthViewProps> = ({
                         : 'text-slate-500 font-medium hover:text-slate-900'
                         }`}
                     >
-                      Soy Alumno
+                      Soy Cliente
                     </button>
                     {!isSingleTenant && (
                       <button
@@ -911,7 +911,7 @@ export const AuthView: React.FC<AuthViewProps> = ({
                           : 'text-slate-500 font-medium hover:text-slate-900'
                           }`}
                       >
-                        Soy Estudio
+                        Soy Negocio
                       </button>
                     )}
                   </div>
@@ -931,7 +931,7 @@ export const AuthView: React.FC<AuthViewProps> = ({
                           <span className="text-slate-600">
                             Inscribiéndote en:{' '}
                             <strong className="text-slate-900">
-                              {studioName || estudioActivo?.nombre || 'Estudio Oficial'}
+                              {studioName || estudioActivo?.nombre || 'Reserly'}
                             </strong>
                           </span>
                         </div>
@@ -966,7 +966,7 @@ export const AuthView: React.FC<AuthViewProps> = ({
                             <Input
                               type="email"
                               required
-                              placeholder="alumno@correo.com"
+                              placeholder="cliente@correo.com"
                               value={email}
                               onChange={(e) => setEmail(e.target.value)}
                               className="bg-slate-50 border border-slate-200 focus:border-[#C8102E] focus:bg-white focus-visible:ring-0 rounded-xl h-12 text-sm pl-10"
@@ -1011,7 +1011,7 @@ export const AuthView: React.FC<AuthViewProps> = ({
                               <span>Creando cuenta...</span>
                             </>
                           ) : (
-                            <span>Crear Cuenta de Alumno</span>
+                            <span>Crear Cuenta de Cliente</span>
                           )}
                         </button>
                       </form>
@@ -1080,7 +1080,7 @@ export const AuthView: React.FC<AuthViewProps> = ({
                         <form onSubmit={handleContinueToStep2} className="space-y-4 animate-in fade-in duration-200">
                           <div>
                             <h2 className="text-xl sm:text-2xl font-bold text-slate-900">
-                              Crea tu Estudio
+                              Crea tu Negocio
                             </h2>
                             <p className="text-sm text-slate-500 mt-1 mb-4">
                               Configura tu espacio en menos de 2 minutos
@@ -1090,7 +1090,7 @@ export const AuthView: React.FC<AuthViewProps> = ({
                           {/* Nombre del Estudio */}
                           <div className="space-y-1.5">
                             <label className="text-xs font-semibold text-slate-700">
-                              Nombre del Estudio o Negocio *
+                              Nombre del Negocio *
                             </label>
                             <div className="relative">
                               <Building2 className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400 pointer-events-none" />
@@ -1285,7 +1285,7 @@ export const AuthView: React.FC<AuthViewProps> = ({
                               <Input
                                 type="email"
                                 required
-                                placeholder="admin@tuestudio.com"
+                                placeholder="admin@tunegocio.com"
                                 value={adminEmail}
                                 onChange={(e) => setAdminEmail(e.target.value)}
                                 className="bg-slate-50 border border-slate-200 focus:border-[#C8102E] focus:bg-white focus-visible:ring-0 rounded-xl h-12 text-sm pl-10"
@@ -1335,10 +1335,10 @@ export const AuthView: React.FC<AuthViewProps> = ({
                             {loading ? (
                               <>
                                 <Loader2 className="w-4 h-4 animate-spin" />
-                                <span>Lanzando tu estudio...</span>
+                                <span>Lanzando tu negocio...</span>
                               </>
                             ) : (
-                              <span>Lanzar mi Estudio</span>
+                              <span>Lanzar mi Negocio</span>
                             )}
                           </button>
 
@@ -1411,7 +1411,7 @@ export const AuthView: React.FC<AuthViewProps> = ({
                     <div className="relative h-44 xl:h-56 w-full bg-slate-900 overflow-hidden">
                       <img
                         src={previewPortada}
-                        alt="Portada del estudio en móvil"
+                        alt="Portada del negocio en móvil"
                         className="w-full h-full object-cover object-center opacity-95 transition-all duration-300"
                         onError={(e) => {
                           e.currentTarget.src = selectedRubro.defaultImage

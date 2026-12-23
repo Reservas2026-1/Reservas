@@ -436,7 +436,7 @@ export const ClientsView: React.FC<ClientsViewProps> = ({ adminId = 'usr-admin-0
                 </Badge>
               </div>
               <CardDescription className="text-xs mt-1">
-                Gestiona {vertical.clientesPlural.toLowerCase()}, {vertical.profesionalesPlural.toLowerCase()}, roles y tiqueteras de tu estudio.
+                Gestiona {vertical.clientesPlural.toLowerCase()}, {vertical.profesionalesPlural.toLowerCase()}, roles y tiqueteras de {estudioActivo?.nombre || verticalConfig.espacio}.
               </CardDescription>
             </div>
 
@@ -797,7 +797,9 @@ export const ClientsView: React.FC<ClientsViewProps> = ({ adminId = 'usr-admin-0
                   </div>
                 ) : (
                   <div className="space-y-1.5">
-                    <label className="font-bold text-foreground">Seleccionar Paquete de Clases</label>
+                    <label className="font-bold text-foreground">
+                      Seleccionar Paquete de {vertical.sesionPlural}
+                    </label>
                     <select
                       className="w-full rounded-md border border-input bg-background px-3 py-2 text-xs"
                       value={planIdSeleccionado}
@@ -805,7 +807,7 @@ export const ClientsView: React.FC<ClientsViewProps> = ({ adminId = 'usr-admin-0
                     >
                       {planesDisponibles.map((p) => (
                         <option key={p.id} value={p.id}>
-                          {p.nombre} — {p.creditos} clases (COP ${p.precio.toLocaleString('es-CO')})
+                          {p.nombre} — {p.creditos} {vertical.sesionPlural.toLowerCase()} (COP ${p.precio.toLocaleString('es-CO')})
                         </option>
                       ))}
                     </select>

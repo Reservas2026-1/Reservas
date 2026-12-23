@@ -63,7 +63,7 @@ const getCortePodioStorageKey = (empresaId: string, planId: string) =>
 const PREMIOS_DEFAULT_CONFIG: Omit<FormPremiosState, 'titulo'> = {
   puesto1: { premio: '1 Mes Gratis + Merchandising', icono: '🥇' },
   puesto2: { premio: '50% de Descuento en renovación', icono: '🥈' },
-  puesto3: { premio: 'Toalla deportiva del estudio', icono: '🥉' },
+  puesto3: { premio: 'Bono de descuento 15%', icono: '🥉' },
 }
 
 export const GamificacionAdminView: React.FC = () => {
@@ -472,7 +472,7 @@ export const GamificacionAdminView: React.FC = () => {
       toast({
         variant: 'success',
         title: 'Regla eliminada',
-        description: `"${deletingRegla.criterio}" fue retirada del estudio.`,
+        description: `"${deletingRegla.criterio}" fue retirada de ${estudioActivo?.nombre || vertical.label}.`,
       })
       setDeletingRegla(null)
     } finally {
@@ -1169,7 +1169,9 @@ export const GamificacionAdminView: React.FC = () => {
               <div>
                 <div className="flex items-center gap-2 flex-wrap mb-0.5">
                   <Badge variant="secondary" className="text-[10px] font-bold uppercase tracking-wider">
-                    {esModoGlobal ? 'Torneo General del Estudio' : `Liga del Plan: ${planActual?.nombre}`}
+                    {esModoGlobal
+                      ? `Torneo General de ${estudioActivo?.nombre || vertical.label}`
+                      : `Liga del Plan: ${planActual?.nombre}`}
                   </Badge>
                   {planActual && (
                     <Badge variant="outline" className="text-[10px] font-mono">
@@ -1183,7 +1185,7 @@ export const GamificacionAdminView: React.FC = () => {
                 </CardTitle>
                 <CardDescription className="text-xs">
                   {esModoGlobal
-                    ? 'Recompensas para los participantes que lideren el puntaje general del estudio.'
+                    ? `Recompensas para los ${vertical.clientesPlural.toLowerCase()} que lideren el puntaje general de ${estudioActivo?.nombre || vertical.label}.`
                     : 'Recompensas para los participantes que completen el 100% del plan y lideren el ranking de constancia.'}
                 </CardDescription>
               </div>
@@ -1307,7 +1309,9 @@ export const GamificacionAdminView: React.FC = () => {
                         {premiosPodio.puesto1.premio}
                       </p>
                       <span className="text-[10px] text-muted-foreground block">
-                        {esModoGlobal ? 'Líder en puntos del estudio' : 'Meta 100% de asistencia requerida'}
+                        {esModoGlobal
+                          ? `Líder en puntos de ${estudioActivo?.nombre || vertical.label}`
+                          : 'Meta 100% de asistencia requerida'}
                       </span>
                     </div>
                   </div>
@@ -1330,7 +1334,9 @@ export const GamificacionAdminView: React.FC = () => {
                         {premiosPodio.puesto2.premio}
                       </p>
                       <span className="text-[10px] text-muted-foreground block">
-                        {esModoGlobal ? '2° lugar en puntos del estudio' : 'Meta 100% de asistencia requerida'}
+                        {esModoGlobal
+                          ? `2° lugar en puntos de ${estudioActivo?.nombre || vertical.label}`
+                          : 'Meta 100% de asistencia requerida'}
                       </span>
                     </div>
                   </div>
@@ -1353,7 +1359,9 @@ export const GamificacionAdminView: React.FC = () => {
                         {premiosPodio.puesto3.premio}
                       </p>
                       <span className="text-[10px] text-muted-foreground block">
-                        {esModoGlobal ? '3° lugar en puntos del estudio' : 'Meta 100% de asistencia requerida'}
+                        {esModoGlobal
+                          ? `3° lugar en puntos de ${estudioActivo?.nombre || vertical.label}`
+                          : 'Meta 100% de asistencia requerida'}
                       </span>
                     </div>
                   </div>
@@ -1377,7 +1385,7 @@ export const GamificacionAdminView: React.FC = () => {
                   <Award className="w-8 h-8 mx-auto opacity-30 text-emerald-500" />
                   <p className="font-semibold text-foreground">
                     {esModoGlobal
-                      ? 'Aún no hay participantes registrados con actividad en el estudio.'
+                      ? `Aún no hay ${vertical.clientesPlural.toLowerCase()} registrados con actividad en ${estudioActivo?.nombre || vertical.label}.`
                       : `No hay participantes inscritos con el plan "${planActual?.nombre || 'seleccionado'}".`}
                   </p>
                   <p className="text-[11px] text-muted-foreground">
@@ -1594,7 +1602,8 @@ export const GamificacionAdminView: React.FC = () => {
               <CardDescription className="text-xs">
                 {esModoGlobal ? (
                   <>
-                    Personaliza el título y los premios del <strong>Torneo / Ranking General</strong> del estudio.
+                    Personaliza el título y los premios del <strong>Torneo / Ranking General</strong> de{' '}
+                    {estudioActivo?.nombre || vertical.label}.
                   </>
                 ) : (
                   <>
@@ -1709,7 +1718,7 @@ export const GamificacionAdminView: React.FC = () => {
                       <label className="text-[11px] font-bold text-foreground">Premio o Recompensa</label>
                       <Input
                         required
-                        placeholder="Ej: Toalla deportiva del estudio"
+                        placeholder="Ej: Bono o cortesía especial"
                         value={formPremios.puesto3.premio}
                         onChange={(e) =>
                           setFormPremios({
@@ -1796,7 +1805,7 @@ export const GamificacionAdminView: React.FC = () => {
                   size={190}
                   showValue={false}
                   showActions={true}
-                  label="Acceso Estudio"
+                  label={estudioActivo?.nombre || vertical.paseQrLabel}
                 />
               </div>
 
@@ -1834,7 +1843,9 @@ export const GamificacionAdminView: React.FC = () => {
               <div className="flex justify-between items-center">
                 <CardTitle className="text-base flex items-center gap-2">
                   <Zap className={`w-4 h-4 ${currentPalette.textClass}`} />
-                  {editingRegla ? 'Editar Regla de Puntos' : 'Nueva Regla de Puntos del Estudio'}
+                  {editingRegla
+                    ? 'Editar Regla de Puntos'
+                    : `Nueva Regla de Puntos de ${estudioActivo?.nombre || vertical.label}`}
                 </CardTitle>
                 <button
                   type="button"

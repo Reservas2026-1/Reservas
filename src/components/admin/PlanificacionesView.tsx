@@ -246,7 +246,7 @@ export default function PlanificacionesView({
       if (clasesRes.error) {
         toast({
           variant: 'destructive',
-          title: 'Error cargando clases',
+          title: `Error cargando ${vertical.sesionPlural.toLowerCase()}`,
           description: clasesRes.error,
         })
       } else {
@@ -528,12 +528,12 @@ export default function PlanificacionesView({
         toast({
           variant: 'destructive',
           title: 'No se pudo eliminar',
-          description: res.error || 'Error al eliminar la clase',
+          description: res.error || `Error al eliminar ${vertical.sesionSingular.toLowerCase()}`,
         })
         return
       }
       setClasesProgramadas((prev) => prev.filter((c) => c.id !== clase.id))
-      toast({ variant: 'success', title: 'Clase eliminada' })
+      toast({ variant: 'success', title: `${vertical.sesionSingular} eliminada` })
     } finally {
       setEliminandoId(null)
     }
@@ -875,7 +875,7 @@ export default function PlanificacionesView({
                   Incluir días festivos
                 </span>
                 <span className="text-[11px] text-muted-foreground block">
-                  Actívalo si tu estudio opera en festivos. Los domingos siguen excluidos por defecto.
+                  Actívalo si {estudioActivo?.nombre || verticalConfig.espacio} opera en festivos. Los domingos siguen excluidos por defecto.
                 </span>
               </div>
             </label>

@@ -16,13 +16,13 @@ export interface ReglaXPSeed {
 }
 
 export const REGLAS_XP_DEFAULT: ReglaXPSeed[] = [
-  { criterio: 'Asistencia', puntos_xp: 100, descripcion: 'Por asistir a la clase puntualmente' },
+  { criterio: 'Asistencia', puntos_xp: 100, descripcion: 'Por asistir a la sesión puntualmente' },
   { criterio: 'Puntualidad', puntos_xp: 30, descripcion: 'Llegada antes del inicio de la sesión' },
-  { criterio: 'Plan cumplido', puntos_xp: 150, descripcion: 'Bono al completar el 100% de clases de tu plan' },
-  { criterio: 'Calorías', puntos_xp: 20, descripcion: 'Rendimiento calórico en sesión' },
-  { criterio: 'Frecuencia cardíaca', puntos_xp: 25, descripcion: 'Zona de entrenamiento óptima' },
+  { criterio: 'Plan cumplido', puntos_xp: 150, descripcion: 'Bono al completar el 100% de sesiones de tu plan' },
+  { criterio: 'Calorías', puntos_xp: 20, descripcion: 'Rendimiento destacado en sesión' },
+  { criterio: 'Frecuencia cardíaca', puntos_xp: 25, descripcion: 'Desempeño óptimo en sesión' },
   { criterio: 'Constancia', puntos_xp: 50, descripcion: 'Asistir 3 o más días consecutivos' },
-  { criterio: 'Retos', puntos_xp: 100, descripcion: 'Superar reto semanal del estudio' },
+  { criterio: 'Retos', puntos_xp: 100, descripcion: 'Superar reto semanal' },
   { criterio: 'Referidos', puntos_xp: 200, descripcion: 'Por invitar a un amigo que se inscriba' },
 ]
 
@@ -1037,9 +1037,9 @@ export const gamificacionService = {
     planId?: string | null
   ): Promise<PremioPlanPodio[] & { data: PremioPlanPodio[]; error: string | null }> {
     const premiosDefault: PremioPlanPodio[] = [
-      { puesto: 1, premio: '1 Mes Gratis de Clases Ilimitadas', icono: 'trophy' },
-      { puesto: 2, premio: 'Camiseta Oficial + Termo del Estudio', icono: 'award' },
-      { puesto: 3, premio: '3 Clases Extra de Cortesía', icono: 'medal' },
+      { puesto: 1, premio: '1 Mes Gratis de Sesiones Ilimitadas', icono: 'trophy' },
+      { puesto: 2, premio: 'Kit Oficial de Cortesía', icono: 'award' },
+      { puesto: 3, premio: '3 Sesiones Extra de Cortesía', icono: 'medal' },
     ]
 
     const mapearPremios = (rows: PremiosPlanRow[]): PremioPlanPodio[] =>
@@ -1538,8 +1538,8 @@ export const gamificacionService = {
       const insignias: InsigniaUsuario[] = [
         {
           id: 'primera-pedalada',
-          titulo: 'Primera Pedalada',
-          descripcion: 'Completa tu primera clase en el estudio',
+          titulo: 'Primera Sesión',
+          descripcion: 'Completa tu primera sesión',
           icono: 'bike',
           desbloqueada: totalAsistencias >= 1,
           fecha_desbloqueo: totalAsistencias >= 1 ? fechaPrimeraAsistencia : undefined,
@@ -1547,7 +1547,7 @@ export const gamificacionService = {
         {
           id: 'a-tiempo',
           titulo: 'A Tiempo',
-          descripcion: 'Llega puntual a 3 o más clases',
+          descripcion: 'Llega puntual a 3 o más sesiones',
           icono: 'clock',
           desbloqueada: asistenciasPuntuales >= 3,
           fecha_desbloqueo: asistenciasPuntuales >= 3 ? fechaTerceraPuntual : undefined,
@@ -1555,7 +1555,7 @@ export const gamificacionService = {
         {
           id: 'constancia',
           titulo: 'Constancia',
-          descripcion: 'Asiste a 5 o más clases en el estudio',
+          descripcion: 'Asiste a 5 o más sesiones',
           icono: 'flame',
           desbloqueada: totalAsistencias >= 5,
           fecha_desbloqueo: totalAsistencias >= 5 ? fechaQuintaAsistencia : undefined,
@@ -1571,7 +1571,7 @@ export const gamificacionService = {
         {
           id: 'referente',
           titulo: 'Referente',
-          descripcion: 'Completa el 100% de las clases programadas en tu plan',
+          descripcion: 'Completa el 100% de las sesiones programadas en tu plan',
           icono: 'crown',
           desbloqueada: planCompletado,
           fecha_desbloqueo: planCompletado ? fechaMetrica : undefined,
@@ -1662,8 +1662,8 @@ export const gamificacionService = {
           id: r.id,
           reserva_id: r.id,
           clase_id: r.clase_id,
-          clase_titulo: claseData?.titulo || 'Sesión Indoor Cycling',
-          instructor_nombre: claseData?.instructor?.nombre_completo || 'Instructor',
+          clase_titulo: claseData?.titulo || 'Sesión programada',
+          instructor_nombre: claseData?.instructor?.nombre_completo || 'Profesional asignado',
           fecha: claseData?.fecha || r.fecha_reserva || (r.fecha_inicio ? r.fecha_inicio.split('T')[0] : ''),
           hora_inicio: claseData?.hora_inicio || (r.fecha_inicio ? r.fecha_inicio.split('T')[1]?.substring(0, 5) : '00:00'),
           hora_fin: claseData?.hora_fin || (r.fecha_fin ? r.fecha_fin.split('T')[1]?.substring(0, 5) : '00:00'),

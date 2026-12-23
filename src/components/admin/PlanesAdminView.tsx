@@ -18,12 +18,14 @@ import { Badge } from '@/components/ui/badge'
 import { Input } from '@/components/ui/input'
 import { toast } from '@/components/ui/use-toast'
 import { useBranding, getConfiguracionVertical } from '@/context/BrandingContext'
+import { getVerticalConfig } from '@/config/verticalsConfig'
 import { adminService } from '@/services/adminService'
 import type { Tables } from '@/types/database'
 
 export const PlanesAdminView: React.FC = () => {
   const { currentPalette, empresaId, studioName, estudioActivo } = useBranding()
   const verticalConfig = getConfiguracionVertical(estudioActivo?.tipo_negocio)
+  const vertical = getVerticalConfig(estudioActivo?.tipo_negocio)
 
   const [planes, setPlanes] = useState<Tables<'planes'>[]>([])
   const [loading, setLoading] = useState<boolean>(true)
@@ -427,7 +429,7 @@ export const PlanesAdminView: React.FC = () => {
                   <label className="font-bold text-foreground">Nombre del Plan</label>
                   <Input
                     required
-                    placeholder="Ej: Pack 10 Clases Pro"
+                    placeholder={`Ej: Pack 10 ${vertical.sesionPlural} Pro`}
                     value={formPlan.nombre}
                     onChange={(e) => setFormPlan({ ...formPlan, nombre: e.target.value })}
                   />
@@ -436,7 +438,7 @@ export const PlanesAdminView: React.FC = () => {
                 <div className="space-y-1">
                   <label className="font-bold text-foreground">Descripción</label>
                   <Input
-                    placeholder={`Ej: Válido para todas las ${verticalConfig.sesionPlural.toLowerCase()} en ${verticalConfig.espacio.toLowerCase()}`}
+                    placeholder={`Ej: Válido para todas las ${vertical.sesionPlural.toLowerCase()} en ${verticalConfig.espacio.toLowerCase()}`}
                     value={formPlan.descripcion}
                     onChange={(e) => setFormPlan({ ...formPlan, descripcion: e.target.value })}
                   />

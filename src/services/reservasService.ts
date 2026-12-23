@@ -565,7 +565,7 @@ export async function crearReservasLote(
     return {
       success: false,
       data: null,
-      error: 'Debe seleccionar al menos una clase para realizar la reserva múltiple',
+      error: 'Debe seleccionar al menos una sesión para realizar la reserva múltiple',
     }
   }
 
@@ -577,7 +577,7 @@ export async function crearReservasLote(
     return {
       success: false,
       data: null,
-      error: 'La lista de clases contiene identificadores inválidos o duplicados',
+      error: 'La lista de sesiones contiene identificadores inválidos o duplicados',
     }
   }
 
@@ -865,7 +865,7 @@ export async function crearReservaAdmin(
       return { success: false, data: null, error: 'El ID de la empresa es obligatorio' }
     }
     if (!claseId?.trim()) {
-      return { success: false, data: null, error: 'El ID de la clase es obligatorio' }
+      return { success: false, data: null, error: 'El ID de la sesión es obligatorio' }
     }
     if (!clienteNombre?.trim()) {
       return { success: false, data: null, error: 'El nombre del cliente es obligatorio' }
@@ -892,10 +892,10 @@ export async function crearReservaAdmin(
       return { success: false, data: null, error: claseError.message }
     }
     if (!clase) {
-      return { success: false, data: null, error: 'La clase especificada no existe en esta empresa' }
+      return { success: false, data: null, error: 'La sesión especificada no existe en esta empresa' }
     }
     if (clase.estado === 'cancelada') {
-      return { success: false, data: null, error: 'No es posible crear reservas en una clase cancelada' }
+      return { success: false, data: null, error: 'No es posible crear reservas en una sesión cancelada' }
     }
 
     // 2. Determinar la bicicleta o puesto a reservar
@@ -917,7 +917,7 @@ export async function crearReservaAdmin(
         return {
           success: false,
           data: null,
-          error: `El puesto o bicicleta #${puestoNumero} no existe en esta sede.`,
+          error: `El recurso o puesto #${puestoNumero} no existe en esta sede.`,
         }
       }
       if (!bici.activo || bici.estado === 'mantenimiento' || bici.estado === 'baja') {
@@ -966,7 +966,7 @@ export async function crearReservaAdmin(
         return {
           success: false,
           data: null,
-          error: 'No hay bicicletas activas configuradas para esta sede.',
+          error: 'No hay recursos activos configurados para esta sede.',
         }
       }
 
@@ -988,7 +988,7 @@ export async function crearReservaAdmin(
         return {
           success: false,
           data: null,
-          error: 'La clase se encuentra al 100% de capacidad. No hay puestos libres disponibles.',
+          error: 'La sesión se encuentra al 100% de capacidad. No hay puestos libres disponibles.',
         }
       }
 
@@ -1446,7 +1446,7 @@ export const reservasService = {
             success: false,
             reserva: null,
             alumno: alumnoInfo,
-            mensaje: 'Error al consultar la reserva del alumno',
+            mensaje: 'Error al consultar la reserva del cliente',
             error: resError.message,
           }
         }
@@ -1456,7 +1456,7 @@ export const reservasService = {
             success: false,
             reserva: null,
             alumno: alumnoInfo,
-            mensaje: 'El alumno no cuenta con una reserva activa para esta sesión',
+            mensaje: 'El cliente no cuenta con una reserva activa para esta sesión',
             error: 'Reserva inexistente',
           }
         }
@@ -1543,8 +1543,8 @@ export const reservasService = {
           success: false,
           reserva: null,
           alumno: alumnoInfo,
-          mensaje: 'El código QR corresponde a una clase diferente a la seleccionada',
-          error: 'Clase no coincide',
+          mensaje: 'El código QR corresponde a una sesión diferente a la seleccionada',
+          error: 'Sesión no coincide',
         }
       }
 
@@ -1566,7 +1566,7 @@ export const reservasService = {
           success: true,
           reserva: reservaDetallada,
           alumno: alumnoInfo,
-          mensaje: `Asistencia ya registrada previamente para ${reservaEncontrada.cliente_nombre} (Bicicleta #${reservaDetallada.bicicleta?.numero || 'N/A'})`,
+          mensaje: `Asistencia ya registrada previamente para ${reservaEncontrada.cliente_nombre} (Recurso #${reservaDetallada.bicicleta?.numero || 'N/A'})`,
           error: null,
         }
       }
@@ -1640,7 +1640,7 @@ export const reservasService = {
         alumno: alumnoInfo,
         xpOtorgados,
         progresoPlan,
-        mensaje: `¡Bienvenido(a) ${reservaActualizada.cliente_nombre}! Asistencia confirmada (+${xpOtorgados.total} XP). Bicicleta #${reservaActualizada.bicicleta?.numero || 'N/A'}.`,
+        mensaje: `¡Bienvenido(a) ${reservaActualizada.cliente_nombre}! Asistencia confirmada (+${xpOtorgados.total} XP). Recurso #${reservaActualizada.bicicleta?.numero || 'N/A'}.`,
         error: null,
       }
     } catch (err) {
@@ -1857,7 +1857,7 @@ export const reservasService = {
 
       return { data: listaFormateada, error: null }
     } catch (err) {
-      const message = err instanceof Error ? err.message : 'Error al consultar la lista de espera de la clase'
+      const message = err instanceof Error ? err.message : 'Error al consultar la lista de espera de la sesión'
       return { data: null, error: message }
     }
   },
@@ -1925,8 +1925,8 @@ export const reservasService = {
       const proxima: ProximaReservaDetallada = {
         id: data.id,
         clase_id: data.clase_id,
-        clase_titulo: claseData?.titulo || 'Clase Indoor Cycling',
-        instructor_nombre: claseData?.instructor?.nombre_completo || 'Instructor',
+        clase_titulo: claseData?.titulo || 'Sesión programada',
+        instructor_nombre: claseData?.instructor?.nombre_completo || 'Profesional asignado',
         fecha: claseData?.fecha || data.fecha_reserva || (data.fecha_inicio ? data.fecha_inicio.split('T')[0] : hoyStr),
         hora_inicio: claseData?.hora_inicio || (data.fecha_inicio ? data.fecha_inicio.split('T')[1]?.substring(0, 5) : '00:00'),
         hora_fin: claseData?.hora_fin || (data.fecha_fin ? data.fecha_fin.split('T')[1]?.substring(0, 5) : '00:00'),

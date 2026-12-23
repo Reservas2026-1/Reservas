@@ -26,6 +26,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Badge } from '@/components/ui/badge'
 import { useBranding, PALETTES, getConfiguracionVertical } from '@/context/BrandingContext'
+import { getVerticalConfig } from '@/config/verticalsConfig'
 import { empresasService, type ActualizarConfiguracionEstudioParams } from '@/services/empresasService'
 import { authService } from '@/services/authService'
 
@@ -48,12 +49,13 @@ export const BrandSettingsView: React.FC = () => {
   } = useBranding()
 
   // Estados locales para el formulario de configuración
-  const [nombre, setNombre] = useState(studioName || 'Mi Estudio')
   const verticalConfig = getConfiguracionVertical(estudioActivo?.tipo_negocio)
+  const vertical = getVerticalConfig(estudioActivo?.tipo_negocio)
+  const [nombre, setNombre] = useState(studioName || `Mi ${verticalConfig.espacio}`)
   const [colorPrimario, setColorPrimario] = useState(customPrimaryHex || currentPalette.primaryHex || '#DC2626')
   const [capacidadSala, setCapacidadSala] = useState<number>(estudioActivo?.capacidad_sala || 15)
   const [telefono, setTelefono] = useState<string>(estudioActivo?.telefono || '+57 310 123 4567')
-  const [email, setEmail] = useState<string>(estudioActivo?.email || 'contacto@estudio.com')
+  const [email, setEmail] = useState<string>(estudioActivo?.email || 'contacto@negocio.com')
   const [direccion, setDireccion] = useState<string>(
     estudioActivo?.direccion || 'Calle 85 # 12-40, Zona Rosa, Bogotá'
   )
@@ -205,7 +207,7 @@ export const BrandSettingsView: React.FC = () => {
         if (!check.data) {
           setFeedback({
             type: 'error',
-            message: check.error || 'Ya existe un estudio registrado con ese nombre. Por favor elige otro.',
+            message: check.error || 'Ya existe un negocio registrado con ese nombre. Por favor elige otro.',
           })
           setSavingSettings(false)
           return
@@ -364,7 +366,7 @@ export const BrandSettingsView: React.FC = () => {
                   Identidad Visual y Corporativa
                 </CardTitle>
                 <CardDescription className="text-xs">
-                  Estos valores se inyectan en tiempo real en la vista de cliente y correos del estudio.
+                  Estos valores se inyectan en tiempo real en la vista de cliente y correos de {estudioActivo?.nombre || verticalConfig.espacio}.
                 </CardDescription>
               </CardHeader>
 
@@ -373,7 +375,7 @@ export const BrandSettingsView: React.FC = () => {
                 <div className="space-y-1.5">
                   <label className="font-semibold text-foreground flex items-center gap-1.5">
                     <Building2 className="w-3.5 h-3.5 text-muted-foreground" />
-                    <span>Nombre Oficial del Estudio o Gimnasio *</span>
+                    <span>Nombre Oficial del Negocio *</span>
                   </label>
                   <Input
                     required
@@ -481,7 +483,7 @@ export const BrandSettingsView: React.FC = () => {
                   <label className="font-semibold text-foreground flex items-center justify-between">
                     <span className="flex items-center gap-1.5">
                       <ImageIcon className="w-3.5 h-3.5 text-muted-foreground" />
-                      <span>Imagen de Fondo / Portada del Estudio (Banner)</span>
+                      <span>Imagen de Fondo / Portada del Negocio (Banner)</span>
                     </span>
                     <span className="text-[11px] text-muted-foreground font-normal">
                       PNG, JPG, WEBP (Max 5MB)
@@ -662,7 +664,7 @@ export const BrandSettingsView: React.FC = () => {
                         type="email"
                         value={email}
                         onChange={(e) => setEmail(e.target.value)}
-                        placeholder="contacto@estudio.com"
+                        placeholder="contacto@negocio.com"
                         className="text-xs"
                       />
                     </div>
@@ -746,7 +748,7 @@ export const BrandSettingsView: React.FC = () => {
                 <div className="relative h-28 sm:h-32 w-full bg-slate-900 overflow-hidden">
                   <img
                     src={currentPortadaUrl || '/Sppining.png'}
-                    alt="Portada del estudio en móvil"
+                    alt={`Portada de ${nombre || estudioActivo?.nombre || verticalConfig.espacio} en móvil`}
                     className="w-full h-full object-cover opacity-90"
                   />
                   <div className="absolute inset-0 bg-gradient-to-t from-slate-950 via-slate-950/40 to-black/60" />
@@ -820,7 +822,7 @@ export const BrandSettingsView: React.FC = () => {
                   </div>
 
                   <p className="text-[10px] text-slate-300">
-                    Coach Principal • 45 min intervalo de alta intensidad
+                    {vertical.profesionalSingularLabel} Principal • {vertical.duracionDefaultMinutos} min • {vertical.previewSubtitulo}
                   </p>
 
                   <div className="pt-2 border-t border-white/10 space-y-2">

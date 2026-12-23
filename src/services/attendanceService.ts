@@ -113,7 +113,7 @@ export const attendanceService = {
         horaFin: clase.hora_fin,
         capacidad: clase.capacidad || 15,
         estado: clase.estado,
-        instructorNombre: instructor?.nombre_completo || 'Instructor asignado',
+        instructorNombre: instructor?.nombre_completo || 'Profesional asignado',
         alumnos,
       }
     })

@@ -1465,7 +1465,7 @@ export async function getInstructoresEstudio(
     if (error) throw error
     return { data: data || [], error: null }
   } catch (err: any) {
-    return { data: null, error: err?.message || 'Error al obtener instructores' }
+    return { data: null, error: err?.message || 'Error al obtener profesionales' }
   }
 }
 
@@ -1926,7 +1926,7 @@ export const adminService = {
 
       return { data: clasesConAlumnos, error: null }
     } catch (err) {
-      const message = err instanceof Error ? err.message : 'Error al consultar clases administrativas'
+      const message = err instanceof Error ? err.message : 'Error al consultar sesiones administrativas'
       return { data: null, error: message }
     }
   },
@@ -1960,7 +1960,7 @@ export const adminService = {
 
       return { data: claseCreada, error: null }
     } catch (err) {
-      const message = err instanceof Error ? err.message : 'Error al crear la clase'
+      const message = err instanceof Error ? err.message : 'Error al crear la sesión'
       return { data: null, error: message }
     }
   },

@@ -195,7 +195,7 @@ export async function getBicicletasByEmpresa(
     }
   } catch (err) {
     const message =
-      err instanceof Error ? err.message : 'Error al consultar bicicletas de la empresa'
+      err instanceof Error ? err.message : 'Error al consultar recursos de la empresa'
     return { data: null, error: message }
   }
 }
@@ -270,7 +270,7 @@ export const clasesService = {
 
       return { data: clasesConOcupacion, error: null }
     } catch (err) {
-      const message = err instanceof Error ? err.message : 'Error inesperado al consultar clases por fecha'
+      const message = err instanceof Error ? err.message : 'Error inesperado al consultar sesiones por fecha'
       return { data: null, error: message }
     }
   },
@@ -342,7 +342,7 @@ export const clasesService = {
 
       return { data: clasesConOcupacion, error: null }
     } catch (err) {
-      const message = err instanceof Error ? err.message : 'Error al consultar clases por rango'
+      const message = err instanceof Error ? err.message : 'Error al consultar sesiones por rango'
       return { data: null, error: message }
     }
   },
@@ -367,7 +367,7 @@ export const clasesService = {
       }
 
       if (!clase) {
-        return { data: null, error: 'Clase no encontrada' }
+        return { data: null, error: 'Sesión no encontrada' }
       }
 
       const { data: reservas, error: reservasError } = await supabase
@@ -400,7 +400,7 @@ export const clasesService = {
         error: null,
       }
     } catch (err) {
-      const message = err instanceof Error ? err.message : 'Error al consultar la clase'
+      const message = err instanceof Error ? err.message : 'Error al consultar la sesión'
       return { data: null, error: message }
     }
   },
@@ -419,12 +419,12 @@ export const clasesService = {
       }
 
       if (data.capacidad !== undefined && (!Number.isInteger(data.capacidad) || data.capacidad <= 0)) {
-        return { data: null, error: 'La capacidad de la clase debe ser un entero positivo' }
+        return { data: null, error: 'La capacidad de la sesión debe ser un entero positivo' }
       }
 
       const tituloNuevo = data.titulo !== undefined ? data.titulo : data.nombre
       if (tituloNuevo !== undefined && !tituloNuevo.trim()) {
-        return { data: null, error: 'El título de la clase no puede estar vacío' }
+        return { data: null, error: 'El título de la sesión no puede estar vacío' }
       }
 
       const updatePayload: TablesUpdate<'clases'> = {
@@ -456,12 +456,12 @@ export const clasesService = {
       }
 
       if (!updated) {
-        return { data: null, error: 'Clase no encontrada para esta empresa' }
+        return { data: null, error: 'Sesión no encontrada para esta empresa' }
       }
 
       return { data: updated, error: null }
     } catch (err) {
-      const message = err instanceof Error ? err.message : 'Error al actualizar la clase'
+      const message = err instanceof Error ? err.message : 'Error al actualizar la sesión'
       return { data: null, error: message }
     }
   },
@@ -496,7 +496,7 @@ export const clasesService = {
         if (!options?.forzarConCancelacion) {
           return {
             success: false,
-            error: `No se puede eliminar la clase porque tiene ${reservasActivas.length} reserva(s) activa(s).`,
+            error: `No se puede eliminar la sesión porque tiene ${reservasActivas.length} reserva(s) activa(s).`,
           }
         }
 
@@ -524,12 +524,12 @@ export const clasesService = {
       }
 
       if (!deleted) {
-        return { success: false, error: 'Clase no encontrada para esta empresa' }
+        return { success: false, error: 'Sesión no encontrada para esta empresa' }
       }
 
       return { success: true, error: null }
     } catch (err) {
-      const message = err instanceof Error ? err.message : 'Error al eliminar la clase'
+      const message = err instanceof Error ? err.message : 'Error al eliminar la sesión'
       return { success: false, error: message }
     }
   },
@@ -1146,7 +1146,7 @@ export async function generarProgramacionMasiva(params: {
 
     const lotePayloads: TablesInsert<'clases'>[] = []
     const fechasConInsercion = new Set<string>()
-    const tituloClase = titulo?.trim() || `Clase Programada (${tipo})`
+    const tituloClase = titulo?.trim() || `Sesión Programada (${tipo})`
 
     for (const fechaStr of fechasValidas) {
       for (const slot of slots) {
@@ -1228,7 +1228,7 @@ export async function crearClaseEspecial(params: {
       horaInicio,
       horaFin,
       instructorId,
-      titulo = 'Clase Especial',
+      titulo = 'Sesión Especial',
       capacidad = 15,
     } = params
 
@@ -1255,12 +1255,12 @@ export async function crearClaseEspecial(params: {
     }
 
     if (!inserted || !inserted.id) {
-      return { data: null, error: 'No se pudo obtener el ID de la clase creada' }
+      return { data: null, error: 'No se pudo obtener el ID de la sesión creada' }
     }
 
     return { data: inserted.id, error: null }
   } catch (err) {
-    const message = err instanceof Error ? err.message : 'Error al crear clase especial'
+    const message = err instanceof Error ? err.message : 'Error al crear sesión especial'
     return { data: null, error: message }
   }
 }

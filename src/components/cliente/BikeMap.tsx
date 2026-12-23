@@ -3,6 +3,8 @@ import { Bike, Battery, MapPin, Zap, CheckCircle2 } from 'lucide-react'
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { useBranding } from '@/context/BrandingContext'
+import { getVerticalConfig } from '@/config/verticalsConfig'
 import type { Bicicleta } from '@/types'
 
 interface BikeMapProps {
@@ -69,6 +71,8 @@ export const BikeMap: React.FC<BikeMapProps> = ({
   onSelectBike,
   selectedBikeId,
 }) => {
+  const { studioName, estudioActivo, verticalConfig } = useBranding()
+  const vertical = getVerticalConfig(estudioActivo?.tipo_negocio)
   const [filtroTipo, setFiltroTipo] = useState<string>('todos')
 
   const bicisFiltradas = bicicletas.filter((b) => {
@@ -82,7 +86,7 @@ export const BikeMap: React.FC<BikeMapProps> = ({
       <div className="flex flex-wrap items-center justify-between gap-3 bg-muted/40 p-3 rounded-lg border">
         <div className="flex items-center gap-2">
           <MapPin className="w-5 h-5 text-primary" />
-          <span className="text-sm font-medium">Estación Principal Miraflores</span>
+          <span className="text-sm font-medium">{studioName || verticalConfig.espacio}</span>
           <Badge variant="outline" className="text-xs">
             {bicicletas.filter((b) => b.estado === 'disponible').length} disponibles
           </Badge>
@@ -164,7 +168,7 @@ export const BikeMap: React.FC<BikeMapProps> = ({
         </div>
 
         <div className="text-[11px] text-muted-foreground z-10 text-center">
-          Haz clic en una bicicleta disponible para seleccionarla en tu reserva
+          Haz clic en {vertical.recursoSingular.toLowerCase()} disponible para seleccionarlo en tu reserva
         </div>
       </div>
 

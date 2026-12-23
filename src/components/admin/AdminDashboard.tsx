@@ -61,13 +61,6 @@ const PERIODOS_CONFIG: { id: PeriodoDashboard; label: string }[] = [
 
 type FiltroTiquetera = 'todas' | 'por_vencer' | 'congeladas' | 'vencidas'
 
-const FILTROS_TIQUETERA_CONFIG: { id: FiltroTiquetera; label: string }[] = [
-  { id: 'todas', label: 'Todas' },
-  { id: 'por_vencer', label: 'Por Vencer (≤ 7 días o ≤ 2 clases)' },
-  { id: 'congeladas', label: 'Congeladas' },
-  { id: 'vencidas', label: 'Vencidas' },
-]
-
 const BOGOTA_DATE_FORMATTER = new Intl.DateTimeFormat('en-CA', {
   timeZone: 'America/Bogota',
 })
@@ -156,6 +149,19 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const vertical = getVerticalConfig(estudioActivo?.tipo_negocio)
   const VerticalIcon = getVerticalIcon(vertical.iconName)
   const colorPrimarioHex = customPrimaryHex || estudioActivo?.color_primario || '#dc2626'
+
+  const filtrosTiqueteraConfig = useMemo<{ id: FiltroTiquetera; label: string }[]>(
+    () => [
+      { id: 'todas', label: 'Todas' },
+      {
+        id: 'por_vencer',
+        label: `Por Vencer (≤ 7 días o ≤ 2 ${vertical.sesionPlural.toLowerCase()})`,
+      },
+      { id: 'congeladas', label: 'Congeladas' },
+      { id: 'vencidas', label: 'Vencidas' },
+    ],
+    [vertical.sesionPlural]
+  )
 
   const [periodo, setPeriodo] = useState<PeriodoDashboard>('semanal')
   const [fechaSeleccionada, setFechaSeleccionada] = useState<string>(() => getHoyLocalISO())
@@ -1528,7 +1534,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 role="group"
                 aria-label="Filtrar tiqueteras"
               >
-                {FILTROS_TIQUETERA_CONFIG.map((f) => {
+                {filtrosTiqueteraConfig.map((f) => {
                   const isSel = filtroTiquetera === f.id
                   const count = tiqueterasConteo[f.id]
                   return (
@@ -1695,7 +1701,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                               type="button"
                               size="sm"
                               disabled
-                              title="El alumno no tiene teléfono registrado"
+                              title={`El ${vertical.clienteSingularLabel.toLowerCase()} no tiene teléfono registrado`}
                               className="h-8 px-2.5 text-xs font-semibold gap-1.5 rounded-lg bg-emerald-600/40 text-white cursor-not-allowed"
                             >
                               <MessageCircle className="w-3.5 h-3.5" />

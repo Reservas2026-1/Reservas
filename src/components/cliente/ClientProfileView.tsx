@@ -67,6 +67,7 @@ export const ClientProfileView: React.FC<ClientProfileViewProps> = ({
     () => getVerticalConfig(estudioActivo?.tipo_negocio),
     [estudioActivo?.tipo_negocio]
   )
+  const esVerticalFitness = ['spinning', 'gimnasio', 'pilates_yoga'].includes(vertical.key)
   const esProfesional = currentUser?.rol === 'instructor'
 
   interface ProximaCitaHoyItem {
@@ -318,7 +319,9 @@ export const ClientProfileView: React.FC<ClientProfileViewProps> = ({
       } else {
         toast({
           title: '¡Perfil actualizado con éxito!',
-          description: 'Tus datos personales y de entrenamiento han sido guardados.',
+          description: esVerticalFitness
+            ? 'Tus datos personales y de entrenamiento han sido guardados.'
+            : 'Tus datos personales y preferencias han sido guardados.',
         })
         if (onUserUpdated && res.data) {
           onUserUpdated(res.data)
@@ -469,7 +472,7 @@ export const ClientProfileView: React.FC<ClientProfileViewProps> = ({
             {/* Info usuario */}
             <div className="text-center sm:text-left flex-1 sm:ml-2">
               <h2 className="text-xl sm:text-2xl font-black text-foreground tracking-tight">
-                {currentUser?.nombre_completo || 'Alumno'}
+                {currentUser?.nombre_completo || vertical.clienteSingularLabel}
               </h2>
               <p className="text-sm text-muted-foreground">{currentUser?.email}</p>
               <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2 mt-2">
@@ -502,7 +505,7 @@ export const ClientProfileView: React.FC<ClientProfileViewProps> = ({
                     Mi Resumen Profesional
                   </CardTitle>
                   <CardDescription className="text-xs">
-                    Tu actividad y experiencia registrada en {estudioActivo?.nombre || 'el estudio'}
+                    Tu actividad y experiencia registrada en {estudioActivo?.nombre || verticalConfig.espacio}
                   </CardDescription>
                 </div>
               </div>
@@ -657,7 +660,7 @@ export const ClientProfileView: React.FC<ClientProfileViewProps> = ({
                 </Badge>
               </div>
               <p className="text-xs text-muted-foreground mb-3">
-                Comparte tu código de referido para que tus amigos reciban su primera clase con descuento y tú sumes 150 XP extras.
+                Comparte tu código de referido para que tus amigos reciban su primera {vertical.sesionSingular.toLowerCase()} con descuento y tú sumes 150 XP extras.
               </p>
 
               <div className="flex items-center gap-2 bg-background p-1.5 rounded-lg border">
@@ -684,10 +687,12 @@ export const ClientProfileView: React.FC<ClientProfileViewProps> = ({
         <CardHeader className="pb-3">
           <CardTitle className="text-base sm:text-lg font-bold flex items-center gap-2">
             <User className={`w-5 h-5 ${currentPalette.textClass}`} />
-            <span>Datos Personales y Perfil Físico</span>
+            <span>{esVerticalFitness ? 'Datos Personales y Perfil Físico' : 'Datos Personales y Preferencias'}</span>
           </CardTitle>
           <CardDescription className="text-xs">
-            Mantén tus datos actualizados para contacto de emergencia y seguimiento de rendimiento
+            {esVerticalFitness
+              ? 'Mantén tus datos actualizados para contacto de emergencia y seguimiento de rendimiento'
+              : 'Mantén tus datos actualizados para contacto de emergencia y preferencias de atención'}
           </CardDescription>
         </CardHeader>
 
@@ -756,14 +761,22 @@ export const ClientProfileView: React.FC<ClientProfileViewProps> = ({
             <div className="space-y-1.5">
               <Label htmlFor="objetivos" className="text-xs font-semibold flex items-center gap-1.5">
                 <Target className="w-3.5 h-3.5 text-emerald-500" />
-                <span>Objetivos de Entrenamiento y Notas de Salud</span>
+                <span>
+                  {esVerticalFitness
+                    ? 'Objetivos de Entrenamiento y Notas de Salud'
+                    : 'Preferencias y Observaciones'}
+                </span>
               </Label>
               <textarea
                 id="objetivos"
                 rows={3}
                 value={objetivosEntrenamiento}
                 onChange={(e) => setObjetivosEntrenamiento(e.target.value)}
-                placeholder="Ej. Mejorar resistencia cardiovascular, bajar porcentaje graso, preparar fondo de 80km..."
+                placeholder={
+                  esVerticalFitness
+                    ? 'Ej. Mejorar resistencia cardiovascular, ganar fuerza o movilidad...'
+                    : 'Ej. Notas de atención, alergias, preferencias de horario o servicio...'
+                }
                 className="w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-sm placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
               />
             </div>
@@ -923,7 +936,7 @@ export const ClientProfileView: React.FC<ClientProfileViewProps> = ({
                 variant="outline"
                 className={`border-primary/40 font-bold ${currentPalette.textClass}`}
               >
-                Comprar más clases
+                Comprar más {vertical.sesionPlural.toLowerCase()}
               </Button>
             )}
           </div>
@@ -937,7 +950,7 @@ export const ClientProfileView: React.FC<ClientProfileViewProps> = ({
                 className="gap-2 text-xs sm:text-sm h-10"
               >
                 <Building2 className="w-4 h-4 text-muted-foreground" />
-                <span>Cambiar de Estudio</span>
+                <span>Cambiar de {verticalConfig.espacio}</span>
               </Button>
             )}
 

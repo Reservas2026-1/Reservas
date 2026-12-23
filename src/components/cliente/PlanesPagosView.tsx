@@ -20,6 +20,7 @@ import { Badge } from '@/components/ui/badge'
 import { Input } from '@/components/ui/input'
 import { toast } from '@/components/ui/use-toast'
 import { useBranding, getConfiguracionVertical } from '@/context/BrandingContext'
+import { getVerticalConfig } from '@/config/verticalsConfig'
 import { pagosService, type PagoClienteDetallado } from '@/services/pagosService'
 import { MisPagosPendientesSection } from './MisPagosPendientesSection'
 import type { Tables, MetodoPago } from '@/types/database'
@@ -41,6 +42,7 @@ export const PlanesPagosView: React.FC<PlanesPagosViewProps> = ({
 }) => {
   const { currentPalette, empresaId, studioName, estudioActivo } = useBranding()
   const verticalConfig = getConfiguracionVertical(estudioActivo?.tipo_negocio)
+  const vertical = getVerticalConfig(estudioActivo?.tipo_negocio)
 
   // Estados de catálogo y selección
   const [planes, setPlanes] = useState<Tables<'planes'>[]>([])
@@ -208,7 +210,7 @@ export const PlanesPagosView: React.FC<PlanesPagosViewProps> = ({
 
   const handleEnviarPago = async () => {
     if (!selectedPlan) {
-      setErrorMessage('Por favor selecciona un plan de clases')
+      setErrorMessage(`Por favor selecciona un plan de ${vertical.sesionPlural.toLowerCase()}`)
       return
     }
     if (!clienteId) {
@@ -313,7 +315,7 @@ export const PlanesPagosView: React.FC<PlanesPagosViewProps> = ({
           titulo: 'Solicitud Registrada (Pago en Recepción)',
           mensaje: `Se ha generado tu orden de compra para '${selectedPlan.nombre}'. Por favor cancela ${formatCOP(
             selectedPlan.precio
-          )} en efectivo al ingresar al estudio antes de tu clase.`,
+          )} en efectivo al ingresar a ${studioName || verticalConfig.espacio} antes de tu ${vertical.sesionSingular.toLowerCase()}.`,
           estado: 'revision',
           referencia: referenciaFinal,
         })
@@ -321,7 +323,7 @@ export const PlanesPagosView: React.FC<PlanesPagosViewProps> = ({
         setModalConfirmacion({
           visible: true,
           titulo: 'Comprobante Enviado a Validación',
-          mensaje: `Hemos recibido tu comprobante de ${metodoSeleccionado.toUpperCase()} con referencia #${referenciaFinal}. Nuestro equipo de recepción validará la transferencia y activará tus ${selectedPlan.creditos} clases.`,
+          mensaje: `Hemos recibido tu comprobante de ${metodoSeleccionado.toUpperCase()} con referencia #${referenciaFinal}. Nuestro equipo de recepción validará la transferencia y activará tus ${selectedPlan.creditos} ${vertical.sesionPlural.toLowerCase()}.`,
           estado: 'revision',
           referencia: referenciaFinal,
         })
@@ -447,7 +449,7 @@ export const PlanesPagosView: React.FC<PlanesPagosViewProps> = ({
           <div>
             <h2 className="text-lg font-bold flex items-center gap-2">
               <Ticket className={`w-5 h-5 ${currentPalette.textClass}`} />
-              1. Selecciona tu Paquete de Clases
+              1. Selecciona tu Paquete de {vertical.sesionPlural}
             </h2>
             <p className="text-xs text-muted-foreground">
               Cada crédito equivale a 1 reserva de {verticalConfig.recursoSingular.toLowerCase()} en{' '}
@@ -464,9 +466,9 @@ export const PlanesPagosView: React.FC<PlanesPagosViewProps> = ({
           <div className="p-10 text-center border rounded-xl bg-muted/20 text-xs text-muted-foreground space-y-2">
             <Ticket className="w-8 h-8 mx-auto opacity-30" />
             <p className="font-semibold text-foreground">
-              No hay planes activos disponibles para compra en este estudio.
+              No hay planes activos disponibles para compra en {studioName || verticalConfig.espacio}.
             </p>
-            <p>Contacta al administrador para habilitar paquetes de clases.</p>
+            <p>Contacta al administrador para habilitar paquetes de {vertical.sesionPlural.toLowerCase()}.</p>
           </div>
         ) : (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -498,7 +500,7 @@ export const PlanesPagosView: React.FC<PlanesPagosViewProps> = ({
                         {plan.nombre}
                       </h3>
                       <p className="text-xs text-muted-foreground mt-1 line-clamp-2">
-                        {plan.descripcion || 'Créditos válidos para todas las clases.'}
+                        {plan.descripcion || `Créditos válidos para todas las ${vertical.sesionPlural.toLowerCase()}.`}
                       </p>
                     </div>
 
@@ -509,7 +511,10 @@ export const PlanesPagosView: React.FC<PlanesPagosViewProps> = ({
                       <div className="text-xs text-muted-foreground font-semibold flex items-center gap-1 mt-0.5">
                         <Zap className="w-3.5 h-3.5 text-amber-500" />
                         <span>
-                          {plan.creditos} {plan.creditos === 1 ? 'Clase' : 'Clases incluidas'}
+                          {plan.creditos}{' '}
+                          {plan.creditos === 1
+                            ? vertical.sesionSingular
+                            : `${vertical.sesionPlural} incluidas`}
                         </span>
                       </div>
                     </div>
@@ -763,7 +768,7 @@ export const PlanesPagosView: React.FC<PlanesPagosViewProps> = ({
                         Pago en Efectivo en Recepción
                       </div>
                       <p className="text-[11px] text-muted-foreground">
-                        Registraremos tu intención de compra. Recuerda llegar 15 minutos antes de tu clase a la recepción del estudio para cancelar el monto exacto en efectivo.
+                        Registraremos tu intención de compra. Recuerda llegar 15 minutos antes de tu {vertical.sesionSingular.toLowerCase()} a la recepción de {studioName || verticalConfig.espacio} para cancelar el monto exacto en efectivo.
                       </p>
                     </div>
                   </div>
@@ -788,9 +793,9 @@ export const PlanesPagosView: React.FC<PlanesPagosViewProps> = ({
                     <span>{formatCOP(selectedPlan.precio)}</span>
                   </div>
                   <div className="flex justify-between text-muted-foreground">
-                    <span>Clases otorgadas:</span>
+                    <span>{vertical.sesionPlural} otorgadas:</span>
                     <span className="font-semibold text-foreground">
-                      {selectedPlan.creditos} clases
+                      {selectedPlan.creditos} {vertical.sesionPlural.toLowerCase()}
                     </span>
                   </div>
                   <div className="flex justify-between text-muted-foreground">
@@ -815,7 +820,7 @@ export const PlanesPagosView: React.FC<PlanesPagosViewProps> = ({
                 <div className="p-2.5 rounded-lg bg-muted/40 text-[11px] text-muted-foreground space-y-1">
                   <div className="font-semibold text-foreground">Garantía de Cancelación:</div>
                   <p>
-                    Cancelando tus reservas con más de 2 horas de anticipación, tu clase vuelve automáticamente a tu tiquetera.
+                    Cancelando tus reservas con más de 2 horas de anticipación, tu {vertical.sesionSingular.toLowerCase()} vuelve automáticamente a tu tiquetera.
                   </p>
                 </div>
               </CardContent>

@@ -5,6 +5,8 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Badge } from '@/components/ui/badge'
 import { BikeMap } from './BikeMap'
+import { useBranding } from '@/context/BrandingContext'
+import { getVerticalConfig } from '@/config/verticalsConfig'
 import type { Bicicleta, Plan } from '@/types'
 
 const mockPlanes: Plan[] = [
@@ -41,6 +43,8 @@ const mockPlanes: Plan[] = [
 ]
 
 export const ClientBookingView: React.FC = () => {
+  const { estudioActivo } = useBranding()
+  const vertical = getVerticalConfig(estudioActivo?.tipo_negocio)
   const [selectedBike, setSelectedBike] = useState<Bicicleta | null>(null)
   const [selectedPlan, setSelectedPlan] = useState<Plan>(mockPlanes[1])
   const [clienteNombre, setClienteNombre] = useState('')
@@ -51,7 +55,7 @@ export const ClientBookingView: React.FC = () => {
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault()
     if (!selectedBike) {
-      alert('Por favor selecciona una bicicleta en el mapa')
+      alert(`Por favor selecciona un ${vertical.recursoSingular.toLowerCase()} en el mapa`)
       return
     }
     setReservaExitosa(true)
@@ -60,9 +64,11 @@ export const ClientBookingView: React.FC = () => {
   return (
     <div className="max-w-6xl mx-auto space-y-8 p-4 md:p-6">
       <div className="border-b pb-4">
-        <h1 className="text-2xl md:text-3xl font-bold tracking-tight">Reserva Tu Bicicleta</h1>
+        <h1 className="text-2xl md:text-3xl font-bold tracking-tight">
+          Reserva Tu {vertical.recursoSingular}
+        </h1>
         <p className="text-muted-foreground text-sm mt-1">
-          Ubica tu bici en el mapa interactivo, selecciona el plan ideal y confirma tu reserva al instante.
+          Ubica tu {vertical.recursoSingular.toLowerCase()} en el mapa interactivo, selecciona el plan ideal y confirma tu reserva al instante.
         </p>
       </div>
 
@@ -76,7 +82,8 @@ export const ClientBookingView: React.FC = () => {
               ¡Reserva Registrada con Éxito!
             </h2>
             <p className="text-sm text-muted-foreground max-w-md mx-auto">
-              Hola <span className="font-semibold text-foreground">{clienteNombre}</span>, tu bicicleta{' '}
+              Hola <span className="font-semibold text-foreground">{clienteNombre}</span>, tu{' '}
+              {vertical.recursoSingular.toLowerCase()}{' '}
               <span className="font-semibold text-foreground">{selectedBike?.codigo}</span> ha sido reservada con el{' '}
               <span className="font-semibold text-foreground">{selectedPlan.nombre}</span>.
             </p>
@@ -105,7 +112,7 @@ export const ClientBookingView: React.FC = () => {
                 <span className="w-6 h-6 rounded-full bg-primary text-primary-foreground text-xs flex items-center justify-center font-bold">
                   1
                 </span>
-                Elige tu bicicleta en el mapa
+                Elige tu {vertical.recursoSingular.toLowerCase()} en el mapa
               </h2>
               <BikeMap
                 selectedBikeId={selectedBike?.id}
@@ -161,7 +168,9 @@ export const ClientBookingView: React.FC = () => {
                   {selectedBike ? (
                     <div className="bg-muted/50 p-3 rounded-lg border text-sm space-y-1">
                       <div className="font-medium flex justify-between">
-                        <span>Bicicleta: {selectedBike.codigo}</span>
+                        <span>
+                          {vertical.recursoSingular}: {selectedBike.codigo}
+                        </span>
                         <Badge variant="outline" className="capitalize text-xs">
                           {selectedBike.tipo}
                         </Badge>
@@ -170,7 +179,7 @@ export const ClientBookingView: React.FC = () => {
                     </div>
                   ) : (
                     <div className="text-xs text-amber-600 bg-amber-50 dark:bg-amber-950/30 p-2.5 rounded border border-amber-200 dark:border-amber-900">
-                      ⚠️ Selecciona una bicicleta del mapa para continuar.
+                      ⚠️ Selecciona un {vertical.recursoSingular.toLowerCase()} del mapa para continuar.
                     </div>
                   )}
 

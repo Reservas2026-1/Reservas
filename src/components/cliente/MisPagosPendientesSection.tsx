@@ -11,6 +11,8 @@ import {
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
+import { useBranding } from '@/context/BrandingContext'
+import { getVerticalConfig } from '@/config/verticalsConfig'
 import type { PagoClienteDetallado } from '@/services/pagosService'
 
 interface MisPagosPendientesSectionProps {
@@ -74,6 +76,8 @@ export const MisPagosPendientesSection: React.FC<MisPagosPendientesSectionProps>
   title = 'Mis Solicitudes y Pagos Pendientes',
   description = 'Consulta el estado de tus solicitudes de pago, cambia solicitudes en efectivo a transferencia o elimina las que ya no necesites.',
 }) => {
+  const { studioName, estudioActivo } = useBranding()
+  const vertical = getVerticalConfig(estudioActivo?.tipo_negocio)
   return (
     <Card className="border-border/80 shadow-sm">
       <CardHeader className="pb-3">
@@ -91,7 +95,7 @@ export const MisPagosPendientesSection: React.FC<MisPagosPendientesSectionProps>
           </div>
         ) : pagos.length === 0 ? (
           <div className="py-6 text-center rounded-xl border border-dashed bg-muted/20 text-xs text-muted-foreground">
-            No tienes solicitudes o pagos registrados en este estudio.
+            No tienes solicitudes o pagos registrados en {studioName || 'este negocio'}.
           </div>
         ) : (
           <div className="space-y-3">
@@ -112,7 +116,7 @@ export const MisPagosPendientesSection: React.FC<MisPagosPendientesSectionProps>
                   <div className="space-y-1.5 min-w-0">
                     <div className="flex items-center gap-2 flex-wrap">
                       <span className="font-bold text-sm text-foreground truncate">
-                        {pago.plan?.nombre || 'Plan de clases'}
+                        {pago.plan?.nombre || `Plan de ${vertical.sesionPlural.toLowerCase()}`}
                       </span>
                       {getEstadoBadge(pago.estado)}
                     </div>

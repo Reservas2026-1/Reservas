@@ -441,7 +441,9 @@ export const AsistenciasView: React.FC<AsistenciasViewProps> = ({ currentUser })
             <div className="text-2xl font-black text-amber-600 dark:text-amber-400">
               {resumenDia.pendientes}
             </div>
-            <p className="text-[11px] text-muted-foreground">Por ingresar a sesión</p>
+            <p className="text-[11px] text-muted-foreground">
+              Por ingresar a {vertical.sesionSingular.toLowerCase()}
+            </p>
           </CardContent>
         </Card>
 
@@ -469,7 +471,7 @@ export const AsistenciasView: React.FC<AsistenciasViewProps> = ({ currentUser })
       ) : clases.length === 0 ? (
         <Card className="p-10 text-center border-dashed">
           <p className="text-sm font-bold text-foreground">
-            No hay {verticalConfig.sesionPlural.toLowerCase()} programadas para esta fecha
+            No hay {vertical.sesionPlural.toLowerCase()} programadas para esta fecha
           </p>
           <p className="text-xs text-muted-foreground mt-1">
             Selecciona otro día en el calendario superior para revisar su lista de asistencia.
@@ -480,7 +482,7 @@ export const AsistenciasView: React.FC<AsistenciasViewProps> = ({ currentUser })
           {/* Lista de sesiones del día (4 cols) */}
           <div className="lg:col-span-4 space-y-2.5">
             <p className="text-xs font-bold uppercase tracking-wider text-muted-foreground px-1">
-              Sesiones del día ({clases.length})
+              {vertical.sesionPlural} del día ({clases.length})
             </p>
             {clases.map((c) => {
               const asistieronClase = c.alumnos.filter((a) => a.asistenciaConfirmada).length
@@ -507,7 +509,7 @@ export const AsistenciasView: React.FC<AsistenciasViewProps> = ({ currentUser })
                     {c.titulo}
                   </p>
                   <p className="text-[11px] text-muted-foreground truncate mt-0.5">
-                    Instructor: {c.instructorNombre}
+                    {vertical.profesionalSingularLabel}: {c.instructorNombre}
                   </p>
                 </button>
               )
@@ -522,7 +524,7 @@ export const AsistenciasView: React.FC<AsistenciasViewProps> = ({ currentUser })
                   {claseSeleccionada?.titulo} ({claseSeleccionada?.horaInicio?.slice(0, 5)})
                 </CardTitle>
                 <CardDescription className="text-xs">
-                  {claseSeleccionada?.alumnos.length || 0} {verticalConfig.clientePlural.toLowerCase()} inscritos en esta sesión
+                  {claseSeleccionada?.alumnos.length || 0} {vertical.clientesPlural.toLowerCase()} inscritos en esta {vertical.sesionSingular.toLowerCase()}
                 </CardDescription>
               </div>
 
@@ -552,7 +554,7 @@ export const AsistenciasView: React.FC<AsistenciasViewProps> = ({ currentUser })
             <CardContent className="p-0">
               {alumnosFiltrados.length === 0 ? (
                 <div className="p-10 text-center text-xs text-muted-foreground">
-                  No hay registros en esta categoría para la sesión seleccionada.
+                  No hay registros en esta categoría para la {vertical.sesionSingular.toLowerCase()} seleccionada.
                 </div>
               ) : (
                 <div className="overflow-x-auto">
@@ -560,7 +562,7 @@ export const AsistenciasView: React.FC<AsistenciasViewProps> = ({ currentUser })
                     <thead>
                       <tr className="border-b bg-muted/40 text-muted-foreground uppercase text-[10px]">
                         <th className="py-3 px-4 text-left font-bold">
-                          {verticalConfig.recursoSingular}
+                          {vertical.recursoSingular}
                         </th>
                         <th className="py-3 px-4 text-left font-bold">
                           {vertical.clienteSingularLabel}
@@ -613,7 +615,7 @@ export const AsistenciasView: React.FC<AsistenciasViewProps> = ({ currentUser })
                                 <UserCheck className="w-3.5 h-3.5" /> Validado
                               </span>
                             ) : (
-                              <div className="inline-flex items-center justify-end gap-1.5">
+                              <div className="flex flex-col gap-1.5 md:flex-row md:items-center md:justify-end">
                                 <Button
                                   type="button"
                                   size="sm"
@@ -623,7 +625,7 @@ export const AsistenciasView: React.FC<AsistenciasViewProps> = ({ currentUser })
                                     marcandoNoShowId === alumno.reservaId
                                   }
                                   onClick={() => void handleConfirmarManual(alumno)}
-                                  className="h-7 px-2.5 text-[11px] font-bold gap-1 cursor-pointer"
+                                  className="h-7 px-2.5 text-[11px] font-bold gap-1 cursor-pointer w-full md:w-auto justify-center whitespace-nowrap"
                                 >
                                   {confirmandoId === alumno.reservaId ? (
                                     <Loader2 className="w-3 h-3 animate-spin" />
@@ -642,7 +644,7 @@ export const AsistenciasView: React.FC<AsistenciasViewProps> = ({ currentUser })
                                       marcandoNoShowId === alumno.reservaId
                                     }
                                     onClick={() => void handleMarcarNoShow(alumno)}
-                                    className="h-7 px-2 text-[11px] font-semibold gap-1 cursor-pointer text-rose-600 border-rose-200 hover:bg-rose-50 hover:text-rose-700 dark:border-rose-900/50 dark:hover:bg-rose-950/40"
+                                    className="h-7 px-2 text-[11px] font-semibold gap-1 cursor-pointer w-full md:w-auto justify-center whitespace-nowrap text-rose-600 border-rose-200 hover:bg-rose-50 hover:text-rose-700 dark:border-rose-900/50 dark:hover:bg-rose-950/40"
                                   >
                                     {marcandoNoShowId === alumno.reservaId ? (
                                       <Loader2 className="w-3 h-3 animate-spin" />
@@ -694,7 +696,7 @@ export const AsistenciasView: React.FC<AsistenciasViewProps> = ({ currentUser })
               <div>
                 <h3 className="font-extrabold text-base">Check-in con Pase QR</h3>
                 <p className="text-xs text-muted-foreground">
-                  Escanea o escribe el código QR de la reserva del {verticalConfig.clienteSingular.toLowerCase()}
+                  Escanea o escribe el código QR de la reserva del {vertical.clienteSingularLabel.toLowerCase()}
                 </p>
               </div>
             </div>
@@ -747,7 +749,7 @@ export const AsistenciasView: React.FC<AsistenciasViewProps> = ({ currentUser })
                   )}
                 </div>
                 <p className="text-[11px] text-center text-muted-foreground">
-                  Apunta el pase QR del {verticalConfig.clienteSingular.toLowerCase()} dentro del recuadro para validar automáticamente.
+                  Apunta el pase QR del {vertical.clienteSingularLabel.toLowerCase()} dentro del recuadro para validar automáticamente.
                 </p>
               </div>
             ) : (

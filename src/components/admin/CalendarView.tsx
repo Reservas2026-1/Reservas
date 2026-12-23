@@ -862,14 +862,14 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ currentUser = null }
         if (res.error || !res.data) {
           toast({
             variant: 'destructive',
-            title: 'Error actualizando clase',
-            description: res.error || 'No se pudo actualizar la clase',
+            title: `Error actualizando ${vertical.sesionSingular.toLowerCase()}`,
+            description: res.error || `No se pudo actualizar ${vertical.sesionSingular.toLowerCase()}`,
           })
           return
         }
         toast({
           variant: 'success',
-          title: 'Clase actualizada',
+          title: `${vertical.sesionSingular} actualizada`,
           description: `"${res.data.titulo}" actualizada correctamente.`,
         })
       } else {
@@ -886,14 +886,14 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ currentUser = null }
         if (res.error || !res.data) {
           toast({
             variant: 'destructive',
-            title: 'Error creando clase',
-            description: res.error || 'No se pudo crear la clase',
+            title: `Error creando ${vertical.sesionSingular.toLowerCase()}`,
+            description: res.error || `No se pudo crear ${vertical.sesionSingular.toLowerCase()}`,
           })
           return
         }
         toast({
           variant: 'success',
-          title: 'Clase creada',
+          title: `${vertical.sesionSingular} creada`,
           description: `"${res.data.titulo}" programada para el ${res.data.fecha}.`,
         })
       }
@@ -919,14 +919,14 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ currentUser = null }
       if (res.error) {
         toast({
           variant: 'destructive',
-          title: 'Error al eliminar clase',
+          title: `Error al eliminar ${vertical.sesionSingular.toLowerCase()}`,
           description: res.error,
         })
       } else {
         toast({
           variant: 'success',
-          title: 'Clase eliminada',
-          description: `La sesión "${claseParaEliminar.titulo}" ha sido eliminada.`,
+          title: `${vertical.sesionSingular} eliminada`,
+          description: `${vertical.sesionSingular} "${claseParaEliminar.titulo}" ha sido eliminada.`,
         })
         setClaseParaEliminar(null)
         cargarClasesRango()
@@ -1806,7 +1806,11 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ currentUser = null }
                               {dia.diaNumero}
                             </span>
                             <span className="text-[10px] text-muted-foreground font-mono block mt-0.5">
-                              {sesiones.length} {sesiones.length === 1 ? 'clase' : 'clases'}
+                              {sesiones.length}{' '}
+                              {(sesiones.length === 1
+                                ? vertical.sesionSingular
+                                : vertical.sesionPlural
+                              ).toLowerCase()}
                             </span>
                           </div>
 
@@ -2003,7 +2007,11 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ currentUser = null }
                             {clase.instructor && (
                               <p className="text-[11px] text-muted-foreground flex items-center gap-1 mt-0.5">
                                 <User className="w-3 h-3 text-primary" />
-                                <span>Instructor: {clase.instructor.nombre_completo || 'Coach Staff'}</span>
+                                <span>
+                                  {vertical.profesionalSingularLabel}:{' '}
+                                  {clase.instructor.nombre_completo ||
+                                    `${vertical.profesionalSingularLabel} Staff`}
+                                </span>
                               </p>
                             )}
                           </div>
@@ -2101,7 +2109,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ currentUser = null }
                               variant="ghost"
                               onClick={() => abrirModalEditarClase(clase)}
                               className="h-7 w-7 text-muted-foreground hover:text-foreground"
-                              title="Editar clase"
+                              title={`Editar ${vertical.sesionSingular.toLowerCase()}`}
                             >
                               <Pencil className="w-3 h-3" />
                             </Button>
@@ -2114,7 +2122,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ currentUser = null }
                                 setForzarCancelacion((clase.cuposOcupados || 0) > 0)
                               }}
                               className="h-7 w-7 text-destructive hover:text-destructive"
-                              title="Eliminar clase"
+                              title={`Eliminar ${vertical.sesionSingular.toLowerCase()}`}
                             >
                               <Trash2 className="w-3 h-3" />
                             </Button>
@@ -2391,7 +2399,9 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ currentUser = null }
                 /* -------------------------------------- */
                 <form onSubmit={handleConfirmarReservaAdmin} className="space-y-4 text-xs">
                   <div className="space-y-1">
-                    <label className="font-bold text-foreground">Nombre Completo del Alumno *</label>
+                    <label className="font-bold text-foreground">
+                      Nombre Completo del {vertical.clienteSingularLabel} *
+                    </label>
                     <Input
                       required
                       placeholder="Ej: Carlos Mendoza"
@@ -2405,7 +2415,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ currentUser = null }
                     <Input
                       type="email"
                       required
-                      placeholder="alumno@ejemplo.com"
+                      placeholder={`${vertical.clienteSingularLabel.toLowerCase()}@ejemplo.com`}
                       value={reservaClienteEmail}
                       onChange={(e) => setReservaClienteEmail(e.target.value)}
                     />
@@ -2542,7 +2552,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ currentUser = null }
                   className={`text-xs font-bold gap-1 ${currentPalette.bgClass} text-white`}
                 >
                   <PlusCircle className="w-3.5 h-3.5" />
-                  <span>+ Reservar Alumno</span>
+                  <span>+ Reservar {vertical.clienteSingularLabel}</span>
                 </Button>
                 <Button
                   type="button"
@@ -2562,7 +2572,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ currentUser = null }
                 <User className="w-3.5 h-3.5 text-primary" />
                 <span>
                   {verticalConfig.showBicycleMap
-                    ? 'TARIMA DEL COACH'
+                    ? `TARIMA DEL ${vertical.profesionalSingularLabel.toUpperCase()}`
                     : `FRENTE DE ${verticalConfig.espacio.toUpperCase()}`}
                 </span>
               </div>
@@ -2932,7 +2942,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ currentUser = null }
                       <div className="p-4 text-center text-[11px] text-muted-foreground">
                         {busquedaQuery.trim()
                           ? 'No se encontraron coincidencias.'
-                          : 'Escribe para buscar alumnos registrados.'}
+                          : `Escribe para buscar ${vertical.clientesPlural.toLowerCase()} registrados.`}
                       </div>
                     ) : (
                       alumnosBuscados.map((alumno) => (
@@ -3242,7 +3252,9 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ currentUser = null }
                 </div>
 
                 <div className="space-y-1">
-                  <label className="font-bold text-foreground">Instructor</label>
+                  <label className="font-bold text-foreground">
+                    {vertical.profesionalSingularLabel}
+                  </label>
                   <select
                     value={formDataClase.instructorId}
                     onChange={(e) =>
@@ -3250,7 +3262,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ currentUser = null }
                     }
                     className="w-full h-9 rounded-md border border-input bg-background px-3 text-xs"
                   >
-                    <option value="">Sin instructor asignado</option>
+                    <option value="">Sin {vertical.profesionalSingularLabel.toLowerCase()} asignado</option>
                     {instructoresEstudio.map((inst) => (
                       <option key={inst.id} value={inst.id}>
                         {inst.nombre_completo || inst.email}
@@ -3292,9 +3304,9 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ currentUser = null }
                       Guardando...
                     </>
                   ) : editingClase ? (
-                    'Actualizar Clase'
+                    `Actualizar ${vertical.sesionSingular}`
                   ) : (
-                    'Guardar Clase'
+                    `Guardar ${vertical.sesionSingular}`
                   )}
                 </Button>
               </div>
@@ -3310,9 +3322,12 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ currentUser = null }
         <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
           <Card className="w-full max-w-md shadow-2xl border-border bg-card overflow-hidden">
             <CardHeader className="p-5 pb-3 border-b">
-              <CardTitle className="text-base text-destructive">Eliminar Clase</CardTitle>
+              <CardTitle className="text-base text-destructive">
+                Eliminar {vertical.sesionSingular}
+              </CardTitle>
               <CardDescription className="text-xs">
-                ¿Deseas eliminar la clase <strong>{claseParaEliminar.titulo}</strong> (
+                ¿Deseas eliminar {vertical.sesionSingular.toLowerCase()}{' '}
+                <strong>{claseParaEliminar.titulo}</strong> (
                 {claseParaEliminar.fecha})?
               </CardDescription>
             </CardHeader>
@@ -3326,7 +3341,8 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ currentUser = null }
                     className="mt-0.5"
                   />
                   <span>
-                    Esta clase tiene <strong>{claseParaEliminar.cuposOcupados}</strong> reserva(s)
+                    Esta {vertical.sesionSingular.toLowerCase()} tiene{' '}
+                    <strong>{claseParaEliminar.cuposOcupados}</strong> reserva(s)
                     activa(s). Cancelar reservas y reintegrar créditos automáticamente antes de eliminar.
                   </span>
                 </label>

@@ -473,14 +473,6 @@ export default function SidebarLayout({
                 >
                   <X className="w-3.5 h-3.5" />
                 </button>
-                <div className="absolute top-1.5 right-1.5">
-                  <Badge
-                    variant="secondary"
-                    className="text-[9px] font-bold px-1.5 py-0 h-4 bg-black/60 text-white backdrop-blur-xs border-0"
-                  >
-                    {verticalConfig.etiquetaNegocio}
-                  </Badge>
-                </div>
               </div>
 
               {/* Contenido completamente DEBAJO del bloque de portada con contraste nítido */}
@@ -839,7 +831,7 @@ export default function SidebarLayout({
                     type="button"
                     onClick={() => setHeaderStudioSelectorOpen((prev) => !prev)}
                     className="flex items-center gap-2 h-8 px-2.5 rounded-lg border border-border bg-muted/40 hover:bg-muted/80 text-xs font-semibold text-foreground transition-colors max-w-[180px] sm:max-w-[230px]"
-                    title="Cambiar de estudio activo"
+                    title="Cambiar de negocio activo"
                   >
                     {logoUrl ? (
                       <img
@@ -862,7 +854,7 @@ export default function SidebarLayout({
                   {headerStudioSelectorOpen && (
                     <div className="absolute left-0 top-full mt-1.5 w-72 rounded-xl border border-border bg-popover text-popover-foreground shadow-2xl p-1.5 z-50 animate-in fade-in zoom-in-95 duration-150">
                       <p className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider px-2.5 py-1.5">
-                        Tus Estudios ({estudiosDisponibles.length})
+                        Tus Negocios ({estudiosDisponibles.length})
                       </p>
                       <div className="space-y-0.5 max-h-64 overflow-y-auto">
                         {estudiosDisponibles.map((estudio) => {
@@ -917,7 +909,7 @@ export default function SidebarLayout({
                             className="w-full flex items-center gap-2 px-2.5 py-2 rounded-lg text-xs font-semibold text-primary hover:bg-primary/10 transition-colors"
                           >
                             <Plus className="w-3.5 h-3.5 shrink-0" />
-                            <span>Crear otro estudio</span>
+                            <span>Crear otro negocio</span>
                           </button>
                         </div>
                       )}
@@ -985,7 +977,7 @@ export default function SidebarLayout({
                 Compartir {studioName}
               </h3>
               <p className="text-xs text-muted-foreground">
-                Invita a tus alumnos a reservar directamente desde el enlace o código QR de tu estudio.
+                Invita a tus {vertical.clientePlural.toLowerCase()} a reservar directamente desde el enlace o código QR de {studioName}.
               </p>
             </div>
 
@@ -1089,7 +1081,7 @@ export default function SidebarLayout({
                       Agendar en Calendario de {verticalConfig.sesionPlural}
                     </p>
                     <p className="text-[11px] text-muted-foreground">
-                      Selecciona horario, cupos e inscribe al alumno directamente.
+                      Selecciona horario, cupos e inscribe al {vertical.clienteSingular.toLowerCase()} directamente.
                     </p>
                   </div>
                 </div>
@@ -1112,7 +1104,7 @@ export default function SidebarLayout({
                       Elegir en el Mapa Interactivo ({verticalConfig.recursoCortoPlural})
                     </p>
                     <p className="text-[11px] text-muted-foreground">
-                      Visualiza los puestos libres y reserva el asiento específico.
+                      Visualiza los {vertical.recursoPlural.toLowerCase()} libres y realiza tu reserva.
                     </p>
                   </div>
                 </div>
@@ -1133,7 +1125,7 @@ export default function SidebarLayout({
                     </div>
                     <div>
                       <p className="text-xs font-bold text-foreground group-hover:text-purple-600 transition-colors">
-                        Asignar Plan o Tiquetera a un Alumno
+                        Asignar Plan o Tiquetera a un {vertical.clienteSingularLabel}
                       </p>
                       <p className="text-[11px] text-muted-foreground">
                         Carga créditos al cliente antes de programar sus sesiones.

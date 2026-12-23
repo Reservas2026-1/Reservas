@@ -19,6 +19,7 @@ import { Badge } from '@/components/ui/badge'
 import { Input } from '@/components/ui/input'
 import { toast } from '@/components/ui/use-toast'
 import { useBranding, getConfiguracionVertical } from '@/context/BrandingContext'
+import { getVerticalConfig } from '@/config/verticalsConfig'
 import { pagosService, type PagoPendienteDetallado } from '@/services/pagosService'
 import {
   adminService,
@@ -36,6 +37,7 @@ export const PaymentValidation: React.FC<PaymentValidationProps> = ({
 }) => {
   const { currentPalette, empresaId, studioName, estudioActivo } = useBranding()
   const verticalConfig = getConfiguracionVertical(estudioActivo?.tipo_negocio)
+  const vertical = getVerticalConfig(estudioActivo?.tipo_negocio)
 
   const [tab, setTab] = useState<'pendientes' | 'historial'>('pendientes')
 
@@ -370,7 +372,7 @@ export const PaymentValidation: React.FC<PaymentValidationProps> = ({
                           <span>
                             Plan:{' '}
                             <strong className="text-foreground">
-                              {pago.plan?.nombre || 'Paquete Clases'}
+                              {pago.plan?.nombre || `Paquete ${vertical.sesionPlural}`}
                             </strong>
                           </span>
                           <span>Doc: {pago.cliente?.documento || 'N/A'}</span>
@@ -387,13 +389,15 @@ export const PaymentValidation: React.FC<PaymentValidationProps> = ({
                         </div>
                       </div>
 
-                      <div className="flex items-center gap-2.5 self-end md:self-center shrink-0 flex-wrap">
-                        <div className="text-right mr-1">
+                      <div className="flex flex-col sm:flex-row sm:items-center gap-2.5 w-full md:w-auto md:self-center shrink-0 flex-wrap">
+                        <div className="text-left sm:text-right mr-1">
                           <div className="text-base font-black text-foreground">
                             {formatCOP(pago.monto)}
                           </div>
                           <span className="text-[10px] text-muted-foreground">
-                            {pago.plan?.creditos ? `${pago.plan.creditos} clases` : 'Créditos'}
+                            {pago.plan?.creditos
+                              ? `${pago.plan.creditos} ${vertical.sesionPlural.toLowerCase()}`
+                              : 'Créditos'}
                           </span>
                         </div>
 

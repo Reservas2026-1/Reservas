@@ -601,7 +601,7 @@ function MainApp() {
         if (!cancelled) {
           setPublicSlugResolved(false)
           toast({
-            title: 'Estudio no disponible',
+            title: 'Negocio no disponible',
             description: 'Mostrando el portal general de Reserly.',
           })
         }
@@ -905,7 +905,7 @@ function MainApp() {
 
     const portalClienteItems: SidebarNavSection['items'] = [
       ...(!isSingleTenant
-        ? [{ id: 'saas-directorio', label: 'Directorio Estudios', icon: Building2 }]
+        ? [{ id: 'saas-directorio', label: 'Directorio de Negocios', icon: Building2 }]
         : []),
       { id: 'cliente-dashboard', label: 'Mi Dashboard', icon: Ticket },
       ...(showClientMapTab
@@ -973,7 +973,7 @@ function MainApp() {
       if (isInClientPreview) {
         // En modo vista previa, mostramos el portal de cliente para que pueda interactuar y el panel admin
         return [
-          { title: 'Vista Previa Alumno', items: portalClienteItems },
+          { title: `Vista Previa ${vertical.clienteSingularLabel}`, items: portalClienteItems },
           { title: 'Administración', items: adminItems },
           { title: 'Operación y Marca', items: operacionItems },
         ]
@@ -1113,11 +1113,11 @@ function MainApp() {
       return (
         <div
           role="status"
-          aria-label="Cargando estudio"
+          aria-label="Cargando negocio"
           className="min-h-screen flex flex-col items-center justify-center gap-3 bg-background text-muted-foreground"
         >
           <Loader2 className="w-8 h-8 animate-spin text-primary" />
-          <span className="text-xs font-semibold">Cargando estudio...</span>
+          <span className="text-xs font-semibold">Cargando negocio...</span>
         </div>
       )
     }
@@ -1185,10 +1185,10 @@ function MainApp() {
                 size="sm"
                 onClick={() => setActiveTab('cliente-mapa')}
                 className="h-8 text-xs font-semibold gap-1.5 border-dashed border-primary/60 text-foreground hover:bg-primary/10 shadow-xs"
-                title="Previsualizar el mapa y reservas tal como las ve un alumno"
+                title={`Previsualizar el mapa y reservas tal como las ve un ${vertical.clienteSingularLabel.toLowerCase()}`}
               >
                 <Eye className="w-3.5 h-3.5 text-primary" />
-                <span>Vista previa Alumno</span>
+                <span>Vista previa {vertical.clienteSingularLabel}</span>
               </Button>
             ) : (
               <Button
@@ -1321,7 +1321,7 @@ function MainApp() {
           <>
             <AdminSectionBanner
               title={vertical.navRecursosLabel}
-              description={`Monitorea y gestiona el inventario de ${vertical.recursoPlural.toLowerCase()}, ${vertical.profesionalLabel.toLowerCase()}s asignados, estados de mantenimiento y capacidad activa en ${verticalConfig.espacio.toLowerCase()}.`}
+              description={`Monitorea y gestiona el inventario de ${vertical.recursoPlural.toLowerCase()}, ${vertical.profesionalesPlural.toLowerCase()} asignados, estados de mantenimiento y capacidad activa en ${verticalConfig.espacio.toLowerCase()}.`}
             />
             <BicicletasAdminView />
           </>
@@ -1370,12 +1370,12 @@ function MainApp() {
               </div>
               <div>
                 <h2 id="studio-picker-title" className="text-lg sm:text-xl font-extrabold tracking-tight">
-                  Tus Estudios y Negocios
+                  Tus Negocios y Espacios
                 </h2>
               </div>
             </div>
             <p className="text-xs sm:text-sm text-muted-foreground">
-              Tienes {estudiosDisponiblesModal.length} estudios registrados con esta cuenta. Elige cuál deseas administrar ahora:
+              Tienes {estudiosDisponiblesModal.length} negocios registrados con esta cuenta. Elige cuál deseas administrar ahora:
             </p>
           </div>
 
@@ -1428,7 +1428,7 @@ function MainApp() {
 
           <div className="px-6 py-4 border-t border-border bg-muted/20 flex flex-col sm:flex-row items-center justify-between gap-3">
             <p className="text-[11px] text-muted-foreground">
-              Podrás cambiar entre tus estudios en cualquier momento desde la barra superior.
+              Podrás cambiar entre tus negocios en cualquier momento desde la barra superior.
             </p>
             <Button
               type="button"
@@ -1441,7 +1441,7 @@ function MainApp() {
               className="w-full sm:w-auto gap-1.5 font-semibold"
             >
               <Plus className="w-4 h-4" />
-              <span>Crear nuevo estudio</span>
+              <span>Crear nuevo negocio</span>
             </Button>
           </div>
         </div>

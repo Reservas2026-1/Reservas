@@ -539,7 +539,7 @@ export const authService = {
 
       return { data, error: null }
     } catch (err) {
-      const message = err instanceof Error ? err.message : 'Error al vincular el estudio'
+      const message = err instanceof Error ? err.message : 'Error al vincular el negocio'
       return { data: null, error: message }
     }
   },
@@ -555,7 +555,7 @@ export const authService = {
     try {
       const clean = nombre.trim().replace(/\s+/g, ' ')
       if (!clean) {
-        return { data: false, error: 'El nombre del estudio es obligatorio' }
+        return { data: false, error: 'El nombre del negocio es obligatorio' }
       }
 
       const ilikePattern = clean.split(' ').join('%')
@@ -582,13 +582,13 @@ export const authService = {
       if (hasDuplicate) {
         return {
           data: false,
-          error: 'Ya existe un estudio registrado con ese nombre. Por favor elige otro.',
+          error: 'Ya existe un negocio registrado con ese nombre. Por favor elige otro.',
         }
       }
 
       return { data: true, error: null }
     } catch (err) {
-      const message = err instanceof Error ? err.message : 'Error al verificar el nombre del estudio'
+      const message = err instanceof Error ? err.message : 'Error al verificar el nombre del negocio'
       return { data: false, error: message }
     }
   },
@@ -617,7 +617,7 @@ export const authService = {
       const customSlug = params.slug?.trim() || null
 
       if (!nombreNegocio) {
-        return { data: null, error: 'El nombre del negocio o estudio es obligatorio' }
+        return { data: null, error: 'El nombre del negocio es obligatorio' }
       }
       if (!email) {
         return { data: null, error: 'El correo electrónico es obligatorio' }
@@ -633,7 +633,7 @@ export const authService = {
       if (!checkNombre.data) {
         return {
           data: null,
-          error: checkNombre.error || 'Ya existe un estudio registrado con ese nombre. Por favor elige otro.',
+          error: checkNombre.error || 'Ya existe un negocio registrado con ese nombre. Por favor elige otro.',
         }
       }
 
@@ -683,7 +683,7 @@ export const authService = {
             return {
               data: null,
               error:
-                'Este correo ya está registrado. Ingresa tu contraseña actual para vincular el nuevo estudio.',
+                'Este correo ya está registrado. Ingresa tu contraseña actual para vincular el nuevo negocio.',
             }
           }
 
@@ -748,7 +748,7 @@ export const authService = {
       if (empresaError || !nuevaEmpresa) {
         const errorMessage =
           empresaError?.code === '23505'
-            ? 'Ya existe un estudio registrado con ese nombre. Por favor elige otro.'
+            ? 'Ya existe un negocio registrado con ese nombre. Por favor elige otro.'
             : empresaError?.message || 'Error al crear la empresa en el sistema'
 
         return {
@@ -845,7 +845,7 @@ export const authService = {
         error: null,
       }
     } catch (err) {
-      const message = err instanceof Error ? err.message : 'Error inesperado durante el registro del estudio'
+      const message = err instanceof Error ? err.message : 'Error inesperado durante el registro del negocio'
       return { data: null, error: message }
     }
   },
@@ -1144,7 +1144,7 @@ export const authService = {
 
       return { data: alumnos, error: null }
     } catch (err) {
-      const message = err instanceof Error ? err.message : 'Error al buscar alumnos'
+      const message = err instanceof Error ? err.message : 'Error al buscar clientes'
       return { data: null, error: message }
     }
   },

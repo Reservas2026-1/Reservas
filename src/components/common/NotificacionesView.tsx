@@ -114,7 +114,7 @@ export function NotificacionesView({
   currentUser,
   onNavigateTab,
 }: NotificacionesViewProps) {
-  const { currentPalette } = useBranding()
+  const { currentPalette, studioName, verticalConfig } = useBranding()
   const [notificaciones, setNotificaciones] = useState<NotificacionItem[]>([])
   const [loading, setLoading] = useState(true)
   const [procesandoTodas, setProcesandoTodas] = useState(false)
@@ -245,7 +245,7 @@ export function NotificacionesView({
             </div>
             <p className="text-xs sm:text-sm text-muted-foreground mt-0.5">
               {mode === 'admin'
-                ? 'Alertas operativas del estudio: nuevas reservas, comprobantes por aprobar y cancelaciones'
+                ? `Alertas operativas de ${studioName || verticalConfig.espacio}: nuevas reservas, comprobantes por aprobar y cancelaciones`
                 : 'Avisos personales sobre tus reservas, pagos aprobados y puntos'}
             </p>
           </div>

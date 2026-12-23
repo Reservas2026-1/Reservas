@@ -360,7 +360,7 @@ export const IndoorBikeMap: React.FC<IndoorBikeMapProps> = ({
           horaInicio: clase.hora_inicio.slice(0, 5),
           horaFin: clase.hora_fin.slice(0, 5),
           titulo: clase.titulo,
-          instructorNombre: clase.instructor?.nombre_completo || 'Coach del Estudio',
+          instructorNombre: clase.instructor?.nombre_completo || vertical.profesionalSingularLabel,
           cuposDisponibles: clase.cuposDisponibles,
           cuposOcupados: clase.cuposOcupados,
           capacidadTotal: clase.capacidadTotal,
@@ -704,7 +704,7 @@ export const IndoorBikeMap: React.FC<IndoorBikeMapProps> = ({
               horaInicio: claseSeleccionada.hora_inicio.slice(0, 5),
               horaFin: claseSeleccionada.hora_fin.slice(0, 5),
               titulo: claseSeleccionada.titulo,
-              instructorNombre: claseSeleccionada.instructor?.nombre_completo || 'Coach Master',
+              instructorNombre: claseSeleccionada.instructor?.nombre_completo || vertical.profesionalSingularLabel,
               cuposDisponibles: claseSeleccionada.cuposDisponibles,
               cuposOcupados: claseSeleccionada.cuposOcupados,
               capacidadTotal: claseSeleccionada.capacidadTotal,
@@ -895,7 +895,7 @@ export const IndoorBikeMap: React.FC<IndoorBikeMapProps> = ({
             <Calendar className="w-4 h-4 text-muted-foreground" />
             <input
               type="date"
-              aria-label="Seleccionar fecha de la clase"
+              aria-label={`Seleccionar fecha de la ${vertical.sesionSingular.toLowerCase()}`}
               value={fechaSeleccionada}
               onChange={(e) => handleCambiarFecha(e.target.value)}
               className="text-xs font-semibold bg-transparent outline-none cursor-pointer"
@@ -1705,7 +1705,8 @@ export const IndoorBikeMap: React.FC<IndoorBikeMapProps> = ({
                       <Sparkles className={`w-4 h-4 ${currentPalette.textClass}`} />
                     </div>
                     <div className="text-[10px] text-muted-foreground mt-0.5">
-                      Coach: {claseSeleccionada?.instructor?.nombre_completo || 'Coach Master'}
+                      {vertical.profesionalSingularLabel}:{' '}
+                      {claseSeleccionada?.instructor?.nombre_completo || 'Por asignar'}
                     </div>
                   </div>
                 </div>
@@ -2245,10 +2246,9 @@ export const IndoorBikeMap: React.FC<IndoorBikeMapProps> = ({
                     </span>
                   </div>
                   <div className="text-muted-foreground text-[11px] flex justify-between">
-                    <span>{vertical.key === 'belleza_spa' ? 'Barbero / Estilista:' : 'Instructor:'}</span>
+                    <span>{vertical.profesionalSingularLabel}:</span>
                     <span className="font-medium text-foreground">
-                      {claseSeleccionada.instructor?.nombre_completo ||
-                        (vertical.key === 'belleza_spa' ? 'Por asignar' : 'Coach Master')}
+                      {claseSeleccionada.instructor?.nombre_completo || 'Por asignar'}
                     </span>
                   </div>
                   <div className="text-muted-foreground text-[11px] flex justify-between">
@@ -2472,7 +2472,7 @@ export const IndoorBikeMap: React.FC<IndoorBikeMapProps> = ({
                   <span>¿Cómo funciona la asignación automática?</span>
                 </div>
                 <p>
-                  Si cualquier alumno de la clase cancela con <strong>más de 2 horas de anticipación</strong>, el cupo libre te será asignado automáticamente por orden de llegada en la fila.
+                  Si cualquier {vertical.clienteSingular.toLowerCase()} cancela con <strong>más de 2 horas de anticipación</strong>, el cupo libre te será asignado automáticamente por orden de llegada en la fila.
                 </p>
                 <p>
                   Recibirás una notificación instantánea y tu pase QR se generará sin necesidad de volver a ingresar.
@@ -2514,7 +2514,7 @@ export const IndoorBikeMap: React.FC<IndoorBikeMapProps> = ({
               <QRCode
                 value={reservaExitoData.codigo_qr || 'PASS-CONFIRMED-CYCLE'}
                 size={170}
-                label="Pase de Acceso para Check-in"
+                label={vertical.paseQrLabel}
                 isOffline={false}
               />
 

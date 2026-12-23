@@ -20,6 +20,7 @@ import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/com
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { useBranding } from '@/context/BrandingContext'
+import { getVerticalConfig } from '@/config/verticalsConfig'
 import { empresasService, type EstudioActivo, type RegistrarEstudioParams } from '@/services/empresasService'
 import { authService } from '@/services/authService'
 import { clasesService, type ClaseConOcupacion } from '@/services/clasesService'
@@ -428,13 +429,13 @@ export const EstudiosDirectoryView: React.FC<EstudiosDirectoryViewProps> = ({
           <div className="space-y-2 max-w-2xl">
             <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-primary/10 text-primary border border-primary/20">
               <Sparkles className="w-3.5 h-3.5" />
-              <span>Directorio Multi-Estudio</span>
+              <span>Directorio Multi-Negocio</span>
             </div>
             <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-foreground">
-              Explora Estudios y Centros Asociados
+              Explora Negocios y Centros Asociados
             </h1>
             <p className="text-xs sm:text-sm text-muted-foreground leading-relaxed">
-              Elige el estudio o centro donde quieres reservar hoy. Puedes cambiar de sede en
+              Elige el negocio o centro donde quieres reservar hoy. Puedes cambiar de sede en
               cualquier momento usando tu misma cuenta.
             </p>
           </div>
@@ -480,8 +481,8 @@ export const EstudiosDirectoryView: React.FC<EstudiosDirectoryViewProps> = ({
             <Input
               value={busqueda}
               onChange={(e) => setBusqueda(e.target.value)}
-              placeholder="Buscar estudio por nombre o dirección..."
-              aria-label="Buscar estudio por nombre o dirección"
+              placeholder="Buscar negocio por nombre o dirección..."
+              aria-label="Buscar negocio por nombre o dirección"
               className="pl-9 h-10 text-xs sm:text-sm w-full min-w-0"
             />
           </div>
@@ -573,7 +574,7 @@ export const EstudiosDirectoryView: React.FC<EstudiosDirectoryViewProps> = ({
           <Building2 className="w-4 h-4" />
           <span>
             Mostrando <strong>{estudiosFiltrados.length}</strong> de <strong>{estudios.length}</strong>{' '}
-            estudios activos
+            negocios activos
           </span>
         </div>
       </div>
@@ -583,7 +584,7 @@ export const EstudiosDirectoryView: React.FC<EstudiosDirectoryViewProps> = ({
         <div className="p-4 rounded-xl bg-destructive/10 border border-destructive/30 text-destructive text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="flex items-center gap-2">
             <AlertCircle className="w-4 h-4 shrink-0" />
-            <span>No pudimos cargar los estudios: {errorCarga}</span>
+            <span>No pudimos cargar los negocios: {errorCarga}</span>
           </div>
           <Button
             type="button"
@@ -606,7 +607,7 @@ export const EstudiosDirectoryView: React.FC<EstudiosDirectoryViewProps> = ({
       {loading ? (
         <div className="min-h-[300px] flex flex-col items-center justify-center gap-3 text-muted-foreground">
           <Loader2 className="w-8 h-8 animate-spin text-primary" />
-          <span className="text-xs font-semibold">Cargando catálogo de estudios...</span>
+          <span className="text-xs font-semibold">Cargando catálogo de negocios...</span>
         </div>
       ) : estudiosFiltrados.length === 0 ? (
         <Card className="border-dashed p-10 text-center space-y-3">
@@ -655,7 +656,7 @@ export const EstudiosDirectoryView: React.FC<EstudiosDirectoryViewProps> = ({
                     handleSeleccionarEstudio(estudio)
                   }
                 }}
-                aria-label={`Ingresar al estudio ${estudio.nombre}`}
+                aria-label={`Ingresar a ${estudio.nombre}`}
                 className={`group flex flex-col justify-between min-w-0 max-w-full transition-all duration-200 hover:shadow-lg hover:-translate-y-0.5 border overflow-hidden cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${esActivo ? 'ring-2 ring-primary border-primary shadow-sm bg-primary/5' : 'bg-card'
                   }`}
               >
@@ -778,7 +779,11 @@ export const EstudiosDirectoryView: React.FC<EstudiosDirectoryViewProps> = ({
                     className="w-full text-xs font-bold text-white shadow-sm hover:opacity-90 flex items-center justify-center gap-1.5 cursor-pointer"
                     style={{ backgroundColor: colorPrimario }}
                   >
-                    <span>{esActivo ? 'Reservar Clase' : 'Entrar al Estudio'}</span>
+                    <span>
+                      {esActivo
+                        ? `Reservar ${getVerticalConfig(estudio.tipo_negocio).sesionSingular}`
+                        : 'Entrar al negocio'}
+                    </span>
                     <ArrowRight className="w-3.5 h-3.5" />
                   </Button>
                 </div>
@@ -796,7 +801,7 @@ export const EstudiosDirectoryView: React.FC<EstudiosDirectoryViewProps> = ({
               <div className="flex items-center justify-between">
                 <CardTitle className="text-base flex items-center gap-2">
                   <Building2 className={`w-5 h-5 ${currentPalette.textClass}`} />
-                  Registrar Nuevo Estudio SaaS
+                  Registrar Nuevo Negocio SaaS
                 </CardTitle>
                 <button
                   type="button"
@@ -820,7 +825,7 @@ export const EstudiosDirectoryView: React.FC<EstudiosDirectoryViewProps> = ({
                 )}
 
                 <div className="space-y-1.5">
-                  <label className="font-semibold text-foreground">Nombre del Estudio *</label>
+                  <label className="font-semibold text-foreground">Nombre del Negocio *</label>
                   <Input
                     required
                     value={nuevoEstudio.nombre}
@@ -832,7 +837,7 @@ export const EstudiosDirectoryView: React.FC<EstudiosDirectoryViewProps> = ({
                         slug: prev.slug ? prev.slug : nombre.toLowerCase().replace(/[^a-z0-9]+/g, '-'),
                       }))
                     }}
-                    placeholder="Ej. Revolution Ride Cali"
+                    placeholder="Ej. Mi Negocio Central"
                     className="text-xs"
                   />
                 </div>
@@ -849,13 +854,13 @@ export const EstudiosDirectoryView: React.FC<EstudiosDirectoryViewProps> = ({
                           slug: e.target.value.toLowerCase().replace(/[^a-z0-9_-]/g, '-'),
                         }))
                       }
-                      placeholder="ej: revolution-ride-cali"
+                      placeholder="ej: mi-negocio-central"
                       className="text-xs font-mono"
                     />
                   </div>
 
                   <div className="space-y-1.5">
-                    <label className="font-semibold text-foreground">Capacidad Sala (Bicis)</label>
+                    <label className="font-semibold text-foreground">Capacidad / Cupos</label>
                     <Input
                       type="number"
                       min={5}
@@ -880,7 +885,7 @@ export const EstudiosDirectoryView: React.FC<EstudiosDirectoryViewProps> = ({
                       required
                       value={nuevoEstudio.email}
                       onChange={(e) => setNuevoEstudio((prev) => ({ ...prev, email: e.target.value }))}
-                      placeholder="admin@estudio.com"
+                      placeholder="admin@negocio.com"
                       className="text-xs"
                     />
                   </div>
@@ -952,12 +957,12 @@ export const EstudiosDirectoryView: React.FC<EstudiosDirectoryViewProps> = ({
                   {registrando ? (
                     <>
                       <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                      <span>Creando Estudio...</span>
+                      <span>Creando Negocio...</span>
                     </>
                   ) : (
                     <>
                       <CheckCircle2 className="w-3.5 h-3.5" />
-                      <span>Registrar Estudio</span>
+                      <span>Registrar Negocio</span>
                     </>
                   )}
                 </Button>
