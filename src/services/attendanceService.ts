@@ -191,21 +191,26 @@ export const attendanceService = {
   ): Promise<{ success: boolean; error: string | null }> {
     const { data: reservaActual } = await supabase
       .from('reservas')
-      .select('notas')
+      .select('notas, cliente_id')
       .eq('id', reservaId)
       .maybeSingle()
 
     const notasActuales = reservaActual?.notas || ''
+    const hasPagoEnSitio = Boolean(pagoEnSitio && pagoEnSitio.monto > 0)
     const updatePayload: {
       asistencia_confirmada: boolean
       estado: 'finalizada'
       notas?: string | null
+      total?: number
     } = {
       asistencia_confirmada: true,
       estado: 'finalizada',
     }
 
-    if (notasActuales.includes('[PAGO_PENDIENTE]')) {
+    if (hasPagoEnSitio && pagoEnSitio) {
+      updatePayload.notas = '[PAGO_EN_LOCAL_CONFIRMADO]'
+      updatePayload.total = pagoEnSitio.monto
+    } else if (notasActuales.includes('[PAGO_PENDIENTE]')) {
       const limpias = notasActuales
         .replace('[PAGO_PENDIENTE]', '[PAGO_EN_LOCAL_CONFIRMADO]')
         .trim()
@@ -221,7 +226,32 @@ export const attendanceService = {
       return { success: false, error: error.message }
     }
 
-    if (pagoEnSitio && pagoEnSitio.monto > 0) {
+    if (hasPagoEnSitio && pagoEnSitio) {
+      const fechaAhora = new Date().toISOString()
+
+      const pagoPayload: TablesInsert<'pagos'> = {
+        empresa_id: pagoEnSitio.empresaId,
+        cliente_id: reservaActual?.cliente_id ?? null,
+        reserva_id: reservaId,
+        plan_id: null,
+        monto: pagoEnSitio.monto,
+        metodo: pagoEnSitio.metodo,
+        estado: 'aprobado',
+        validado_por: pagoEnSitio.usuarioId || null,
+        notas: '[RESERVA_SUELTA] Pago confirmado en recepción',
+        fecha_pago: fechaAhora,
+      }
+
+      const { data: pagoInsertado, error: pagoErr } = await supabase
+        .from('pagos')
+        .insert(pagoPayload)
+        .select('id')
+        .single()
+
+      if (pagoErr) {
+        return { success: false, error: pagoErr.message }
+      }
+
       const movimiento: TablesInsert<'movimientos_caja'> = {
         empresa_id: pagoEnSitio.empresaId,
         tipo: 'ingreso',
@@ -232,8 +262,9 @@ export const attendanceService = {
           `Pago en sitio - ${pagoEnSitio.clienteNombre || 'Cliente'}`,
         usuario_id: pagoEnSitio.usuarioId ?? null,
         reserva_id: reservaId,
+        pago_id: pagoInsertado?.id ?? null,
         responsable: pagoEnSitio.clienteNombre || 'Recepción',
-        fecha: new Date().toISOString(),
+        fecha: fechaAhora,
       }
 
       const { error: movErr } = await supabase

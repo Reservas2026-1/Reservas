@@ -233,11 +233,11 @@ export const AsistenciasView: React.FC<AsistenciasViewProps> = ({ currentUser })
     if (!cobroModalAlumno) return
 
     const montoNumerico = Number(cobroMonto)
-    if (Number.isNaN(montoNumerico) || montoNumerico < 0) {
+    if (cobroMonto.trim() === '' || Number.isNaN(montoNumerico) || montoNumerico < 0) {
       toast({
         variant: 'destructive',
         title: 'Monto inválido',
-        description: 'Ingresa un monto válido para registrar el cobro en caja.',
+        description: 'Ingresa el monto cobrado o 0 si es cortesía.',
       })
       return
     }
@@ -816,7 +816,9 @@ export const AsistenciasView: React.FC<AsistenciasViewProps> = ({ currentUser })
 
             <form onSubmit={handleConfirmarCobroEnLocal} className="space-y-3">
               <div className="space-y-1.5">
-                <label className="text-xs font-bold text-foreground block">Método de pago</label>
+                <label className="text-xs font-bold text-foreground block">
+                  Método de pago final
+                </label>
                 <select
                   value={cobroMetodo}
                   onChange={(e) =>
@@ -825,13 +827,15 @@ export const AsistenciasView: React.FC<AsistenciasViewProps> = ({ currentUser })
                   className="w-full h-9 rounded-md border border-input bg-background px-3 text-xs font-medium"
                 >
                   <option value="efectivo">Efectivo</option>
-                  <option value="transferencia">Transferencia</option>
-                  <option value="tarjeta">Datáfono / Tarjeta</option>
+                  <option value="tarjeta">Datáfono</option>
+                  <option value="transferencia">Transferencia Nequi/Bancolombia</option>
                 </select>
               </div>
 
               <div className="space-y-1.5">
-                <label className="text-xs font-bold text-foreground block">Monto (COP)</label>
+                <label className="text-xs font-bold text-foreground block">
+                  Monto exacto cobrado ($)
+                </label>
                 <Input
                   type="number"
                   min={0}
@@ -841,6 +845,11 @@ export const AsistenciasView: React.FC<AsistenciasViewProps> = ({ currentUser })
                   onChange={(e) => setCobroMonto(e.target.value)}
                   className="h-9 text-xs font-mono font-bold"
                 />
+                {(cobroMonto.trim() === '' || Number(cobroMonto) <= 0) && (
+                  <p className="text-[11px] text-amber-600 dark:text-amber-400 font-medium">
+                    Ingresa el monto cobrado o 0 si es cortesía.
+                  </p>
+                )}
               </div>
 
               <div className="flex justify-end gap-2 pt-2">
@@ -864,7 +873,7 @@ export const AsistenciasView: React.FC<AsistenciasViewProps> = ({ currentUser })
                   ) : (
                     <CheckCircle2 className="w-3.5 h-3.5 mr-1" />
                   )}
-                  Confirmar y Cobrar
+                  Confirmar y Registrar Cobro
                 </Button>
               </div>
             </form>

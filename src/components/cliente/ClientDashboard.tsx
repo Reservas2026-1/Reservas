@@ -26,10 +26,13 @@ import {
   Loader2,
   Star,
   CalendarCheck,
+  Smartphone,
+  Upload,
 } from 'lucide-react'
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
+import { Input } from '@/components/ui/input'
 import { QRCode } from '@/components/ui/qr-code'
 import { useBranding } from '@/context/BrandingContext'
 import { getVerticalConfig, getVerticalIcon } from '@/config/verticalsConfig'
@@ -37,7 +40,9 @@ import { toast } from '@/components/ui/use-toast'
 import {
   reservasService,
   type ProximaReservaDetallada,
+  type ReservaPagoPendienteItem,
 } from '@/services/reservasService'
+import { pagosService } from '@/services/pagosService'
 import { tiqueterasService, type TiqueteraConPlan } from '@/services/tiqueterasService'
 import { clasesService } from '@/services/clasesService'
 import { offlineService, type ReservaPaseOffline } from '@/services/offlineService'
@@ -141,8 +146,15 @@ export const ClientDashboard: React.FC<ClientDashboardProps> = ({
   const [creditosDisponibles, setCreditosDisponibles] = useState<number>(0)
   const [tiqueteraActiva, setTiqueteraActiva] = useState<TiqueteraConPlan | null>(null)
 
-  // Próxima reserva
+  // Próxima reserva y citas con pago pendiente
   const [proximaReserva, setProximaReserva] = useState<ProximaReservaDetallada | null>(null)
+  const [reservasPendientesPago, setReservasPendientesPago] = useState<ReservaPagoPendienteItem[]>([])
+  const [pagoModalReserva, setPagoModalReserva] = useState<ReservaPagoPendienteItem | null>(null)
+  const [pagoMonto, setPagoMonto] = useState<string>('')
+  const [pagoReferencia, setPagoReferencia] = useState<string>('')
+  const [pagoComprobanteFile, setPagoComprobanteFile] = useState<File | null>(null)
+  const [pagoComprobantePreview, setPagoComprobantePreview] = useState<string | null>(null)
+  const [enviandoPago, setEnviandoPago] = useState<boolean>(false)
 
   // Resumen profesional (solo rol === 'instructor')
   const esProfesional = currentUser?.rol === 'instructor'
@@ -224,6 +236,159 @@ export const ClientDashboard: React.FC<ClientDashboardProps> = ({
 
   const clienteId = currentUser?.id || ''
 
+  const citasPendientesTransferencia = useMemo(
+    () =>
+      reservasPendientesPago.filter(
+        (r) =>
+          r.metodo_pendiente === 'transferencia' ||
+          (r.notas?.includes('[PAGO_PENDIENTE]') && r.notas?.includes('[METODO:transferencia]'))
+      ),
+    [reservasPendientesPago]
+  )
+
+  const proximaReservaPendienteTransferencia = useMemo(() => {
+    if (!proximaReserva) return null
+    const match = citasPendientesTransferencia.find((r) => r.id === proximaReserva.id)
+    if (match) return match
+    const notas = proximaReserva.raw_reserva?.notas || ''
+    if (notas.includes('[PAGO_PENDIENTE]') && notas.includes('[METODO:transferencia]')) {
+      return {
+        id: proximaReserva.id,
+        clase_titulo: proximaReserva.clase_titulo,
+        fecha: proximaReserva.fecha,
+        hora_inicio: proximaReserva.hora_inicio,
+        bicicleta_numero: proximaReserva.bicicleta_numero,
+        total: Number(proximaReserva.raw_reserva?.total || 0),
+        notas,
+        metodo_pendiente: 'transferencia' as const,
+      }
+    }
+    return null
+  }, [proximaReserva, citasPendientesTransferencia])
+
+  const handleAbrirModalPago = (reserva: ReservaPagoPendienteItem) => {
+    setPagoModalReserva(reserva)
+    setPagoMonto(reserva.total > 0 ? String(reserva.total) : '')
+    setPagoReferencia('')
+    setPagoComprobanteFile(null)
+    setPagoComprobantePreview(null)
+  }
+
+  const handlePagoComprobanteChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0] || null
+    if (!file) {
+      setPagoComprobanteFile(null)
+      setPagoComprobantePreview(null)
+      return
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      toast({
+        variant: 'destructive',
+        title: 'Archivo demasiado grande',
+        description: 'El comprobante no debe superar los 5 MB.',
+      })
+      return
+    }
+    setPagoComprobanteFile(file)
+    if (file.type.startsWith('image/')) {
+      const reader = new FileReader()
+      reader.onload = () => setPagoComprobantePreview(reader.result as string)
+      reader.readAsDataURL(file)
+    } else {
+      setPagoComprobantePreview(null)
+    }
+  }
+
+  const handleEnviarPagoPendiente = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!pagoModalReserva || !clienteId || !empresaId) return
+
+    const montoNum = Number(pagoMonto)
+    if (Number.isNaN(montoNum) || montoNum <= 0) {
+      toast({
+        variant: 'destructive',
+        title: 'Monto inválido',
+        description: 'Ingresa un monto transferido mayor a 0.',
+      })
+      return
+    }
+    if (pagoReferencia.trim().length < 4) {
+      toast({
+        variant: 'destructive',
+        title: 'Referencia inválida',
+        description: 'La referencia de transferencia debe tener al menos 4 caracteres.',
+      })
+      return
+    }
+    if (!pagoComprobanteFile) {
+      toast({
+        variant: 'destructive',
+        title: 'Comprobante requerido',
+        description: 'Debes adjuntar una imagen o PDF del comprobante.',
+      })
+      return
+    }
+
+    setEnviandoPago(true)
+    try {
+      const subidaRes = await pagosService.subirComprobante(
+        pagoComprobanteFile,
+        empresaId,
+        clienteId
+      )
+      if (!subidaRes.success || !subidaRes.url) {
+        toast({
+          variant: 'destructive',
+          title: 'Error al subir comprobante',
+          description: subidaRes.error || 'No se pudo cargar el archivo.',
+        })
+        return
+      }
+
+      const regRes = await pagosService.registrarPago({
+        empresaId,
+        clienteId,
+        planId: null,
+        reservaId: pagoModalReserva.id,
+        monto: montoNum,
+        metodo: 'transferencia',
+        comprobanteUrl: subidaRes.url,
+        referencia: pagoReferencia.trim(),
+        notas: '[RESERVA_SUELTA]',
+      })
+      if (regRes.error) {
+        toast({
+          variant: 'destructive',
+          title: 'Error al registrar pago',
+          description: regRes.error,
+        })
+        return
+      }
+
+      const valRes = await reservasService.marcarReservaPagoEnValidacion(
+        pagoModalReserva.id,
+        montoNum
+      )
+      if (!valRes.success) {
+        toast({
+          variant: 'destructive',
+          title: 'Aviso',
+          description: valRes.error || 'El pago fue enviado, pero no se pudo actualizar el estado de la cita.',
+        })
+      } else {
+        toast({
+          title: 'Comprobante enviado',
+          description: 'Tu pago quedó en validación. Aparecerá en el módulo de Pagos para aprobación.',
+        })
+      }
+
+      setPagoModalReserva(null)
+      await cargarTodosLosDatos()
+    } finally {
+      setEnviandoPago(false)
+    }
+  }
+
   // Cargar datos unificados del cliente
   const cargarTodosLosDatos = useCallback(async () => {
     if (!clienteId || !empresaId) {
@@ -248,9 +413,10 @@ export const ClientDashboard: React.FC<ClientDashboardProps> = ({
 
       const planId = tiq?.plan_id || undefined
 
-      // 2. Cargar Próxima Reserva y Gamificación en paralelo (Torneo Global + Plan Activo si existe)
+      // 2. Cargar Próxima Reserva, Citas con pago pendiente y Gamificación en paralelo
       const [
         proxRes,
+        pendientesPagoRes,
         progresoRes,
         rankingGlobalRes,
         titulosPodioRes,
@@ -260,6 +426,7 @@ export const ClientDashboard: React.FC<ClientDashboardProps> = ({
         reglasRes,
       ] = await Promise.all([
         reservasService.obtenerProximaReservaUsuario(clienteId, empresaId),
+        reservasService.obtenerReservasPagoPendienteUsuario(clienteId, empresaId),
         gamificacionService.obtenerProgresoGamificacion(clienteId, empresaId),
         gamificacionService.obtenerRankingPorPlan(empresaId, 'global', clienteId),
         gamificacionService.obtenerTitulosPodio(empresaId),
@@ -277,6 +444,8 @@ export const ClientDashboard: React.FC<ClientDashboardProps> = ({
       } else {
         setProximaReserva(null)
       }
+
+      setReservasPendientesPago(pendientesPagoRes.data || [])
 
       if (progresoRes.data) {
         setProgresoGami(progresoRes.data)
@@ -916,13 +1085,26 @@ export const ClientDashboard: React.FC<ClientDashboardProps> = ({
                         </div>
                       </div>
 
-                      <Button
-                        onClick={() => setShowQrModal(true)}
-                        className={`h-9 px-4 font-bold text-xs gap-1.5 ${currentPalette.bgClass} text-white shadow-xs hover:opacity-95`}
-                      >
-                        <QrIcon className="w-4 h-4" />
-                        <span>Mostrar mi Pase QR</span>
-                      </Button>
+                      <div className="flex flex-wrap items-center gap-2">
+                        {proximaReservaPendienteTransferencia && (
+                          <Button
+                            type="button"
+                            variant="outline"
+                            onClick={() => handleAbrirModalPago(proximaReservaPendienteTransferencia)}
+                            className="h-9 px-3 font-bold text-xs gap-1.5 border-purple-500/40 text-purple-600 dark:text-purple-400 hover:bg-purple-500/10"
+                          >
+                            <Upload className="w-3.5 h-3.5" />
+                            <span>Registrar pago / Subir comprobante</span>
+                          </Button>
+                        )}
+                        <Button
+                          onClick={() => setShowQrModal(true)}
+                          className={`h-9 px-4 font-bold text-xs gap-1.5 ${currentPalette.bgClass} text-white shadow-xs hover:opacity-95`}
+                        >
+                          <QrIcon className="w-4 h-4" />
+                          <span>Mostrar mi Pase QR</span>
+                        </Button>
+                      </div>
                     </div>
                   </div>
                 ) : (
@@ -952,6 +1134,58 @@ export const ClientDashboard: React.FC<ClientDashboardProps> = ({
                 )}
               </CardContent>
             </Card>
+
+            {citasPendientesTransferencia.length > 0 && (
+              <Card className="border-purple-500/30 shadow-sm overflow-hidden">
+                <CardHeader className="bg-purple-500/5 pb-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <CardTitle className="text-base font-bold flex items-center gap-2">
+                      <Smartphone className="w-4 h-4 text-purple-600 dark:text-purple-400" />
+                      <span>Citas con pago pendiente por transferencia</span>
+                    </CardTitle>
+                    <Badge variant="secondary" className="text-xs font-bold">
+                      {citasPendientesTransferencia.length}
+                    </Badge>
+                  </div>
+                </CardHeader>
+                <CardContent className="pt-4 space-y-2.5">
+                  {citasPendientesTransferencia.map((cita) => (
+                    <div
+                      key={cita.id}
+                      className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3 rounded-xl border bg-card"
+                    >
+                      <div className="space-y-0.5">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="text-sm font-bold text-foreground">
+                            {cita.clase_titulo}
+                          </span>
+                          <Badge variant="outline" className="text-[11px]">
+                            {vertical.recursoSingular} #{cita.bicicleta_numero || '1'}
+                          </Badge>
+                          {cita.total > 0 && (
+                            <Badge variant="secondary" className="text-[11px] font-mono">
+                              ${cita.total.toLocaleString('es-CO')}
+                            </Badge>
+                          )}
+                        </div>
+                        <p className="text-xs text-muted-foreground">
+                          {cita.fecha} • {cita.hora_inicio}
+                        </p>
+                      </div>
+                      <Button
+                        type="button"
+                        size="sm"
+                        onClick={() => handleAbrirModalPago(cita)}
+                        className="h-8 px-3 font-bold text-xs gap-1.5 bg-purple-600 hover:bg-purple-700 text-white shrink-0"
+                      >
+                        <Upload className="w-3.5 h-3.5" />
+                        <span>Registrar pago / Subir comprobante</span>
+                      </Button>
+                    </div>
+                  ))}
+                </CardContent>
+              </Card>
+            )}
           </div>
         )}
 
@@ -1448,6 +1682,58 @@ export const ClientDashboard: React.FC<ClientDashboardProps> = ({
                 )}
               </CardContent>
             </Card>
+
+            {citasPendientesTransferencia.length > 0 && (
+              <Card className="border-purple-500/30 shadow-sm overflow-hidden">
+                <CardHeader className="bg-purple-500/5 pb-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <CardTitle className="text-base font-bold flex items-center gap-2">
+                      <Smartphone className="w-4 h-4 text-purple-600 dark:text-purple-400" />
+                      <span>Citas con pago pendiente por transferencia</span>
+                    </CardTitle>
+                    <Badge variant="secondary" className="text-xs font-bold">
+                      {citasPendientesTransferencia.length}
+                    </Badge>
+                  </div>
+                </CardHeader>
+                <CardContent className="pt-4 space-y-2.5">
+                  {citasPendientesTransferencia.map((cita) => (
+                    <div
+                      key={cita.id}
+                      className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3 rounded-xl border bg-card"
+                    >
+                      <div className="space-y-0.5">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="text-sm font-bold text-foreground">
+                            {cita.clase_titulo}
+                          </span>
+                          <Badge variant="outline" className="text-[11px]">
+                            {vertical.recursoSingular} #{cita.bicicleta_numero || '1'}
+                          </Badge>
+                          {cita.total > 0 && (
+                            <Badge variant="secondary" className="text-[11px] font-mono">
+                              ${cita.total.toLocaleString('es-CO')}
+                            </Badge>
+                          )}
+                        </div>
+                        <p className="text-xs text-muted-foreground">
+                          {cita.fecha} • {cita.hora_inicio}
+                        </p>
+                      </div>
+                      <Button
+                        type="button"
+                        size="sm"
+                        onClick={() => handleAbrirModalPago(cita)}
+                        className="h-8 px-3 font-bold text-xs gap-1.5 bg-purple-600 hover:bg-purple-700 text-white shrink-0"
+                      >
+                        <Upload className="w-3.5 h-3.5" />
+                        <span>Registrar pago / Subir comprobante</span>
+                      </Button>
+                    </div>
+                  ))}
+                </CardContent>
+              </Card>
+            )}
           </div>
         )}
 
@@ -1662,6 +1948,130 @@ export const ClientDashboard: React.FC<ClientDashboardProps> = ({
               Cerrar
             </Button>
           </div>
+        </div>
+      )}
+
+      {/* ============================================================ */}
+      {/* MODAL COMPACTO: REGISTRAR PAGO POR TRANSFERENCIA             */}
+      {/* ============================================================ */}
+      {pagoModalReserva && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4"
+        >
+          <Card className="w-full max-w-md shadow-2xl border-purple-500/30 bg-card overflow-hidden">
+            <CardHeader className="pb-3 border-b bg-purple-500/5 flex flex-row items-center justify-between">
+              <div>
+                <CardTitle className="text-base font-bold flex items-center gap-2">
+                  <Smartphone className="w-4 h-4 text-purple-600 dark:text-purple-400" />
+                  <span>Registrar pago / Subir comprobante</span>
+                </CardTitle>
+                <CardDescription className="text-xs mt-0.5">
+                  {pagoModalReserva.clase_titulo} • {pagoModalReserva.fecha} {pagoModalReserva.hora_inicio}
+                </CardDescription>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPagoModalReserva(null)}
+                disabled={enviandoPago}
+                className="text-muted-foreground hover:text-foreground p-1"
+                aria-label="Cerrar modal"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </CardHeader>
+            <form onSubmit={handleEnviarPagoPendiente}>
+              <CardContent className="pt-4 space-y-3">
+                <div className="space-y-1">
+                  <label className="text-xs font-bold text-foreground block">
+                    Monto transferido ($)
+                  </label>
+                  <Input
+                    type="number"
+                    min={1}
+                    step={100}
+                    required
+                    value={pagoMonto}
+                    onChange={(e) => setPagoMonto(e.target.value)}
+                    placeholder="Ej: 35000"
+                    className="h-9 text-xs font-mono font-bold"
+                  />
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-xs font-bold text-foreground block">
+                    Referencia de transferencia (mín. 4 caracteres)
+                  </label>
+                  <Input
+                    type="text"
+                    required
+                    minLength={4}
+                    value={pagoReferencia}
+                    onChange={(e) => setPagoReferencia(e.target.value)}
+                    placeholder="Ej: 839201"
+                    className="h-9 text-xs font-mono"
+                  />
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-xs font-bold text-foreground block">
+                    Comprobante (Imagen o PDF)
+                  </label>
+                  <label className="flex items-center gap-2 p-2.5 rounded-md border border-dashed border-border bg-background hover:bg-muted/40 cursor-pointer text-xs">
+                    <Upload className="w-4 h-4 text-muted-foreground shrink-0" />
+                    <span className="truncate">
+                      {pagoComprobanteFile
+                        ? pagoComprobanteFile.name
+                        : 'Seleccionar imagen o PDF del comprobante'}
+                    </span>
+                    <input
+                      type="file"
+                      accept="image/*,.pdf"
+                      onChange={handlePagoComprobanteChange}
+                      className="hidden"
+                    />
+                  </label>
+                  {pagoComprobantePreview && (
+                    <img
+                      src={pagoComprobantePreview}
+                      alt="Vista previa comprobante"
+                      className="mt-2 max-h-28 rounded border object-contain"
+                    />
+                  )}
+                </div>
+              </CardContent>
+              <div className="p-4 border-t bg-muted/20 flex justify-end gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setPagoModalReserva(null)}
+                  disabled={enviandoPago}
+                >
+                  Cancelar
+                </Button>
+                <Button
+                  type="submit"
+                  size="sm"
+                  disabled={enviandoPago}
+                  className="bg-purple-600 hover:bg-purple-700 text-white font-bold text-xs gap-1.5"
+                >
+                  {enviandoPago ? (
+                    <>
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      <span>Enviando...</span>
+                    </>
+                  ) : (
+                    <>
+                      <CheckCircle2 className="w-3.5 h-3.5" />
+                      <span>Enviar comprobante</span>
+                    </>
+                  )}
+                </Button>
+              </div>
+            </form>
+          </Card>
         </div>
       )}
     </div>

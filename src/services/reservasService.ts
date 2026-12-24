@@ -59,6 +59,17 @@ export interface ProximaReservaDetallada {
   raw_reserva?: Tables<'reservas'>
 }
 
+export interface ReservaPagoPendienteItem {
+  id: string
+  clase_titulo: string
+  fecha: string
+  hora_inicio: string
+  bicicleta_numero: number
+  total: number
+  notas: string | null
+  metodo_pendiente: 'transferencia' | 'efectivo'
+}
+
 
 export interface ServiceResponse<T> {
   data: T | null
@@ -1951,15 +1962,18 @@ export const reservasService = {
   },
 
   /**
-   * Marca una reserva con pago pendiente en sitio ('[PAGO_PENDIENTE]') y opcionalmente actualiza su total.
+   * Marca una reserva con pago pendiente en sitio ('[PAGO_PENDIENTE]') y el método elegido,
+   * y opcionalmente actualiza su total.
    */
   async marcarReservaPagoPendiente(
     reservaId: string,
-    monto?: number
+    monto?: number,
+    metodo?: 'efectivo' | 'transferencia'
   ): Promise<{ success: boolean; error: string | null }> {
     try {
+      const metodoTag = metodo || 'efectivo'
       const payload: { notas: string; total?: number } = {
-        notas: '[PAGO_PENDIENTE]',
+        notas: `[PAGO_PENDIENTE] [METODO:${metodoTag}]`,
       }
 
       if (typeof monto === 'number' && monto > 0) {
@@ -1982,7 +1996,105 @@ export const reservasService = {
       return { success: false, error: message }
     }
   },
+
+  /**
+   * Marca una reserva con pago en validación ('[PAGO_EN_VALIDACION]') cuando el usuario
+   * sube su comprobante para que ya no aparezca pendiente en Mi Dashboard.
+   */
+  async marcarReservaPagoEnValidacion(
+    reservaId: string,
+    monto?: number
+  ): Promise<{ success: boolean; error: string | null }> {
+    try {
+      const payload: { notas: string; total?: number } = {
+        notas: '[PAGO_EN_VALIDACION]',
+      }
+
+      if (typeof monto === 'number' && monto > 0) {
+        payload.total = monto
+      }
+
+      const { error } = await supabase
+        .from('reservas')
+        .update(payload)
+        .eq('id', reservaId)
+
+      if (error) {
+        return { success: false, error: error.message }
+      }
+
+      return { success: true, error: null }
+    } catch (err) {
+      const message =
+        err instanceof Error ? err.message : 'Error al marcar reserva con pago en validación'
+      return { success: false, error: message }
+    }
+  },
+
+  /**
+   * Obtiene las reservas activas de un usuario que tienen pago pendiente ('[PAGO_PENDIENTE]').
+   */
+  async obtenerReservasPagoPendienteUsuario(
+    clienteId: string,
+    empresaId: string
+  ): Promise<{ data: ReservaPagoPendienteItem[]; error: string | null }> {
+    try {
+      if (!clienteId?.trim() || !empresaId?.trim()) {
+        return { data: [], error: 'clienteId y empresaId son requeridos' }
+      }
+
+      const { data, error } = await supabase
+        .from('reservas')
+        .select(`
+          id,
+          total,
+          notas,
+          clase:clases(titulo, fecha, hora_inicio, hora_fin),
+          bicicleta:bicicletas(numero)
+        `)
+        .eq('cliente_id', clienteId.trim())
+        .eq('empresa_id', empresaId.trim())
+        .neq('estado', 'cancelada')
+        .ilike('notas', '%[PAGO_PENDIENTE]%')
+        .order('created_at', { ascending: false })
+
+      if (error) {
+        return { data: [], error: error.message }
+      }
+
+      const items: ReservaPagoPendienteItem[] = (data || []).map((row) => {
+        const clase = row.clase as unknown as {
+          titulo?: string
+          fecha?: string
+          hora_inicio?: string
+          hora_fin?: string
+        } | null
+        const bicicleta = row.bicicleta as unknown as { numero?: number } | null
+        const notas = row.notas ?? null
+
+        return {
+          id: row.id,
+          clase_titulo: clase?.titulo || 'Sesión',
+          fecha: clase?.fecha || '',
+          hora_inicio: clase?.hora_inicio || '',
+          bicicleta_numero: bicicleta?.numero ?? 0,
+          total: Number(row.total || 0),
+          notas,
+          metodo_pendiente: notas?.includes('[METODO:transferencia]') ? 'transferencia' : 'efectivo',
+        }
+      })
+
+      return { data: items, error: null }
+    } catch (err) {
+      const message =
+        err instanceof Error ? err.message : 'Error al obtener reservas con pago pendiente'
+      return { data: [], error: message }
+    }
+  },
 }
 
 export const obtenerProximaReservaUsuario = reservasService.obtenerProximaReservaUsuario.bind(reservasService)
+export const marcarReservaPagoPendiente = reservasService.marcarReservaPagoPendiente.bind(reservasService)
+export const marcarReservaPagoEnValidacion = reservasService.marcarReservaPagoEnValidacion.bind(reservasService)
+export const obtenerReservasPagoPendienteUsuario = reservasService.obtenerReservasPagoPendienteUsuario.bind(reservasService)
 
