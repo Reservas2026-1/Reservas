@@ -363,6 +363,21 @@ export const PaymentValidation: React.FC<PaymentValidationProps> = ({
                           <Badge variant="secondary" className="text-[10px] uppercase font-bold">
                             {pago.metodo}
                           </Badge>
+                          {!pago.plan_id || pago.notas?.includes('[RESERVA_SUELTA]') ? (
+                            <Badge
+                              variant="outline"
+                              className="text-[10px] font-bold bg-amber-500/15 text-amber-700 dark:text-amber-400 border-amber-500/30"
+                            >
+                              Reserva Suelta
+                            </Badge>
+                          ) : (
+                            <Badge
+                              variant="outline"
+                              className="text-[10px] font-bold bg-blue-500/15 text-blue-700 dark:text-blue-400 border-blue-500/30"
+                            >
+                              Plan / Paquete
+                            </Badge>
+                          )}
                           <span className="text-xs font-mono text-muted-foreground">
                             Ref: #{pago.referencia_transaccion || pago.id.slice(0, 8)}
                           </span>
@@ -548,6 +563,21 @@ export const PaymentValidation: React.FC<PaymentValidationProps> = ({
                           <Badge variant="outline" className="text-[10px] uppercase">
                             {p.metodo}
                           </Badge>
+                          {!p.plan_id || p.notas?.includes('[RESERVA_SUELTA]') ? (
+                            <Badge
+                              variant="outline"
+                              className="text-[10px] font-bold bg-amber-500/15 text-amber-700 dark:text-amber-400 border-amber-500/30"
+                            >
+                              Reserva Suelta
+                            </Badge>
+                          ) : (
+                            <Badge
+                              variant="outline"
+                              className="text-[10px] font-bold bg-blue-500/15 text-blue-700 dark:text-blue-400 border-blue-500/30"
+                            >
+                              Plan / Paquete
+                            </Badge>
+                          )}
                           {p.referencia_transaccion && (
                             <span className="font-mono text-muted-foreground">
                               #{p.referencia_transaccion}

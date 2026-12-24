@@ -1949,6 +1949,39 @@ export const reservasService = {
       return { data: null, error: message }
     }
   },
+
+  /**
+   * Marca una reserva con pago pendiente en sitio ('[PAGO_PENDIENTE]') y opcionalmente actualiza su total.
+   */
+  async marcarReservaPagoPendiente(
+    reservaId: string,
+    monto?: number
+  ): Promise<{ success: boolean; error: string | null }> {
+    try {
+      const payload: { notas: string; total?: number } = {
+        notas: '[PAGO_PENDIENTE]',
+      }
+
+      if (typeof monto === 'number' && monto > 0) {
+        payload.total = monto
+      }
+
+      const { error } = await supabase
+        .from('reservas')
+        .update(payload)
+        .eq('id', reservaId)
+
+      if (error) {
+        return { success: false, error: error.message }
+      }
+
+      return { success: true, error: null }
+    } catch (err) {
+      const message =
+        err instanceof Error ? err.message : 'Error al marcar reserva con pago pendiente'
+      return { success: false, error: message }
+    }
+  },
 }
 
 export const obtenerProximaReservaUsuario = reservasService.obtenerProximaReservaUsuario.bind(reservasService)

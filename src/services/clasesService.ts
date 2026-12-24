@@ -771,7 +771,12 @@ export const clasesService = {
       const atencionesPorInstructor = new Map<string, number>()
       for (const reserva of reservasRes.data || []) {
         if (!reserva.clase_id) continue
-        if (reserva.asistencia_confirmada !== true && reserva.estado !== 'finalizada') {
+        const estadoStr = reserva.estado as string
+        if (
+          reserva.asistencia_confirmada !== true &&
+          estadoStr !== 'asistida' &&
+          estadoStr !== 'completada'
+        ) {
           continue
         }
         const instructorId = claseToInstructor.get(reserva.clase_id)
@@ -880,10 +885,11 @@ export const clasesService = {
       const citasHoy: CitaProximaProfesional[] = []
 
       for (const r of reservas || []) {
+        const estadoStr = r.estado as string
         if (
           r.asistencia_confirmada === true ||
-          r.estado === 'finalizada' ||
-          r.estado === 'confirmada'
+          estadoStr === 'asistida' ||
+          estadoStr === 'completada'
         ) {
           atenciones_realizadas += 1
         }

@@ -19,6 +19,9 @@ import {
   X,
   RotateCcw,
   Building2,
+  Smartphone,
+  Upload,
+  Banknote,
 } from 'lucide-react'
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
@@ -36,6 +39,7 @@ import {
 } from '@/services/clasesService'
 import { reservasService, type CrearReservaParams } from '@/services/reservasService'
 import { tiqueterasService, type TiqueteraConPlan } from '@/services/tiqueterasService'
+import { pagosService } from '@/services/pagosService'
 import { offlineService } from '@/services/offlineService'
 import type { Tables, CrearReservaSeguraResponse } from '@/types/database'
 
@@ -184,6 +188,17 @@ export const IndoorBikeMap: React.FC<IndoorBikeMapProps> = ({
   const [bicicletas, setBicicletas] = useState<BicicletaOcupacion[]>([])
   const [selectedBici, setSelectedBici] = useState<BicicletaOcupacion | null>(null)
   const [tiqueteraActiva, setTiqueteraActiva] = useState<TiqueteraConPlan | null>(null)
+  const [precioSesionSuelta, setPrecioSesionSuelta] = useState<number>(0)
+  const [datosPagoEmpresa] = useState<{
+    nequi?: string | null
+    bancolombia?: string | null
+    titular?: string | null
+    instrucciones?: string | null
+  } | null>(null)
+  const [metodoPagoSuelta, setMetodoPagoSuelta] = useState<'efectivo' | 'transferencia'>('efectivo')
+  const [referenciaPago, setReferenciaPago] = useState<string>('')
+  const [comprobanteFile, setComprobanteFile] = useState<File | null>(null)
+  const [comprobantePreview, setComprobantePreview] = useState<string | null>(null)
 
   // Planificación semanal y doble filtro combinable (Franja Horaria + Cancha/Salón/Clase)
   const cantidadReservas = 1
@@ -484,7 +499,7 @@ export const IndoorBikeMap: React.FC<IndoorBikeMapProps> = ({
     }
   }
 
-  // 2. Cargar tiquetera activa del cliente para saber sus créditos
+  // 2. Cargar tiquetera activa del cliente y tarifa de sesión suelta / datos de pago
   useEffect(() => {
     const cargarTiquetera = async () => {
       if (!currentUser?.id) return
@@ -492,6 +507,8 @@ export const IndoorBikeMap: React.FC<IndoorBikeMapProps> = ({
         const res = await tiqueterasService.getTiqueteraActiva(currentUser.id, empresaId)
         if (res.data) {
           setTiqueteraActiva(res.data)
+        } else {
+          setTiqueteraActiva(null)
         }
       } catch (e) {
         console.warn('Error al consultar tiquetera activa:', e)
@@ -499,6 +516,26 @@ export const IndoorBikeMap: React.FC<IndoorBikeMapProps> = ({
     }
     cargarTiquetera()
   }, [currentUser?.id, empresaId])
+
+  useEffect(() => {
+    let cancelled = false
+    const cargarTarifaYDatosPago = async () => {
+      if (!empresaId) return
+      try {
+        const planesRes = await pagosService.getPlanesEmpresa(empresaId)
+        if (!cancelled) {
+          const planSuelto = (planesRes.data || []).find((p) => p.creditos === 1)
+          setPrecioSesionSuelta(planSuelto?.precio ?? 0)
+        }
+      } catch (e) {
+        console.warn('Error al consultar tarifa de sesión suelta:', e)
+      }
+    }
+    void cargarTarifaYDatosPago()
+    return () => {
+      cancelled = true
+    }
+  }, [empresaId])
 
   // 3. Cargar la grilla de bicicletas para la clase seleccionada
   useEffect(() => {
@@ -618,11 +655,48 @@ export const IndoorBikeMap: React.FC<IndoorBikeMapProps> = ({
     setSelectedBici(bike)
   }
 
+  const tieneTiqueteraActiva = Boolean(
+    tiqueteraActiva && (tiqueteraActiva.creditos_disponibles ?? 0) > 0
+  )
+
+  const formatCOP = (valor: number) =>
+    new Intl.NumberFormat('es-CO', {
+      style: 'currency',
+      currency: 'COP',
+      maximumFractionDigits: 0,
+    }).format(valor)
+
   // Abrir modal de confirmación
   const handleAbrirConfirmacion = () => {
     if (!selectedBici || !claseSeleccionada) return
     setErrorReserva(null)
+    setMetodoPagoSuelta('efectivo')
+    setReferenciaPago('')
+    setComprobanteFile(null)
+    setComprobantePreview(null)
     setShowConfirmModal(true)
+  }
+
+  const handleComprobanteChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0] || null
+    if (!file) {
+      setComprobanteFile(null)
+      setComprobantePreview(null)
+      return
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      setErrorReserva('El comprobante no debe superar los 5 MB.')
+      return
+    }
+    setErrorReserva(null)
+    setComprobanteFile(file)
+    if (file.type.startsWith('image/')) {
+      const reader = new FileReader()
+      reader.onload = () => setComprobantePreview(reader.result as string)
+      reader.readAsDataURL(file)
+    } else {
+      setComprobantePreview(null)
+    }
   }
 
   // Inscribirse a la lista de espera cuando la clase está llena
@@ -687,6 +761,17 @@ export const IndoorBikeMap: React.FC<IndoorBikeMapProps> = ({
     e.preventDefault()
     if (!selectedBici || !claseSeleccionada) return
 
+    if (!tieneTiqueteraActiva && metodoPagoSuelta === 'transferencia') {
+      if (!comprobanteFile) {
+        setErrorReserva('Debes adjuntar el comprobante de transferencia para confirmar.')
+        return
+      }
+      if (referenciaPago.trim().length < 4) {
+        setErrorReserva('Ingresa una referencia de transferencia de al menos 4 caracteres.')
+        return
+      }
+    }
+
     setBookingInProgress(true)
     setErrorReserva(null)
 
@@ -713,6 +798,27 @@ export const IndoorBikeMap: React.FC<IndoorBikeMapProps> = ({
           ]
 
     try {
+      let comprobanteUrlSubida: string | null = null
+      if (!tieneTiqueteraActiva && metodoPagoSuelta === 'transferencia' && comprobanteFile) {
+        const subidaRes = await pagosService.subirComprobante(
+          comprobanteFile,
+          empresaId,
+          currentUser?.id || 'invitado'
+        )
+        if (!subidaRes.success || !subidaRes.url) {
+          const msg = subidaRes.error || 'No se pudo subir el comprobante de transferencia.'
+          setErrorReserva(msg)
+          toast({
+            variant: 'destructive',
+            title: 'Error subiendo comprobante',
+            description: msg,
+          })
+          setBookingInProgress(false)
+          return
+        }
+        comprobanteUrlSubida = subidaRes.url
+      }
+
       let respuestaExitosa: CrearReservaSeguraResponse | null = null
 
       for (const bloque of bloquesAConfirmar) {
@@ -726,7 +832,7 @@ export const IndoorBikeMap: React.FC<IndoorBikeMapProps> = ({
           clienteDocumento: documento.trim(),
           clienteTelefono: telefono.trim(),
           clienteEmail: email.trim() || null,
-          tiqueteraId: tiqueteraActiva?.id || null,
+          tiqueteraId: tieneTiqueteraActiva ? tiqueteraActiva?.id || null : null,
         }
 
         const res = await reservasService.crearReserva(params)
@@ -741,6 +847,27 @@ export const IndoorBikeMap: React.FC<IndoorBikeMapProps> = ({
           })
           setBookingInProgress(false)
           return
+        }
+
+        if (!tieneTiqueteraActiva && res.data.reserva_id) {
+          if (metodoPagoSuelta === 'efectivo') {
+            await reservasService.marcarReservaPagoPendiente(
+              res.data.reserva_id,
+              precioSesionSuelta
+            )
+          } else {
+            await pagosService.registrarPago({
+              empresaId,
+              clienteId: currentUser?.id || '',
+              planId: null,
+              reservaId: res.data.reserva_id,
+              monto: precioSesionSuelta,
+              metodo: 'transferencia',
+              comprobanteUrl: comprobanteUrlSubida,
+              referencia: referenciaPago.trim(),
+              notas: '[RESERVA_SUELTA]',
+            })
+          }
         }
 
         respuestaExitosa = res.data
@@ -2409,14 +2536,150 @@ export const IndoorBikeMap: React.FC<IndoorBikeMapProps> = ({
                   </div>
                 </div>
 
-                <div className="p-2.5 rounded-lg border bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 text-[11px] flex items-center justify-between">
-                  <span>Saldo a descontar:</span>
-                  <span className="font-bold">
-                    {selectedBloques.length > 1
-                      ? `${selectedBloques.length} Créditos de Tiquetera`
-                      : '1 Crédito de Tiquetera'}
-                  </span>
-                </div>
+                {tieneTiqueteraActiva ? (
+                  <div className="p-2.5 rounded-lg border bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 text-[11px] flex items-center justify-between">
+                    <span>Saldo a descontar:</span>
+                    <span className="font-bold">
+                      {selectedBloques.length > 1
+                        ? `${selectedBloques.length} Créditos de Tiquetera`
+                        : '1 Crédito de Tiquetera'}
+                    </span>
+                  </div>
+                ) : (
+                  <div className="space-y-3 pt-1 border-t">
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-bold text-foreground">
+                        Pago por {vertical.sesionSingular.toLowerCase()} suelta
+                      </span>
+                      <Badge variant="secondary" className="text-[11px] font-bold">
+                        {precioSesionSuelta > 0
+                          ? formatCOP(precioSesionSuelta * Math.max(1, selectedBloques.length))
+                          : 'Tarifa en sede'}
+                      </Badge>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setMetodoPagoSuelta('efectivo')
+                          setErrorReserva(null)
+                        }}
+                        className={`p-2.5 rounded-lg border text-left transition-all flex items-start gap-2 ${
+                          metodoPagoSuelta === 'efectivo'
+                            ? `border-primary bg-primary/10 ring-1 ring-primary`
+                            : 'border-border hover:bg-muted/50'
+                        }`}
+                      >
+                        <Banknote className="w-4 h-4 shrink-0 mt-0.5 text-emerald-600" />
+                        <div>
+                          <div className="font-bold text-[11px] text-foreground">
+                            Pagar en el local
+                          </div>
+                          <div className="text-[10px] text-muted-foreground">
+                            Efectivo / Datáfono
+                          </div>
+                        </div>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setMetodoPagoSuelta('transferencia')
+                          setErrorReserva(null)
+                        }}
+                        className={`p-2.5 rounded-lg border text-left transition-all flex items-start gap-2 ${
+                          metodoPagoSuelta === 'transferencia'
+                            ? `border-primary bg-primary/10 ring-1 ring-primary`
+                            : 'border-border hover:bg-muted/50'
+                        }`}
+                      >
+                        <Smartphone className="w-4 h-4 shrink-0 mt-0.5 text-purple-600" />
+                        <div>
+                          <div className="font-bold text-[11px] text-foreground">
+                            Transferencia
+                          </div>
+                          <div className="text-[10px] text-muted-foreground">
+                            Nequi / Bancolombia
+                          </div>
+                        </div>
+                      </button>
+                    </div>
+
+                    {metodoPagoSuelta === 'transferencia' && (
+                      <div className="space-y-2.5 p-3 rounded-lg border bg-purple-500/5 border-purple-500/20">
+                        <div className="text-[11px] space-y-1">
+                          <div className="font-bold text-foreground">
+                            Datos de transferencia ({studioName})
+                          </div>
+                          {datosPagoEmpresa?.nequi && (
+                            <div className="flex justify-between font-mono">
+                              <span className="text-muted-foreground font-sans">Nequi:</span>
+                              <span className="font-bold">{datosPagoEmpresa.nequi}</span>
+                            </div>
+                          )}
+                          {datosPagoEmpresa?.bancolombia && (
+                            <div className="flex justify-between font-mono">
+                              <span className="text-muted-foreground font-sans">Bancolombia:</span>
+                              <span className="font-bold">{datosPagoEmpresa.bancolombia}</span>
+                            </div>
+                          )}
+                          {datosPagoEmpresa?.titular && (
+                            <div className="text-[10px] text-muted-foreground">
+                              Titular: {datosPagoEmpresa.titular}
+                            </div>
+                          )}
+                          {!datosPagoEmpresa?.nequi && !datosPagoEmpresa?.bancolombia && (
+                            <div className="text-[10px] text-muted-foreground">
+                              Realiza la transferencia a la cuenta autorizada de {studioName} y adjunta tu comprobante.
+                            </div>
+                          )}
+                        </div>
+
+                        <div>
+                          <label className="text-[11px] font-semibold text-foreground block mb-1">
+                            Referencia de transferencia (mín. 4 caracteres)
+                          </label>
+                          <Input
+                            required
+                            minLength={4}
+                            value={referenciaPago}
+                            onChange={(e) => setReferenciaPago(e.target.value)}
+                            placeholder="Ej: 839201"
+                            className="h-8 text-xs font-mono"
+                          />
+                        </div>
+
+                        <div>
+                          <label className="text-[11px] font-semibold text-foreground block mb-1">
+                            Comprobante de pago (obligatorio)
+                          </label>
+                          <label className="flex items-center gap-2 p-2 rounded-md border border-dashed border-border bg-background hover:bg-muted/40 cursor-pointer text-[11px]">
+                            <Upload className="w-3.5 h-3.5 text-muted-foreground shrink-0" />
+                            <span className="truncate">
+                              {comprobanteFile
+                                ? comprobanteFile.name
+                                : 'Seleccionar imagen o PDF del comprobante'}
+                            </span>
+                            <input
+                              type="file"
+                              accept="image/*,.pdf"
+                              onChange={handleComprobanteChange}
+                              className="hidden"
+                            />
+                          </label>
+                          {comprobantePreview && (
+                            <img
+                              src={comprobantePreview}
+                              alt="Vista previa comprobante"
+                              className="mt-2 max-h-24 rounded border object-contain"
+                            />
+                          )}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
               </CardContent>
 
               <div className="p-4 border-t flex justify-end gap-2 bg-muted/20">
@@ -2433,7 +2696,12 @@ export const IndoorBikeMap: React.FC<IndoorBikeMapProps> = ({
                 <Button
                   type="submit"
                   size="sm"
-                  disabled={bookingInProgress}
+                  disabled={
+                    bookingInProgress ||
+                    (!tieneTiqueteraActiva &&
+                      metodoPagoSuelta === 'transferencia' &&
+                      (!comprobanteFile || referenciaPago.trim().length < 4))
+                  }
                   className={`font-semibold ${currentPalette.bgClass} text-white`}
                 >
                   {bookingInProgress ? (

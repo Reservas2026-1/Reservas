@@ -16,6 +16,9 @@ import {
   Camera,
   CameraOff,
   Keyboard,
+  Lock,
+  AlertTriangle,
+  Banknote,
 } from 'lucide-react'
 import { Card, CardHeader, CardTitle, CardContent, CardDescription } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
@@ -91,7 +94,16 @@ export const AsistenciasView: React.FC<AsistenciasViewProps> = ({ currentUser })
   const [loading, setLoading] = useState<boolean>(true)
   const [confirmandoId, setConfirmandoId] = useState<string | null>(null)
   const [marcandoNoShowId, setMarcandoNoShowId] = useState<string | null>(null)
-  const [filtroEstado, setFiltroEstado] = useState<'todos' | 'asistidos' | 'pendientes'>('todos')
+  const [filtroEstado, setFiltroEstado] = useState<'todos' | 'asistidos' | 'pendientes' | 'faltaron'>('todos')
+  const [pendingPast, setPendingPast] = useState<{
+    totalSinCerrar: number
+    fechasSinCerrar: string[]
+  }>({ totalSinCerrar: 0, fechasSinCerrar: [] })
+
+  // Modal de cobro en local (reservas sueltas con pago pendiente)
+  const [cobroModalAlumno, setCobroModalAlumno] = useState<AlumnoAsistencia | null>(null)
+  const [cobroMetodo, setCobroMetodo] = useState<'efectivo' | 'transferencia' | 'tarjeta'>('efectivo')
+  const [cobroMonto, setCobroMonto] = useState<string>('0')
 
   // Modal de validación QR
   const [qrModalOpen, setQrModalOpen] = useState<boolean>(false)
@@ -106,14 +118,21 @@ export const AsistenciasView: React.FC<AsistenciasViewProps> = ({ currentUser })
     if (!empresaId) return
     setLoading(true)
     try {
-      const data =
-        currentUser?.rol === 'instructor'
-          ? await attendanceService.getAttendanceByDate(empresaId, fechaSeleccionada, currentUser.id)
-          : await attendanceService.getAttendanceByDate(empresaId, fechaSeleccionada)
+      const instructorFilter = currentUser?.rol === 'instructor' ? currentUser.id : null
+      const [data, pendingRes] = await Promise.all([
+        instructorFilter
+          ? attendanceService.getAttendanceByDate(empresaId, fechaSeleccionada, instructorFilter)
+          : attendanceService.getAttendanceByDate(empresaId, fechaSeleccionada),
+        attendanceService.getPendingPastDates(empresaId, toIsoDate(new Date()), instructorFilter),
+      ])
       setClases(data)
       setClaseActivaId((prev) =>
         data.some((c) => c.id === prev) ? prev : data[0]?.id || ''
       )
+      setPendingPast({
+        totalSinCerrar: pendingRes?.totalSinCerrar || 0,
+        fechasSinCerrar: pendingRes?.fechasSinCerrar || [],
+      })
     } catch (err) {
       console.error('Error cargando asistencias:', err)
     } finally {
@@ -168,16 +187,27 @@ export const AsistenciasView: React.FC<AsistenciasViewProps> = ({ currentUser })
     if (filtroEstado === 'asistidos') {
       return claseSeleccionada.alumnos.filter((a) => a.asistenciaConfirmada)
     }
+    if (filtroEstado === 'faltaron') {
+      return claseSeleccionada.alumnos.filter(
+        (a) => a.noAsistio || (esPasada && !a.asistenciaConfirmada)
+      )
+    }
     if (filtroEstado === 'pendientes') {
-      if (esPasada) {
-        return claseSeleccionada.alumnos.filter((a) => !a.asistenciaConfirmada)
-      }
-      return claseSeleccionada.alumnos.filter((a) => !a.asistenciaConfirmada && !a.noAsistio)
+      return claseSeleccionada.alumnos.filter(
+        (a) => !esPasada && !a.asistenciaConfirmada && !a.noAsistio
+      )
     }
     return claseSeleccionada.alumnos
   }, [claseSeleccionada, filtroEstado, fechaSeleccionada])
 
   const handleConfirmarManual = async (alumno: AlumnoAsistencia) => {
+    if (alumno.pagoPendiente) {
+      setCobroModalAlumno(alumno)
+      setCobroMetodo('efectivo')
+      setCobroMonto(String(alumno.montoReserva || 0))
+      return
+    }
+
     setConfirmandoId(alumno.reservaId)
     const res = await attendanceService.confirmAttendance(alumno.reservaId)
     setConfirmandoId(null)
@@ -195,6 +225,47 @@ export const AsistenciasView: React.FC<AsistenciasViewProps> = ({ currentUser })
       title: 'Asistencia confirmada',
       description: `${alumno.clienteNombre} registrado como asistente.`,
     })
+    void cargarDatos()
+  }
+
+  const handleConfirmarCobroEnLocal = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!cobroModalAlumno) return
+
+    const montoNumerico = Number(cobroMonto)
+    if (Number.isNaN(montoNumerico) || montoNumerico < 0) {
+      toast({
+        variant: 'destructive',
+        title: 'Monto inválido',
+        description: 'Ingresa un monto válido para registrar el cobro en caja.',
+      })
+      return
+    }
+
+    setConfirmandoId(cobroModalAlumno.reservaId)
+    const res = await attendanceService.confirmAttendance(cobroModalAlumno.reservaId, {
+      empresaId,
+      metodo: cobroMetodo,
+      monto: montoNumerico,
+      clienteNombre: cobroModalAlumno.clienteNombre,
+      usuarioId: currentUser?.id || null,
+    })
+    setConfirmandoId(null)
+
+    if (!res.success) {
+      toast({
+        variant: 'destructive',
+        title: 'Error al confirmar cobro y asistencia',
+        description: res.error || 'No se pudo registrar la asistencia y el cobro.',
+      })
+      return
+    }
+
+    toast({
+      title: 'Asistencia y cobro confirmados',
+      description: `${cobroModalAlumno.clienteNombre} registrado como asistente y cobro asentado en Caja.`,
+    })
+    setCobroModalAlumno(null)
     void cargarDatos()
   }
 
@@ -400,6 +471,29 @@ export const AsistenciasView: React.FC<AsistenciasViewProps> = ({ currentUser })
         </div>
       </div>
 
+      {/* Banner de sesiones sin cerrar en días anteriores */}
+      {pendingPast.totalSinCerrar > 0 && (
+        <div className="p-3.5 rounded-xl border border-amber-500/40 bg-amber-500/10 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5 text-amber-800 dark:text-amber-300 text-xs sm:text-sm font-bold">
+            <AlertTriangle className="w-4 h-4 shrink-0 text-amber-600 dark:text-amber-400" />
+            <span>
+              {vertical.sesionPlural} sin cerrar (días anteriores): {pendingPast.totalSinCerrar}
+            </span>
+          </div>
+          {pendingPast.fechasSinCerrar[0] && (
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={() => setFechaSeleccionada(pendingPast.fechasSinCerrar[0])}
+              className="h-8 text-xs font-bold border-amber-500/40 text-amber-800 dark:text-amber-200 hover:bg-amber-500/20 self-start sm:self-auto"
+            >
+              Ir a fecha pendiente
+            </Button>
+          )}
+        </div>
+      )}
+
       {/* Tarjetas Resumen del Día */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         <Card className="border-border/80 shadow-xs">
@@ -528,12 +622,13 @@ export const AsistenciasView: React.FC<AsistenciasViewProps> = ({ currentUser })
                 </CardDescription>
               </div>
 
-              <div className="flex items-center bg-muted p-1 rounded-lg gap-1 self-start">
+              <div className="flex items-center bg-muted p-1 rounded-lg gap-1 self-start flex-wrap">
                 {(
                   [
                     { id: 'todos', label: 'Todos' },
                     { id: 'asistidos', label: 'Asistidos' },
-                    { id: 'pendientes', label: esFechaPasada ? 'Faltaron' : 'Pendientes' },
+                    { id: 'pendientes', label: 'Pendientes' },
+                    { id: 'faltaron', label: 'Faltaron' },
                   ] as const
                 ).map((tab) => (
                   <button
@@ -592,25 +687,43 @@ export const AsistenciasView: React.FC<AsistenciasViewProps> = ({ currentUser })
                             {alumno.clienteTelefono || alumno.clienteEmail || '—'}
                           </td>
                           <td className="py-3 px-4 text-center">
-                            {alumno.asistenciaConfirmada ? (
-                              <Badge className="bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border-0 text-[10px] font-bold">
-                                Asistió
-                              </Badge>
-                            ) : alumno.noAsistio || esFechaPasada ? (
-                              <Badge variant="destructive" className="text-[10px] font-bold">
-                                Faltó
-                              </Badge>
-                            ) : (
-                              <Badge
-                                variant="secondary"
-                                className="bg-amber-500/15 text-amber-700 dark:text-amber-400 border-0 text-[10px] font-bold"
-                              >
-                                Pendiente
-                              </Badge>
-                            )}
+                            <div className="flex flex-col items-center gap-1">
+                              {alumno.asistenciaConfirmada ? (
+                                <Badge className="bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border-0 text-[10px] font-bold">
+                                  Asistió
+                                </Badge>
+                              ) : alumno.noAsistio || esFechaPasada ? (
+                                <Badge variant="destructive" className="text-[10px] font-bold">
+                                  Faltó
+                                </Badge>
+                              ) : (
+                                <Badge
+                                  variant="secondary"
+                                  className="bg-amber-500/15 text-amber-700 dark:text-amber-400 border-0 text-[10px] font-bold"
+                                >
+                                  Pendiente
+                                </Badge>
+                              )}
+                              {alumno.pagoPendiente && (
+                                <Badge
+                                  variant="outline"
+                                  className="text-[10px] font-semibold bg-amber-500/10 text-amber-700 dark:text-amber-400 border-amber-500/30"
+                                >
+                                  Pago pendiente
+                                </Badge>
+                              )}
+                            </div>
                           </td>
                           <td className="py-3 px-4 text-right">
-                            {alumno.asistenciaConfirmada ? (
+                            {esFechaPasada && (alumno.asistenciaConfirmada || alumno.noAsistio) ? (
+                              <Badge
+                                variant="secondary"
+                                className="text-[10px] font-bold inline-flex items-center gap-1 bg-muted text-muted-foreground border"
+                              >
+                                <Lock className="w-3 h-3" />
+                                Cerrado
+                              </Badge>
+                            ) : alumno.asistenciaConfirmada ? (
                               <span className="text-[11px] font-semibold text-emerald-600 dark:text-emerald-400 inline-flex items-center gap-1">
                                 <UserCheck className="w-3.5 h-3.5" /> Validado
                               </span>
@@ -669,6 +782,93 @@ export const AsistenciasView: React.FC<AsistenciasViewProps> = ({ currentUser })
               )}
             </CardContent>
           </Card>
+        </div>
+      )}
+
+      {/* Modal de Cobro en Local al Confirmar Asistencia */}
+      {cobroModalAlumno && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4"
+        >
+          <div className="bg-card border border-border rounded-2xl p-6 max-w-sm w-full shadow-2xl relative space-y-4">
+            <button
+              type="button"
+              onClick={() => setCobroModalAlumno(null)}
+              className="absolute top-4 right-4 text-muted-foreground hover:text-foreground p-1"
+              aria-label="Cerrar modal"
+            >
+              <X className="w-4 h-4" />
+            </button>
+
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-xl bg-amber-500/15 text-amber-600 dark:text-amber-400 flex items-center justify-center">
+                <Banknote className="w-5 h-5" />
+              </div>
+              <div>
+                <h3 className="font-extrabold text-base">Confirmar asistencia y cobro en local</h3>
+                <p className="text-xs text-muted-foreground">
+                  {cobroModalAlumno.clienteNombre} • Registra el ingreso en Caja
+                </p>
+              </div>
+            </div>
+
+            <form onSubmit={handleConfirmarCobroEnLocal} className="space-y-3">
+              <div className="space-y-1.5">
+                <label className="text-xs font-bold text-foreground block">Método de pago</label>
+                <select
+                  value={cobroMetodo}
+                  onChange={(e) =>
+                    setCobroMetodo(e.target.value as 'efectivo' | 'transferencia' | 'tarjeta')
+                  }
+                  className="w-full h-9 rounded-md border border-input bg-background px-3 text-xs font-medium"
+                >
+                  <option value="efectivo">Efectivo</option>
+                  <option value="transferencia">Transferencia</option>
+                  <option value="tarjeta">Datáfono / Tarjeta</option>
+                </select>
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="text-xs font-bold text-foreground block">Monto (COP)</label>
+                <Input
+                  type="number"
+                  min={0}
+                  step={100}
+                  required
+                  value={cobroMonto}
+                  onChange={(e) => setCobroMonto(e.target.value)}
+                  className="h-9 text-xs font-mono font-bold"
+                />
+              </div>
+
+              <div className="flex justify-end gap-2 pt-2">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => setCobroModalAlumno(null)}
+                  className="text-xs"
+                >
+                  Cancelar
+                </Button>
+                <Button
+                  type="submit"
+                  size="sm"
+                  disabled={confirmandoId === cobroModalAlumno.reservaId}
+                  className={`text-xs font-bold text-white ${currentPalette.bgClass}`}
+                >
+                  {confirmandoId === cobroModalAlumno.reservaId ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin mr-1" />
+                  ) : (
+                    <CheckCircle2 className="w-3.5 h-3.5 mr-1" />
+                  )}
+                  Confirmar y Cobrar
+                </Button>
+              </div>
+            </form>
+          </div>
         </div>
       )}
 

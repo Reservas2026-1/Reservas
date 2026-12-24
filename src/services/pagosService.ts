@@ -9,12 +9,13 @@ import type {
 export interface RegistrarPagoParams {
   empresaId: string
   clienteId: string
-  planId: string
+  planId?: string | null
   monto: number
   metodo: MetodoPago
   comprobanteUrl?: string | null
   referencia?: string | null
   reservaId?: string | null
+  notas?: string | null
 }
 
 export interface PagoPendienteDetallado extends Tables<'pagos'> {
@@ -149,13 +150,14 @@ export const pagosService = {
       const nuevoPago: TablesInsert<'pagos'> = {
         empresa_id: data.empresaId,
         cliente_id: data.clienteId,
-        plan_id: data.planId,
+        plan_id: data.planId || null,
         monto: data.monto,
         metodo: data.metodo,
         estado: 'pendiente',
         comprobante_url: data.comprobanteUrl || null,
         referencia_transaccion: data.referencia || null,
         reserva_id: data.reservaId || null,
+        notas: data.notas || null,
         fecha_pago: new Date().toISOString(),
       }
 
@@ -191,6 +193,107 @@ export const pagosService = {
     mensaje?: string
   }> {
     try {
+      const { data: pago, error: fetchError } = await supabase
+        .from('pagos')
+        .select('id, empresa_id, plan_id, reserva_id, monto, metodo, notas')
+        .eq('id', pagoId)
+        .maybeSingle()
+
+      if (fetchError) {
+        return {
+          success: false,
+          data: null,
+          error: fetchError.message,
+          mensaje: 'Error al consultar el pago',
+        }
+      }
+
+      if (!pago) {
+        return {
+          success: false,
+          data: null,
+          error: 'Pago no encontrado',
+          mensaje: 'Pago no encontrado',
+        }
+      }
+
+      const esReservaSuelta =
+        !pago.plan_id || Boolean(pago.notas && pago.notas.includes('[RESERVA_SUELTA]'))
+
+      if (esReservaSuelta) {
+        const { error: pagoUpdError } = await supabase
+          .from('pagos')
+          .update({
+            estado: 'aprobado',
+            validado_por: adminId,
+          })
+          .eq('id', pago.id)
+
+        if (pagoUpdError) {
+          return {
+            success: false,
+            data: null,
+            error: pagoUpdError.message,
+            mensaje: 'Error al aprobar el pago de reserva suelta',
+          }
+        }
+
+        if (pago.reserva_id) {
+          const { error: resUpdError } = await supabase
+            .from('reservas')
+            .update({ estado: 'confirmada' })
+            .eq('id', pago.reserva_id)
+
+          if (resUpdError) {
+            return {
+              success: false,
+              data: null,
+              error: resUpdError.message,
+              mensaje: 'Pago aprobado, pero falló la confirmación de la reserva',
+            }
+          }
+        }
+
+        const movimiento: TablesInsert<'movimientos_caja'> = {
+          empresa_id: pago.empresa_id,
+          tipo: 'ingreso',
+          pago_id: pago.id,
+          reserva_id: pago.reserva_id,
+          monto: pago.monto,
+          metodo: pago.metodo,
+          concepto: 'Pago de reserva suelta',
+          usuario_id: adminId,
+          responsable: 'Administrador',
+          fecha: new Date().toISOString(),
+        }
+
+        const { error: movError } = await supabase
+          .from('movimientos_caja')
+          .insert(movimiento)
+
+        if (movError) {
+          return {
+            success: false,
+            data: null,
+            error: movError.message,
+            mensaje: 'Pago aprobado, pero falló el registro en movimientos de caja',
+          }
+        }
+
+        const directResponse: AprobarPagoYActivarPlanResponse = {
+          success: true,
+          pago_id: pago.id,
+          mensaje: 'Pago de reserva suelta aprobado exitosamente',
+        }
+
+        return {
+          success: true,
+          data: directResponse,
+          error: null,
+          mensaje: directResponse.mensaje,
+        }
+      }
+
       const { data, error } = await supabase.rpc('aprobar_pago_y_activar_plan', {
         p_pago_id: pagoId,
         p_admin_id: adminId,

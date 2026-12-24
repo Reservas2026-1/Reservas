@@ -1,4 +1,5 @@
 import { supabase } from '../lib/supabase'
+import type { TablesInsert } from '../types/database'
 
 export interface AlumnoAsistencia {
   reservaId: string
@@ -13,6 +14,8 @@ export interface AlumnoAsistencia {
   asistenciaConfirmada: boolean
   noAsistio: boolean
   codigoQr: string | null
+  pagoPendiente: boolean
+  montoReserva: number
 }
 
 export interface ClaseAsistencia {
@@ -73,6 +76,7 @@ export const attendanceService = {
         cliente_email,
         estado,
         asistencia_confirmada,
+        total,
         notas,
         codigo_qr,
         bicicleta:bicicletas!reservas_bicicleta_id_fkey(numero, codigo)
@@ -102,6 +106,8 @@ export const attendanceService = {
               (r.notas && r.notas.includes('[NO_SHOW]'))
           ),
           codigoQr: r.codigo_qr || null,
+          pagoPendiente: Boolean(r.notas && r.notas.includes('[PAGO_PENDIENTE]')),
+          montoReserva: Number(r.total || 0),
         }
       })
 
@@ -119,15 +125,126 @@ export const attendanceService = {
     })
   },
 
-  async confirmAttendance(reservaId: string): Promise<{ success: boolean; error: string | null }> {
+  async getPendingPastDates(
+    empresaId: string,
+    hoy: string,
+    instructorId?: string | null
+  ): Promise<{ totalSinCerrar: number; fechasSinCerrar: string[] }> {
+    let clasesQuery = supabase
+      .from('clases')
+      .select('id, fecha')
+      .eq('empresa_id', empresaId)
+      .lt('fecha', hoy)
+      .neq('estado', 'cancelada')
+
+    if (instructorId) {
+      clasesQuery = clasesQuery.eq('instructor_id', instructorId)
+    }
+
+    const { data: clases, error: clasesErr } = await clasesQuery
+    if (clasesErr || !clases || clases.length === 0) {
+      return { totalSinCerrar: 0, fechasSinCerrar: [] }
+    }
+
+    const claseFechaMap = new Map<string, string>()
+    const claseIds: string[] = []
+    for (const c of clases) {
+      claseIds.push(c.id)
+      claseFechaMap.set(c.id, c.fecha)
+    }
+
+    const { data: reservas, error: resErr } = await supabase
+      .from('reservas')
+      .select('id, clase_id, notas')
+      .in('clase_id', claseIds)
+      .eq('asistencia_confirmada', false)
+      .in('estado', ['confirmada', 'pendiente'])
+
+    if (resErr || !reservas || reservas.length === 0) {
+      return { totalSinCerrar: 0, fechasSinCerrar: [] }
+    }
+
+    const pendientes = reservas.filter((r) => !(r.notas && r.notas.includes('[NO_SHOW]')))
+    const fechasSet = new Set<string>()
+    for (const r of pendientes) {
+      const f = r.clase_id ? claseFechaMap.get(r.clase_id) : undefined
+      if (f) fechasSet.add(f)
+    }
+
+    const fechasSinCerrar = Array.from(fechasSet).sort((a, b) => b.localeCompare(a))
+    return {
+      totalSinCerrar: pendientes.length,
+      fechasSinCerrar,
+    }
+  },
+
+  async confirmAttendance(
+    reservaId: string,
+    pagoEnSitio?: {
+      empresaId: string
+      monto: number
+      metodo: 'efectivo' | 'transferencia' | 'tarjeta'
+      clienteNombre: string
+      usuarioId?: string | null
+      concepto?: string
+    }
+  ): Promise<{ success: boolean; error: string | null }> {
+    const { data: reservaActual } = await supabase
+      .from('reservas')
+      .select('notas')
+      .eq('id', reservaId)
+      .maybeSingle()
+
+    const notasActuales = reservaActual?.notas || ''
+    const updatePayload: {
+      asistencia_confirmada: boolean
+      estado: 'finalizada'
+      notas?: string | null
+    } = {
+      asistencia_confirmada: true,
+      estado: 'finalizada',
+    }
+
+    if (notasActuales.includes('[PAGO_PENDIENTE]')) {
+      const limpias = notasActuales
+        .replace('[PAGO_PENDIENTE]', '[PAGO_EN_LOCAL_CONFIRMADO]')
+        .trim()
+      updatePayload.notas = limpias || null
+    }
+
     const { error } = await supabase
       .from('reservas')
-      .update({ asistencia_confirmada: true, estado: 'finalizada' })
+      .update(updatePayload)
       .eq('id', reservaId)
 
     if (error) {
       return { success: false, error: error.message }
     }
+
+    if (pagoEnSitio && pagoEnSitio.monto > 0) {
+      const movimiento: TablesInsert<'movimientos_caja'> = {
+        empresa_id: pagoEnSitio.empresaId,
+        tipo: 'ingreso',
+        monto: pagoEnSitio.monto,
+        metodo: pagoEnSitio.metodo,
+        concepto:
+          pagoEnSitio.concepto ||
+          `Pago en sitio - ${pagoEnSitio.clienteNombre || 'Cliente'}`,
+        usuario_id: pagoEnSitio.usuarioId ?? null,
+        reserva_id: reservaId,
+        responsable: pagoEnSitio.clienteNombre || 'Recepción',
+        fecha: new Date().toISOString(),
+      }
+
+      const { error: movErr } = await supabase
+        .from('movimientos_caja')
+        .insert(movimiento)
+
+      if (movErr) {
+        return { success: false, error: movErr.message }
+      }
+    }
+
     return { success: true, error: null }
   },
 
