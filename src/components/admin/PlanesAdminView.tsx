@@ -110,7 +110,7 @@ export const PlanesAdminView: React.FC = () => {
     setFormPlan({
       nombre: plan.nombre,
       descripcion: plan.descripcion || '',
-      precio: String(plan.precio),
+      precio: String(Math.round(plan.precio || 0)),
       creditos: String(plan.creditos),
       diasVigencia: String(plan.dias_vigencia),
       duracionMinutos: String(durMinutos),
@@ -448,12 +448,15 @@ export const PlanesAdminView: React.FC = () => {
                   <div className="space-y-1">
                     <label className="font-bold text-foreground">Precio (COP)</label>
                     <Input
-                      type="number"
-                      min={0}
-                      step={1000}
+                      type="text"
+                      inputMode="numeric"
                       required
-                      value={formPlan.precio}
-                      onChange={(e) => setFormPlan({ ...formPlan, precio: e.target.value })}
+                      placeholder="Ej: 35.000"
+                      value={formPlan.precio ? Number(formPlan.precio).toLocaleString('es-CO') : ''}
+                      onChange={(e) => {
+                        const raw = e.target.value.replace(/\D/g, '')
+                        setFormPlan({ ...formPlan, precio: raw })
+                      }}
                     />
                   </div>
                   <div className="space-y-1">

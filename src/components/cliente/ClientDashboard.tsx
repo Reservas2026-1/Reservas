@@ -268,7 +268,7 @@ export const ClientDashboard: React.FC<ClientDashboardProps> = ({
 
   const handleAbrirModalPago = (reserva: ReservaPagoPendienteItem) => {
     setPagoModalReserva(reserva)
-    setPagoMonto(reserva.total > 0 ? String(reserva.total) : '')
+    setPagoMonto(reserva.total > 0 ? String(Math.round(reserva.total)) : '')
     setPagoReferencia('')
     setPagoComprobanteFile(null)
     setPagoComprobantePreview(null)
@@ -1988,13 +1988,15 @@ export const ClientDashboard: React.FC<ClientDashboardProps> = ({
                     Monto transferido ($)
                   </label>
                   <Input
-                    type="number"
-                    min={1}
-                    step={100}
+                    type="text"
+                    inputMode="numeric"
                     required
-                    value={pagoMonto}
-                    onChange={(e) => setPagoMonto(e.target.value)}
-                    placeholder="Ej: 35000"
+                    value={pagoMonto ? Number(pagoMonto).toLocaleString('es-CO') : ''}
+                    onChange={(e) => {
+                      const raw = e.target.value.replace(/\D/g, '')
+                      setPagoMonto(raw)
+                    }}
+                    placeholder="Ej: 25.000"
                     className="h-9 text-xs font-mono font-bold"
                   />
                 </div>

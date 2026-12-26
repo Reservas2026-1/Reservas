@@ -111,7 +111,7 @@ export const CashRegister: React.FC<CashRegisterProps> = ({
 
   const handleAgregarMovimiento = async (e: React.FormEvent) => {
     e.preventDefault()
-    const valorMonto = Number.parseFloat(monto)
+    const valorMonto = Number(monto)
     if (!concepto.trim() || !Number.isFinite(valorMonto) || valorMonto <= 0) {
       toast({
         variant: 'destructive',
@@ -409,13 +409,15 @@ export const CashRegister: React.FC<CashRegisterProps> = ({
               <div className="space-y-1">
                 <label className="font-bold text-foreground">Monto en COP ($)</label>
                 <Input
-                  type="number"
+                  type="text"
+                  inputMode="numeric"
                   required
-                  min={100}
-                  step={100}
-                  placeholder="Ej: 35000"
-                  value={monto}
-                  onChange={(e) => setMonto(e.target.value)}
+                  placeholder="Ej: 25.000"
+                  value={monto ? Number(monto).toLocaleString('es-CO') : ''}
+                  onChange={(e) => {
+                    const raw = e.target.value.replace(/\D/g, '')
+                    setMonto(raw)
+                  }}
                   className="text-xs font-mono"
                 />
               </div>

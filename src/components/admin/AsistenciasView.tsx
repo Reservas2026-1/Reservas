@@ -204,7 +204,7 @@ export const AsistenciasView: React.FC<AsistenciasViewProps> = ({ currentUser })
     if (alumno.pagoPendiente) {
       setCobroModalAlumno(alumno)
       setCobroMetodo('efectivo')
-      setCobroMonto(String(alumno.montoReserva || 0))
+      setCobroMonto(String(Math.round(alumno.montoReserva || 0)))
       return
     }
 
@@ -837,12 +837,15 @@ export const AsistenciasView: React.FC<AsistenciasViewProps> = ({ currentUser })
                   Monto exacto cobrado ($)
                 </label>
                 <Input
-                  type="number"
-                  min={0}
-                  step={100}
+                  type="text"
+                  inputMode="numeric"
                   required
-                  value={cobroMonto}
-                  onChange={(e) => setCobroMonto(e.target.value)}
+                  value={cobroMonto ? Number(cobroMonto).toLocaleString('es-CO') : ''}
+                  onChange={(e) => {
+                    const raw = e.target.value.replace(/\D/g, '')
+                    setCobroMonto(raw)
+                  }}
+                  placeholder="Ej: 25.000"
                   className="h-9 text-xs font-mono font-bold"
                 />
                 {(cobroMonto.trim() === '' || Number(cobroMonto) <= 0) && (
